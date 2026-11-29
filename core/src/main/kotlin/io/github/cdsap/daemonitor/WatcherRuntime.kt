@@ -11,7 +11,6 @@ import io.github.cdsap.daemonitor.application.ProcessSampleWriter
 import io.github.cdsap.daemonitor.config.RetentionPolicy
 import io.github.cdsap.daemonitor.domain.BuildCorrelator
 import io.github.cdsap.daemonitor.domain.model.Build
-import io.github.cdsap.daemonitor.domain.model.GradleProcess
 
 /**
  * UI-independent collection and persistence runtime shared by desktop and headless launchers.
@@ -44,23 +43,11 @@ class WatcherRuntime(
         retainedBuilds = retainedBuilds,
     )
 
-    data class PollResult(
-        val processes: List<GradleProcess>,
-        val daemonLogs: List<DaemonLog>,
-        val buildsChanged: Boolean,
-    )
-
-    fun pollOnce(): PollResult = monitoring.pollOnce().toRuntimeResult()
+    fun pollOnce(): PollMonitoring.PollResult = monitoring.pollOnce()
 
     fun tailFor(logs: List<DaemonLog>, pid: Long): DaemonLogTailResult =
         monitoring.tailFor(logs, pid)
 
     internal fun processForBuilds(logs: List<DaemonLog>, activeDaemonPids: Set<Long>): Boolean =
         monitoring.processForBuilds(logs, activeDaemonPids)
-
-    private fun PollMonitoring.PollResult.toRuntimeResult(): PollResult = PollResult(
-        processes = processes,
-        daemonLogs = daemonLogs,
-        buildsChanged = buildsChanged,
-    )
 }

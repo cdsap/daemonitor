@@ -4,6 +4,7 @@ import io.github.cdsap.daemonitor.application.BuildWriter
 import io.github.cdsap.daemonitor.application.DaemonLog
 import io.github.cdsap.daemonitor.application.DaemonLogLine
 import io.github.cdsap.daemonitor.application.DaemonLogSource
+import io.github.cdsap.daemonitor.application.PollMonitoring
 import io.github.cdsap.daemonitor.application.ProcessSampleWriter
 import io.github.cdsap.daemonitor.collect.DaemonLogWatcher
 import io.github.cdsap.daemonitor.collect.JvmHeapProbe
@@ -46,7 +47,7 @@ class WatcherRuntimeTest {
         )
 
         assertEquals(
-            WatcherRuntime.PollResult(emptyList(), emptyList(), buildsChanged = false),
+            PollMonitoring.PollResult(emptyList(), emptyList(), buildsChanged = false),
             runtime.pollOnce(),
         )
     }

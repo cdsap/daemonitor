@@ -3,6 +3,7 @@ package io.github.cdsap.daemonitor
 import io.github.cdsap.daemonitor.application.DaemonBuildSource
 import io.github.cdsap.daemonitor.application.DaemonLogTailResult
 import io.github.cdsap.daemonitor.application.HostContextSource
+import io.github.cdsap.daemonitor.application.PollMonitoring
 import io.github.cdsap.daemonitor.application.update.UpdateService
 import io.github.cdsap.daemonitor.domain.model.GradleProcess
 import io.github.cdsap.daemonitor.domain.model.ProcessType
@@ -249,7 +250,7 @@ class WatcherService(
         }
     }
 
-    private fun selectedDaemonTail(result: WatcherRuntime.PollResult): DaemonLogTailResult? {
+    private fun selectedDaemonTail(result: PollMonitoring.PollResult): DaemonLogTailResult? {
         val detail = liveViewModel.state.value.detail
         val pid = when (detail) {
             is DetailState.Selected -> detail.process.pid
@@ -268,7 +269,7 @@ class WatcherService(
             retentionRepository: RetentionRepository,
             settingsRepository: SettingsRepository = SettingsStore(),
             clock: () -> Long = System::currentTimeMillis,
-            pollAction: suspend () -> WatcherRuntime.PollResult = { runtime.pollOnce() },
+            pollAction: suspend () -> PollMonitoring.PollResult = { runtime.pollOnce() },
             updateService: UpdateService = UpdateService.inactive(),
             mcpServerFactory: () -> io.github.cdsap.daemonitor.mcp.DaemonitorMcpServer,
             uiDispatcher: CoroutineDispatcher = Dispatchers.Main,

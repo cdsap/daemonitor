@@ -1,5 +1,6 @@
 package io.github.cdsap.daemonitor
 
+import io.github.cdsap.daemonitor.application.PollMonitoring
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -16,7 +17,7 @@ import kotlin.test.assertTrue
 class MonitoringServiceTest {
     @Test
     fun `poll returns the poll action result`() = runTest {
-        val expected = WatcherRuntime.PollResult(emptyList(), emptyList(), buildsChanged = true)
+        val expected = PollMonitoring.PollResult(emptyList(), emptyList(), buildsChanged = true)
         val service = MonitoringService(
             pollAction = { expected },
             ioDispatcher = UnconfinedTestDispatcher(testScheduler),
@@ -48,7 +49,7 @@ class MonitoringServiceTest {
                 entered.complete(Unit)
                 release.await()
                 stillRunning = true
-                WatcherRuntime.PollResult(emptyList(), emptyList(), buildsChanged = false)
+                PollMonitoring.PollResult(emptyList(), emptyList(), buildsChanged = false)
             },
             ioDispatcher = dispatcher,
             pollInterval = 1.milliseconds,
@@ -68,9 +69,9 @@ class MonitoringServiceTest {
 
     @Test
     fun `successful pollSafely invokes onResult`() = runTest {
-        val expected = WatcherRuntime.PollResult(emptyList(), emptyList(), buildsChanged = false)
+        val expected = PollMonitoring.PollResult(emptyList(), emptyList(), buildsChanged = false)
         val service = MonitoringService(pollAction = { expected })
-        var seen: WatcherRuntime.PollResult? = null
+        var seen: PollMonitoring.PollResult? = null
         service.pollSafely(onResult = { seen = it })
         assertEquals(expected, seen)
         assertTrue(seen != null)

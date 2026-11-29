@@ -5,6 +5,7 @@ import io.github.cdsap.daemonitor.application.DaemonLog
 import io.github.cdsap.daemonitor.application.DaemonLogLine
 import io.github.cdsap.daemonitor.application.DaemonLogSource
 import io.github.cdsap.daemonitor.application.DaemonLogTailResult
+import io.github.cdsap.daemonitor.application.PollMonitoring
 import io.github.cdsap.daemonitor.application.ProcessSource
 import io.github.cdsap.daemonitor.application.platform.ProcessExiter
 import io.github.cdsap.daemonitor.application.platform.UrlOpener
@@ -58,7 +59,7 @@ class WatcherServiceTest {
         database.save(sampleProcess(pid = 10, rssMb = 100), 2_600_000)
         database.save(sampleProcess(pid = 10, rssMb = 200), 2_800_000)
         val service = service(database, tmp, uiDispatcher = uiDispatcher, clock = { 3_600_000 }) {
-            WatcherRuntime.PollResult(emptyList(), emptyList(), buildsChanged = false)
+            PollMonitoring.PollResult(emptyList(), emptyList(), buildsChanged = false)
         }
         try {
             service.start(backgroundScope)
@@ -127,7 +128,7 @@ class WatcherServiceTest {
         var fail = true
         val service = service(database, tmp, uiDispatcher = uiDispatcher) {
             if (fail) error("failure")
-            WatcherRuntime.PollResult(emptyList(), emptyList(), buildsChanged = false)
+            PollMonitoring.PollResult(emptyList(), emptyList(), buildsChanged = false)
         }
         try {
             service.pollSafely()
@@ -281,7 +282,7 @@ class WatcherServiceTest {
                     database.save(finished)
                     pendingFinishedBuild = false
                 }
-                WatcherRuntime.PollResult(
+                PollMonitoring.PollResult(
                     processes = listOf(process),
                     daemonLogs = emptyList(),
                     buildsChanged = changed,
@@ -343,7 +344,7 @@ class WatcherServiceTest {
                 urlOpener = UrlOpener {},
             ),
         ) {
-            WatcherRuntime.PollResult(emptyList(), emptyList(), buildsChanged = false)
+            PollMonitoring.PollResult(emptyList(), emptyList(), buildsChanged = false)
         }
         try {
             service.start(backgroundScope)
@@ -368,7 +369,7 @@ class WatcherServiceTest {
             pollEntered.complete(Unit)
             releasePoll.await()
             pollStillRunningAfterStop = true
-            WatcherRuntime.PollResult(emptyList(), emptyList(), buildsChanged = false)
+            PollMonitoring.PollResult(emptyList(), emptyList(), buildsChanged = false)
         }
         try {
             service.start(backgroundScope)
@@ -400,7 +401,7 @@ class WatcherServiceTest {
             applyUpdate = ApplyUpdate(UpdateApplier {}, ProcessExiter {}),
             urlOpener = UrlOpener {},
         ),
-        pollAction: suspend () -> WatcherRuntime.PollResult,
+        pollAction: suspend () -> PollMonitoring.PollResult,
     ) = WatcherService.forTests(
         runtime = WatcherRuntime(
             processSource = ProcessCollector(),

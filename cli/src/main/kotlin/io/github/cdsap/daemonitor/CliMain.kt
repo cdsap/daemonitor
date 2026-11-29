@@ -2,6 +2,7 @@
 
 package io.github.cdsap.daemonitor
 
+import io.github.cdsap.daemonitor.application.PollMonitoring
 import io.github.cdsap.daemonitor.config.MonitoringConfig
 import io.github.cdsap.daemonitor.config.RetentionPolicy
 import io.github.cdsap.daemonitor.coreipc.GoCorePreference
@@ -107,7 +108,7 @@ internal object CliLauncher {
             val retentionDays = options.retentionDays ?: container.settingsService.load().retentionDays
             container.settingsService.purgeNow(retentionDays)
             Runtime.getRuntime().addShutdownHook(shutdownHook)
-            var lastResult = WatcherRuntime.PollResult(emptyList(), emptyList(), false)
+            var lastResult = PollMonitoring.PollResult(emptyList(), emptyList(), false)
             var pollError: String? = null
             runBlocking {
                 while (currentCoroutineContext().isActive && running.get()) {
