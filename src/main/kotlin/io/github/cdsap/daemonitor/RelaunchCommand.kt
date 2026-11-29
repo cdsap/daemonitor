@@ -35,7 +35,7 @@ internal object RelaunchCommand {
         )
         if (!isMacOs(System.getProperty("os.name"))) return start(command)
 
-        val script = "tell application \"Terminal\" to do script \"${appleScriptString(shellCommand(command))}\""
+        val script = terminalAppleScript(command)
         return ProcessBuilder("/usr/bin/osascript", "-e", script)
             .redirectError(ProcessBuilder.Redirect.INHERIT)
             .start()
@@ -107,8 +107,15 @@ internal object RelaunchCommand {
             "'${argument.replace("'", "'\\''")}'"
         }
 
-    private fun appleScriptString(value: String): String =
-        value.replace("\\", "\\\\").replace("\"", "\\\"")
+    internal fun terminalAppleScript(command: List<String>): String =
+        "tell application \"Terminal\" to do script \"${appleScriptString(shellCommand(command))}\""
+
+    internal fun appleScriptString(value: String): String {
+        require(value.none { it == '\r' || it == '\n' || it == '\u0000' }) {
+            "AppleScript string must not contain CR, LF, or NUL characters"
+        }
+        return value.replace("\\", "\\\\").replace("\"", "\\\"")
+    }
 
     private fun isMacOs(osName: String): Boolean = osName.lowercase().contains("mac")
 
