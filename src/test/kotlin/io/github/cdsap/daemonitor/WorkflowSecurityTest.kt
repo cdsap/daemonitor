@@ -23,7 +23,7 @@ class WorkflowSecurityTest {
         assertTrue(workflows.isNotEmpty(), "Expected workflow files under $workflowDir")
 
         workflows.forEach { file ->
-            file.readText().lineSequence().forEachIndexed { idx, line ->
+            readNormalized(file).lineSequence().forEachIndexed { idx, line ->
                 val match = usesLine.matchEntire(line) ?: return@forEachIndexed
                 val actionRef = match.groupValues[1]
                 if (actionRef.startsWith("./")) return@forEachIndexed
@@ -37,7 +37,7 @@ class WorkflowSecurityTest {
 
     @Test
     fun `release workflow scopes contents write only to publish-assets job`() {
-        val release = workflowDir.resolve("release.yml").readText()
+        val release = readNormalized(workflowDir.resolve("release.yml"))
         val beforeJobs = release.substringBefore("\njobs:")
         assertTrue(beforeJobs.contains("permissions:\n  contents: read"), beforeJobs)
         assertFalse(beforeJobs.contains("contents: write"), beforeJobs)
@@ -51,9 +51,11 @@ class WorkflowSecurityTest {
 
     @Test
     fun `ci workflow enforces read-only contents permission at top level`() {
-        val ci = workflowDir.resolve("ci.yml").readText()
+        val ci = readNormalized(workflowDir.resolve("ci.yml"))
         val beforeJobs = ci.substringBefore("\njobs:")
         assertTrue(beforeJobs.contains("permissions:\n  contents: read"), beforeJobs)
         assertFalse(ci.contains("contents: write"), ci)
     }
+
+    private fun readNormalized(path: Path): String = path.readText().replace("\r\n", "\n")
 }
