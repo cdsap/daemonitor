@@ -26,9 +26,11 @@ import java.util.concurrent.TimeoutException
 class UnixObservationSessionClient(
     private val socketPath: Path,
     private val timeout: Duration = Duration.ofSeconds(3),
+    private val maxResponseBytes: Int = DEFAULT_MAX_RESPONSE_BYTES,
 ) {
     init {
         require(!timeout.isNegative && !timeout.isZero) { "timeout must be positive" }
+        require(maxResponseBytes > 0) { "maxResponseBytes must be positive" }
     }
 
     fun open(bodyJson: String): HttpResult =
@@ -97,6 +99,9 @@ class UnixObservationSessionClient(
             val count = channel.read(buffer)
             if (count < 0) return output.toString(StandardCharsets.UTF_8)
             if (count == 0) continue
+            if (output.size() + count > maxResponseBytes) {
+                throw ObservationClientException("observation IPC response exceeded $maxResponseBytes bytes")
+            }
             buffer.flip()
             val bytes = ByteArray(buffer.remaining())
             buffer.get(bytes)
@@ -147,8 +152,9 @@ class UnixObservationSessionClient(
             ?.toIntOrNull()
         return contentLength != null && raw.size - (headerEnd + 4) >= contentLength
     }
-    private companion object {
-        val CONTENT_LENGTH_REGEX = Regex("(?im)^Content-Length:\\s*(\\d+)\\s*$")
+    internal companion object {
+        const val DEFAULT_MAX_RESPONSE_BYTES = 4 * 1024 * 1024
+        private val CONTENT_LENGTH_REGEX = Regex("(?im)^Content-Length:\\s*(\\d+)\\s*$")
     }
 }
 

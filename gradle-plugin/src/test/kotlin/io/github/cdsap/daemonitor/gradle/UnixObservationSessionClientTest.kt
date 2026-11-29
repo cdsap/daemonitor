@@ -91,8 +91,23 @@ class UnixObservationSessionClientTest {
             awaitReady(ready, bindError, socket)
             val client = UnixObservationSessionClient(socket, Duration.ofSeconds(2))
             client.open("{}")
-            client.close("session/with-unsafe-id\u0000\b\u000c\n\"\\")
-            assertTrue(request[0]!!.endsWith("{\"name\":\"session/with-unsafe-id\\u0000\\b\\f\\n\\\"\\\\\"}"))
+            val allControls = (0x00..0x1F).joinToString("") { it.toChar().toString() }
+            client.close("session/with-unsafe-id${allControls}\"\\")
+            val expectedEscaped = buildString {
+                append("session/with-unsafe-id")
+                for (code in 0x00..0x1F) {
+                    when (code.toChar()) {
+                        '\b' -> append("\\b")
+                        '\u000C' -> append("\\f")
+                        '\n' -> append("\\n")
+                        '\r' -> append("\\r")
+                        '\t' -> append("\\t")
+                        else -> append("\\u%04x".format(java.util.Locale.ROOT, code))
+                    }
+                }
+                append("\\\"\\\\")
+            }
+            assertTrue(request[0]!!.endsWith("{\"name\":\"$expectedEscaped\"}"))
         } finally {
             server.join(2_000)
             Files.deleteIfExists(socket)
@@ -139,6 +154,49 @@ class UnixObservationSessionClientTest {
             val elapsed = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - started)
             assertTrue(accepted.await(1, TimeUnit.SECONDS))
             assertTrue(elapsed in 150..2_000, "client exceeded timeout: ${elapsed}ms")
+        } finally {
+            server.interrupt()
+            server.join(2_000)
+            Files.deleteIfExists(socket)
+        }
+    }
+
+    @Test
+    fun `oversized response is rejected before unbounded allocation`() {
+        assumeUnix()
+        assertEquals(4 * 1024 * 1024, UnixObservationSessionClient.DEFAULT_MAX_RESPONSE_BYTES)
+        val socket = shortSocket("dobs-cap")
+        val ready = CountDownLatch(1)
+        val bindError = AtomicReference<Throwable>()
+        val limit = 1024
+        val server = Thread {
+            try {
+                ServerSocketChannel.open(StandardProtocolFamily.UNIX).use { listener ->
+                    listener.bind(UnixDomainSocketAddress.of(socket))
+                    ready.countDown()
+                    listener.accept().use { channel ->
+                        readRequest(channel)
+                        val body = "x".repeat(limit * 4)
+                        val response = "HTTP/1.0 200 OK\r\nContent-Length: ${body.length}\r\n\r\n$body"
+                        runCatching { channel.write(ByteBuffer.wrap(response.toByteArray())) }
+                    }
+                }
+            } catch (error: Throwable) {
+                bindError.set(error)
+                ready.countDown()
+            }
+        }.apply { isDaemon = true; start() }
+        try {
+            awaitReady(ready, bindError, socket)
+            val client = UnixObservationSessionClient(
+                socketPath = socket,
+                timeout = Duration.ofSeconds(2),
+                maxResponseBytes = limit,
+            )
+            val error = assertFailsWith<ObservationClientException> {
+                client.open("{}")
+            }
+            assertTrue(error.message!!.contains("exceeded $limit bytes"), error.message)
         } finally {
             server.interrupt()
             server.join(2_000)

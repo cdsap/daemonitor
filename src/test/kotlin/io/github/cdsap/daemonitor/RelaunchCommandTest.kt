@@ -2,6 +2,7 @@ package io.github.cdsap.daemonitor
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -129,5 +130,36 @@ class RelaunchCommandTest {
             ),
         )
         assertEquals("'a'\\''b'", RelaunchCommand.shellCommand(listOf("a'b")))
+    }
+
+    @Test
+    fun `appleScriptString escapes backslashes and quotes`() {
+        assertEquals(
+            "path\\\\with\\\"quotes",
+            RelaunchCommand.appleScriptString("path\\with\"quotes"),
+        )
+        assertEquals(
+            "tell application \"Terminal\" to do script \"'/Applications/Daemonitor.app/Contents/MacOS/Daemonitor' '--headless'\"",
+            RelaunchCommand.terminalAppleScript(
+                listOf("/Applications/Daemonitor.app/Contents/MacOS/Daemonitor", "--headless"),
+            ),
+        )
+    }
+
+    @Test
+    fun `appleScriptString rejects CR LF and NUL characters`() {
+        listOf(
+            "echo ok\nid",
+            "echo ok\rid",
+            "echo ok\r\nid",
+            "echo ok\u0000id",
+        ).forEach { unsafe ->
+            assertFailsWith<IllegalArgumentException> {
+                RelaunchCommand.appleScriptString(unsafe)
+            }
+            assertFailsWith<IllegalArgumentException> {
+                RelaunchCommand.terminalAppleScript(listOf("/usr/bin/env", unsafe))
+            }
+        }
     }
 }
