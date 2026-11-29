@@ -28,8 +28,8 @@ func (platform) Listen(endpoint string) (net.Listener, error) {
 	if !info.IsDir() || !ok || stat.Uid != uint32(os.Getuid()) {
 		return nil, fmt.Errorf("socket dir must be a directory owned by the current user: %s", dir)
 	}
-	if err := os.Chmod(dir, 0o700); err != nil {
-		return nil, fmt.Errorf("restrict socket dir permissions: %w", err)
+	if err := restrictSocketDirPermissions(dir, info); err != nil {
+		return nil, err
 	}
 	_ = os.Remove(endpoint)
 	ln, err := net.Listen("unix", endpoint)
@@ -42,6 +42,20 @@ func (platform) Listen(endpoint string) (net.Listener, error) {
 		return nil, err
 	}
 	return &unixListener{Listener: ln, path: endpoint}, nil
+}
+
+// restrictSocketDirPermissions ensures group/other cannot traverse to the socket.
+// When the directory is already private (0700), chmod is skipped: macOS per-user
+// temporary directories often return EPERM on chmod even though they are already
+// 0700, and failing here previously blocked otherwise-valid Unix socket binds.
+func restrictSocketDirPermissions(dir string, info os.FileInfo) error {
+	if info.Mode().Perm()&0o077 == 0 {
+		return nil
+	}
+	if err := os.Chmod(dir, 0o700); err != nil {
+		return fmt.Errorf("restrict socket dir permissions: %w", err)
+	}
+	return nil
 }
 
 func (platform) Dial(ctx context.Context, endpoint string) (net.Conn, error) {
