@@ -1,5 +1,6 @@
 package io.github.cdsap.daemonitor
 
+import io.github.cdsap.daemonitor.application.PollMonitoring
 import io.github.cdsap.daemonitor.config.MonitoringConfig
 import io.github.cdsap.daemonitor.domain.model.GradleProcess
 import io.github.cdsap.daemonitor.domain.model.ProcessType
@@ -15,7 +16,7 @@ class HeadlessTerminalUiTest {
     @Test
     fun `renderer shows summary and processes sorted by memory`() {
         val output = HeadlessTerminalRenderer.render(
-            result = WatcherRuntime.PollResult(
+            result = PollMonitoring.PollResult(
                 processes = listOf(
                     process(pid = 10, rssMb = 256, heapLimitMb = 512, project = "small"),
                     process(pid = 11, rssMb = 1_024, heapLimitMb = 2_048, project = "large"),
@@ -41,7 +42,7 @@ class HeadlessTerminalUiTest {
 
     @Test
     fun `renderer footer labels the active poll interval with pluralization`() {
-        val empty = WatcherRuntime.PollResult(emptyList(), emptyList(), false)
+        val empty = PollMonitoring.PollResult(emptyList(), emptyList(), false)
 
         val defaultFooter = HeadlessTerminalRenderer.render(
             result = empty,
@@ -68,7 +69,7 @@ class HeadlessTerminalUiTest {
     @Test
     fun `renderer shows sampling for first-poll cpu and zero after sample`() {
         val sampling = HeadlessTerminalRenderer.render(
-            result = WatcherRuntime.PollResult(
+            result = PollMonitoring.PollResult(
                 processes = listOf(process(pid = 10, rssMb = 256, heapLimitMb = 512, project = "app", cpu = null)),
                 daemonLogs = emptyList(),
                 buildsChanged = false,
@@ -76,7 +77,7 @@ class HeadlessTerminalUiTest {
             updatedAtMs = 1_000L,
         )
         val idle = HeadlessTerminalRenderer.render(
-            result = WatcherRuntime.PollResult(
+            result = PollMonitoring.PollResult(
                 processes = listOf(process(pid = 10, rssMb = 256, heapLimitMb = 512, project = "app", cpu = 0.0)),
                 daemonLogs = emptyList(),
                 buildsChanged = false,
@@ -93,7 +94,7 @@ class HeadlessTerminalUiTest {
     @Test
     fun `renderer reports an empty monitor and poll errors`() {
         val output = HeadlessTerminalRenderer.render(
-            result = WatcherRuntime.PollResult(emptyList(), emptyList(), false),
+            result = PollMonitoring.PollResult(emptyList(), emptyList(), false),
             updatedAtMs = 1_000L,
             error = "permission denied",
         )
@@ -105,7 +106,7 @@ class HeadlessTerminalUiTest {
     @Test
     fun `interactive frames clear the screen before rendering`() {
         val output = HeadlessTerminalRenderer.render(
-            result = WatcherRuntime.PollResult(emptyList(), emptyList(), false),
+            result = PollMonitoring.PollResult(emptyList(), emptyList(), false),
             updatedAtMs = 1_000L,
             clearScreen = true,
         )
@@ -116,7 +117,7 @@ class HeadlessTerminalUiTest {
     @Test
     fun `uptime under one hour includes seconds so polls visibly advance`() {
         fun frame(elapsedMs: Long): String = HeadlessTerminalRenderer.render(
-            result = WatcherRuntime.PollResult(
+            result = PollMonitoring.PollResult(
                 processes = listOf(
                     process(pid = 10, rssMb = 256, heapLimitMb = 512, project = "app", startTimeMs = 0L),
                 ),
@@ -138,7 +139,7 @@ class HeadlessTerminalUiTest {
     @Test
     fun `renderer includes second-resolution uptime in process rows`() {
         val output = HeadlessTerminalRenderer.render(
-            result = WatcherRuntime.PollResult(
+            result = PollMonitoring.PollResult(
                 processes = listOf(
                     process(
                         pid = 10,
@@ -161,7 +162,7 @@ class HeadlessTerminalUiTest {
 
     @Test
     fun `renderer adds ansi colors only when enabled`() {
-        val result = WatcherRuntime.PollResult(
+        val result = PollMonitoring.PollResult(
             processes = listOf(process(pid = 10, rssMb = 256, heapLimitMb = 512, project = "small")),
             daemonLogs = emptyList(),
             buildsChanged = false,

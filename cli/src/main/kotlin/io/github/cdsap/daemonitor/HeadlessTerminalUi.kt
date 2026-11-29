@@ -1,5 +1,6 @@
 package io.github.cdsap.daemonitor
 
+import io.github.cdsap.daemonitor.application.PollMonitoring
 import io.github.cdsap.daemonitor.domain.LiveMetricLabels
 import io.github.cdsap.daemonitor.domain.displayLabel
 import io.github.cdsap.daemonitor.domain.displayProjectLabel
@@ -20,7 +21,7 @@ class HeadlessTerminalUi(
     private val pollInterval: Duration = MonitoringConfig.DEFAULT.pollInterval,
 ) {
     fun render(
-        result: WatcherRuntime.PollResult,
+        result: PollMonitoring.PollResult,
         updatedAtMs: Long,
         error: String? = null,
     ) {
@@ -50,7 +51,7 @@ class HeadlessTerminalUi(
 
 object HeadlessTerminalRenderer {
     fun render(
-        result: WatcherRuntime.PollResult,
+        result: PollMonitoring.PollResult,
         updatedAtMs: Long,
         error: String? = null,
         clearScreen: Boolean = false,

@@ -1,5 +1,6 @@
 package io.github.cdsap.daemonitor
 
+import io.github.cdsap.daemonitor.application.PollMonitoring
 import io.github.cdsap.daemonitor.config.MonitoringConfig
 import kotlin.time.Duration
 import kotlinx.coroutines.CancellationException
@@ -20,7 +21,7 @@ import kotlinx.coroutines.launch
  * this service knowing about ViewModels.
  */
 class MonitoringService(
-    private val pollAction: suspend () -> WatcherRuntime.PollResult,
+    private val pollAction: suspend () -> PollMonitoring.PollResult,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val pollInterval: Duration = MonitoringConfig.DEFAULT.pollInterval,
 ) {
@@ -51,14 +52,14 @@ class MonitoringService(
         job?.cancelAndJoin()
     }
 
-    suspend fun poll(): WatcherRuntime.PollResult = pollAction()
+    suspend fun poll(): PollMonitoring.PollResult = pollAction()
 
     /**
      * One retryable poll that swallows non-cancellation failures via [onFailure].
      * Defaults keep the loop alive when no handlers are provided.
      */
     suspend fun pollSafely(
-        onResult: suspend (WatcherRuntime.PollResult) -> Unit = {},
+        onResult: suspend (PollMonitoring.PollResult) -> Unit = {},
         onFailure: suspend (Exception) -> Unit = {},
     ) {
         try {
