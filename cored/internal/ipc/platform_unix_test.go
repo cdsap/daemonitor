@@ -3,9 +3,11 @@
 package ipc_test
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/cdsap/daemonitor/cored/internal/ipc"
@@ -85,4 +87,31 @@ func TestUnixListenRejectsDirectoryOwnedByAnotherUser(t *testing.T) {
 	if !strings.Contains(err.Error(), "owned by the current user") {
 		t.Fatalf("expected ownership rejection, got %v", err)
 	}
+}
+
+func TestUnixListenToleratesChmodDenialOnAlreadyPrivateTempDir(t *testing.T) {
+	dir := os.TempDir()
+	info, err := os.Lstat(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	stat, ok := info.Sys().(*syscall.Stat_t)
+	if !ok || !info.IsDir() || stat.Uid != uint32(os.Getuid()) {
+		t.Skip("TempDir is not owned by the current user")
+	}
+	if info.Mode().Perm()&0o077 != 0 {
+		t.Skip("TempDir allows group/other access")
+	}
+	// macOS per-user temporary directories are already 0700 but reject chmod.
+	if err := os.Chmod(dir, 0o700); err == nil {
+		t.Skip("chmod on TempDir is permitted; cannot exercise chmod EPERM path")
+	}
+
+	endpoint := filepath.Join(dir, fmt.Sprintf("dmn-ipc-%d.sock", os.Getpid()))
+	t.Cleanup(func() { _ = os.Remove(endpoint) })
+	ln, err := ipc.Default.Listen(endpoint)
+	if err != nil {
+		t.Fatalf("Listen on already-private TempDir failed: %v", err)
+	}
+	defer ln.Close()
 }
