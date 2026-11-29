@@ -70,6 +70,24 @@ object HeadlessTerminalRenderer {
 
         if (result.processes.isEmpty()) {
             appendLine("No Gradle-related processes are running.")
+        } else if (result.processes.none { LiveMetricLabels.isJvmProcessType(it.type) }) {
+            appendLine(ansi("TYPE             PID     RSS      FOOTPR    CPU   UPTIME   PROJECT", colorEnabled, BOLD))
+            appendLine("──────────────────────────────────────────────────────────────────")
+            result.processes
+                .sortedWith(compareByDescending<GradleProcess> { it.rssMemoryMb }.thenBy { it.pid })
+                .forEach { process ->
+                    val footprint = process.physicalFootprintBytes?.let { "${it / (1024 * 1024)} MB" }
+                        ?: LiveMetricLabels.HEAP_UNAVAILABLE_COMPACT
+                    appendLine(
+                        "${process.type.displayLabel().padEnd(16)} " +
+                            "${process.pid.toString().padStart(6)}  " +
+                            "${ansi((process.rssMemoryMb.toString() + " MB").padStart(8), colorEnabled, YELLOW)}  " +
+                            "${ansi(footprint.padStart(8), colorEnabled, CYAN)}  " +
+                            "${cpuText(process.cpuPercent, colorEnabled)}  " +
+                            "${formatUptime(process.startTimeMs, updatedAtMs).padStart(7)}  " +
+                            (displayProjectLabel(process) ?: "—").take(32),
+                    )
+                }
         } else {
             appendLine(ansi("TYPE             PID     RSS      HEAP USED  HEAP CMT   HEAP LIMIT  CPU   UPTIME   PROJECT", colorEnabled, BOLD))
             appendLine("────────────────────────────────────────────────────────────────────────────────────────")

@@ -37,6 +37,10 @@ fun ProcessType.displayLabel(): String = when (this) {
     ProcessType.GRADLE_WORKER -> "Gradle worker"
     ProcessType.UNKNOWN_GRADLE_WORKER -> "Unknown Gradle worker"
     ProcessType.JAVA_GRADLE_RELATED -> "Java (Gradle)"
+    ProcessType.XCODE_BUILD -> "Xcode build"
+    ProcessType.XCODE_BUILD_SERVICE -> "Xcode build service"
+    ProcessType.XCODE_COMPILER -> "Xcode compiler"
+    ProcessType.XCODE_TOOL -> "Xcode tool"
 }
 
 fun displayProjectLabel(process: GradleProcess): String? {

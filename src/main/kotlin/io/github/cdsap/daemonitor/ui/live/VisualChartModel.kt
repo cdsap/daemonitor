@@ -284,5 +284,7 @@ object VisualChartModel {
 internal fun ProcessType.detailPanelTitle(): String = when (this) {
     ProcessType.GRADLE_DAEMON -> "Gradle daemon / Process detail"
     ProcessType.BAZEL_SERVER -> "Bazel server / Process detail"
+    ProcessType.XCODE_BUILD_SERVICE -> "Xcode build service / Process detail"
+    ProcessType.XCODE_BUILD -> "Xcode build / Process detail"
     else -> "Process detail"
 }
