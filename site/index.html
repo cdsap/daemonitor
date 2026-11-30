@@ -3,21 +3,21 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Daemonitor — Activity Monitor for Gradle, Bazel, and Kotlin Toolchain builds</title>
-  <meta name="description" content="Daemonitor is a local Activity Monitor for Gradle, Bazel, and Kotlin Toolchain builds. See active processes, CPU and memory usage, build history, and which IDE, terminal, or AI coding agent triggered each build.">
+  <title>Daemonitor — Activity Monitor for Gradle, Bazel, Kotlin Toolchain, and Xcode builds</title>
+  <meta name="description" content="Daemonitor is a local Activity Monitor for Gradle, Bazel, Kotlin Toolchain, and Xcode builds. See active processes, CPU and memory usage, build history, and which IDE, terminal, or AI coding agent triggered each build.">
   <meta name="theme-color" content="#f8f9fa" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#212529" media="(prefers-color-scheme: dark)">
 
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="Daemonitor">
   <meta property="og:url" content="https://cdsap.github.io/daemonitor/">
-  <meta property="og:title" content="Daemonitor — Activity Monitor for Gradle, Bazel, and Kotlin Toolchain builds">
-  <meta property="og:description" content="Daemonitor is a local Activity Monitor for Gradle, Bazel, and Kotlin Toolchain builds. See active processes, CPU and memory usage, build history, and which IDE, terminal, or AI coding agent triggered each build.">
+  <meta property="og:title" content="Daemonitor — Activity Monitor for Gradle, Bazel, Kotlin Toolchain, and Xcode builds">
+  <meta property="og:description" content="Daemonitor is a local Activity Monitor for Gradle, Bazel, Kotlin Toolchain, and Xcode builds. See active processes, CPU and memory usage, build history, and which IDE, terminal, or AI coding agent triggered each build.">
   <meta property="og:image" content="https://cdsap.github.io/daemonitor/assets/live-monitor.png">
 
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="Daemonitor — Activity Monitor for Gradle, Bazel, and Kotlin Toolchain builds">
-  <meta name="twitter:description" content="Daemonitor is a local Activity Monitor for Gradle, Bazel, and Kotlin Toolchain builds. See active processes, CPU and memory usage, build history, and which IDE, terminal, or AI coding agent triggered each build.">
+  <meta name="twitter:title" content="Daemonitor — Activity Monitor for Gradle, Bazel, Kotlin Toolchain, and Xcode builds">
+  <meta name="twitter:description" content="Daemonitor is a local Activity Monitor for Gradle, Bazel, Kotlin Toolchain, and Xcode builds. See active processes, CPU and memory usage, build history, and which IDE, terminal, or AI coding agent triggered each build.">
   <meta name="twitter:image" content="https://cdsap.github.io/daemonitor/assets/live-monitor.png">
 
   <link rel="icon" type="image/png" href="assets/favicon.png">
@@ -53,7 +53,7 @@
       </div>
       <div class="jq-hero-copy">
         <h1 id="promise" class="jq-promise">
-          Daemonitor is a local Activity Monitor for Gradle, Bazel, and Kotlin Toolchain builds.
+          Daemonitor is a local Activity Monitor for Gradle, Bazel, Kotlin Toolchain, and Xcode builds.
         </h1>
         <div class="cta-row">
           <a class="button button-primary" href="https://github.com/cdsap/daemonitor/releases/latest" rel="noopener noreferrer">
@@ -69,7 +69,8 @@
       <p>
         Daemonitor is like Activity Monitor for local build processes — Gradle daemons,
         wrappers, Kotlin daemons, and workers alongside Bazel servers, tests, and workers,
-        plus Kotlin Toolchain CLI (<code>kotlin build|test|run</code>) runs —
+        plus Kotlin Toolchain CLI (<code>kotlin build|test|run</code>) runs and Xcode
+        (iOS / macOS) builds via <code>xcodebuild</code> —
         with RSS, CPU, heap, and uptime on the machine where the build runs.
       </p>
       <p>
@@ -88,7 +89,7 @@
     <p class="jq-center">
       Go read the <a href="cli.html">CLI options</a> for more, or grab packages from
       <a href="https://github.com/cdsap/daemonitor/releases/latest" rel="noopener noreferrer">GitHub Releases</a>.
-      Gradle, Bazel, and Kotlin Toolchain share Live Monitor, Visual timelines, and the CLI.
+      Gradle, Bazel, Kotlin Toolchain, and Xcode share Live Monitor, Visual timelines, and the CLI.
     </p>
 
     <section class="section surfaces" id="surfaces" aria-labelledby="surfaces-heading">
@@ -275,7 +276,7 @@ daemonitor-cli</code></pre>
         </p>
         <pre><code>// settings.gradle.kts
 plugins {
-    id("io.github.cdsap.daemonitor") version "0.1.2"
+    id("io.github.cdsap.daemonitor") version "0.1.3"
 }</code></pre>
 
         <p>
@@ -293,7 +294,7 @@ plugins {
         <div>
           <h2 id="download-heading">Download</h2>
           <p class="section-lede">
-            Desktop packages for macOS, Windows, and Linux (v1.3.3). CLI via Homebrew or the release zip.
+            Desktop packages for macOS, Windows, and Linux (v1.4.0). CLI via Homebrew or the release zip.
           </p>
           <p class="release-note" id="release-note" hidden></p>
         </div>
@@ -352,7 +353,7 @@ plugins {
     <div class="footer-inner footer-line">
       <p>
         <span class="footer-brand-inline">Daemonitor</span>
-        · local Activity Monitor for Gradle, Bazel, and Kotlin Toolchain builds
+        · local Activity Monitor for Gradle, Bazel, Kotlin Toolchain, and Xcode builds
         ·
         <a href="https://github.com/cdsap/daemonitor" rel="noopener noreferrer">GitHub</a>
         ·

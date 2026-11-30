@@ -4,11 +4,11 @@
 
 # Daemonitor
 
-> Activity Monitor for Gradle, Bazel, and Kotlin Toolchain builds — what's building now, and what built recently.
+> Activity Monitor for Gradle, Bazel, Kotlin Toolchain, and Xcode (iOS / macOS) builds — what's building now, and what built recently.
 
 Daemonitor watches local build processes: Gradle daemons, wrappers, Kotlin daemons, and Gradle
 workers, Bazel servers, tests, and workers, plus Kotlin Toolchain CLI (`kotlin build|test|run`)
-runs. Use the **desktop app** for a full Activity Monitor UI, or the **CLI** for the same live
+runs and Xcode builds (`xcodebuild`, `SWBBuildService`, Swift/Clang compilers) for iOS and macOS apps. Use the **desktop app** for a full Activity Monitor UI, or the **CLI** for the same live
 view in a terminal (including over SSH).
 
 Everything stays local. Command lines and logs are redacted before storage. The only outbound
@@ -35,7 +35,7 @@ Grab the installer for your OS from
 | Linux | `.deb` | `.tar.gz` standalone image |
 
 Asset names include the CPU architecture (`x64` or `arm64`), for example
-`Daemonitor-1.3.3-macos-arm64.dmg`. No project-local Gradle setup is required.
+`Daemonitor-1.4.0-macos-arm64.dmg`. No project-local Gradle setup is required.
 
 On Linux, prefer the `.deb` for installs and the `.tar.gz` for writable standalone updates. See
 [Linux Update Distribution](docs/linux-update-distribution.md).
@@ -90,7 +90,7 @@ run. Skip it if you only use Daemonitor interactively.
 ```kotlin
 // settings.gradle.kts — Settings plugin (apply here, not in build.gradle.kts)
 plugins {
-    id("io.github.cdsap.daemonitor") version "0.1.2"
+    id("io.github.cdsap.daemonitor") version "0.1.3"
 }
 ```
 
@@ -308,5 +308,5 @@ cp docs/images/*.png site/assets/
 is limited to GitHub Releases checks and downloads you approve. Telemetry is not uploaded by
 default; exports omit full project paths unless `--include-project-path` is explicitly requested.
 
-**Status:** Early (v1.3.3 — Gradle, Bazel, and Kotlin Toolchain CLI observation; passive Bazel
-output-base & rich BEP history; PreferGo History retention follows Settings). See `requirements.md` for the original spec.
+**Status:** Early (v1.4.0 — Gradle, Bazel, Kotlin Toolchain CLI, and Xcode (iOS / macOS) observation;
+`daemonitor-cli observe` build sessions; passive Bazel output-base & rich BEP history). See `requirements.md` for the original spec.
