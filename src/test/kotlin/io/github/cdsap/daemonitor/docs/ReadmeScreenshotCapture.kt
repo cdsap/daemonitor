@@ -49,7 +49,7 @@ import kotlin.test.Test
 @Tag("documentation")
 class ReadmeScreenshotCapture {
     private val outputDirectory = Path.of("docs", "images")
-    private val buildInfo = BuildInfo(version = "1.3.3", commit = "preview")
+    private val buildInfo = BuildInfo(version = "1.4.0", commit = "preview")
 
     @Test
     fun captureLive() = capture("live-monitor.png") {

@@ -53,17 +53,18 @@ class PublicWebsiteTest {
     @Test
     fun `landing page covers hero features privacy download and metadata`() {
         listOf(
-            "Daemonitor — Activity Monitor for Gradle, Bazel, and Kotlin Toolchain builds",
+            "Daemonitor — Activity Monitor for Gradle, Bazel, Kotlin Toolchain, and Xcode builds",
             "meta name=\"description\"",
             "property=\"og:title\"",
             "property=\"og:description\"",
             "property=\"og:image\"",
             "rel=\"icon\"",
-            "Activity Monitor for Gradle, Bazel, and Kotlin Toolchain builds",
-            "local Activity Monitor for Gradle, Bazel, and Kotlin Toolchain builds",
+            "Activity Monitor for Gradle, Bazel, Kotlin Toolchain, and Xcode builds",
+            "local Activity Monitor for Gradle, Bazel, Kotlin Toolchain, and Xcode builds",
             "Bazel servers, tests, and workers",
             "Kotlin Toolchain CLI",
             "kotlin build|test|run",
+            "xcodebuild",
             "never enables BEP itself",
             "Download desktop app",
             "Install CLI",
