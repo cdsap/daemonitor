@@ -12,7 +12,7 @@ import io.github.cdsap.daemonitor.domain.model.GradleProcess
  * daemons (see `cored/internal/heap`). Wrappers and workers stay unavailable.
  */
 class GoCoreProcessSource internal constructor(
-    private val client: GoCoreClient,
+    private val client: GoCoreIpc,
 ) : ProcessSource, HostContextSource {
     override fun host() = GoCoreSnapshotParser.parseHost(client.get("/v1/host"))
 
