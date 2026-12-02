@@ -1,7 +1,7 @@
 [project]
 site_name = "Daemonitor"
 site_url = "https://cdsap.github.io/daemonitor/"
-site_description = "Build process monitoring and observability for Gradle, Xcode, and Kotlin Toolchain workloads"
+site_description = "Local process monitoring and runtime diagnostics for build-related processes"
 repo_url = "https://github.com/cdsap/daemonitor"
 repo_name = "cdsap/daemonitor"
 copyright = "MIT License — Daemonitor"
@@ -19,45 +19,53 @@ nav = [
         { "Quick start" = "getting-started/quick-start.md" },
         { "Platform requirements" = "getting-started/platform-requirements.md" },
     ] },
-    { "Guides" = [
+    { "Interfaces" = [
         { "Desktop" = [
             "guides/desktop/index.md",
             { "Live Monitor" = "guides/desktop/live-monitor.md" },
             { "Process inspector" = "guides/desktop/process-inspector.md" },
-            { "Visual timelines" = "guides/desktop/visual-timelines.md" },
-            { "Build history" = "guides/desktop/build-history.md" },
+            { "Resource timelines" = "guides/desktop/visual-timelines.md" },
             { "Settings" = "guides/desktop/settings.md" },
         ] },
         { "Terminal UI" = [
             { "Interactive monitoring" = "guides/tui/interactive-monitoring.md" },
             { "Process grouping" = "guides/tui/process-grouping.md" },
             { "Keyboard shortcuts" = "guides/tui/keyboard-shortcuts.md" },
-            { "Process details & termination" = "guides/tui/process-details-and-termination.md" },
+            { "Process details and termination" = "guides/tui/process-details-and-termination.md" },
         ] },
         { "CLI" = [
-            { "Listing & inspecting processes" = "guides/cli/listing-and-inspecting.md" },
+            { "Listing and inspecting processes" = "guides/cli/listing-and-inspecting.md" },
             { "Exporting metrics" = "guides/cli/exporting-metrics.md" },
-            { "Observation sessions" = "guides/cli/observation-sessions.md" },
         ] },
     ] },
-    { "Build systems" = [
+    { "Supported processes" = [
         "build-systems/index.md",
-        { "Gradle" = "build-systems/gradle.md" },
-        { "Bazel" = [
+        { "Gradle processes" = "build-systems/gradle.md" },
+        { "Bazel processes" = [
             "build-systems/bazel/index.md",
             { "Java" = "build-systems/bazel/java.md" },
             { "Kotlin" = "build-systems/bazel/kotlin.md" },
             { "Native processes" = "build-systems/bazel/native.md" },
         ] },
-        { "Xcode" = "build-systems/xcode.md" },
+        { "Xcode processes" = "build-systems/xcode.md" },
         { "Kotlin Toolchain / Amper" = "build-systems/kotlin-toolchain.md" },
+    ] },
+    { "Process metrics" = [
+        "reference/metrics/index.md",
+        { "CPU and operating system memory" = "reference/metrics/cpu-and-memory.md" },
+        { "JVM heap, GC, and runtime" = "reference/metrics/jvm-telemetry.md" },
+        { "Threads, I/O, and platform measurements" = "reference/metrics/io-and-platform.md" },
     ] },
     { "Concepts" = [
         { "Architecture overview" = "concepts/architecture.md" },
-        { "Process discovery & classification" = "concepts/process-discovery-and-classification.md" },
+        { "Process discovery and classification" = "concepts/process-discovery-and-classification.md" },
         { "Process hierarchy" = "concepts/process-hierarchy.md" },
         { "Telemetry collection" = "concepts/telemetry-collection.md" },
-        { "Build history & observation sessions" = "concepts/build-history-and-sessions.md" },
+    ] },
+    { "Advanced usage" = [
+        { "Build History" = "guides/desktop/build-history.md" },
+        { "Observation sessions" = "guides/cli/observation-sessions.md" },
+        { "Build context and correlation" = "concepts/build-history-and-sessions.md" },
     ] },
     { "Integrations" = [
         { "Gradle plugin" = "integrations/gradle-plugin.md" },
@@ -68,25 +76,19 @@ nav = [
         { "CLI commands" = "reference/cli-commands.md" },
         { "Configuration" = "reference/configuration.md" },
         { "Process types" = "reference/process-types.md" },
-        { "Metrics" = [
-            "reference/metrics/index.md",
-            { "CPU & OS memory" = "reference/metrics/cpu-and-memory.md" },
-            { "JVM heap, GC & runtime" = "reference/metrics/jvm-telemetry.md" },
-            { "I/O, threads & platform metrics" = "reference/metrics/io-and-platform.md" },
-        ] },
         { "Platform compatibility" = "reference/platform-compatibility.md" },
         { "Interface capabilities" = "reference/interface-capabilities.md" },
         { "Core API" = "reference/core-api.md" },
-        { "Storage, retention & privacy" = "reference/storage-retention-privacy.md" },
+        { "Storage, retention, and privacy" = "reference/storage-retention-privacy.md" },
     ] },
     { "Troubleshooting" = [
         { "Process discovery" = "troubleshooting/process-discovery.md" },
         { "Unavailable JVM metrics" = "troubleshooting/unavailable-jvm-metrics.md" },
-        { "Core connectivity & platform limits" = "troubleshooting/core-and-platform.md" },
-        { "Installation & updates" = "troubleshooting/installation-and-updates.md" },
+        { "Core connectivity and platform limits" = "troubleshooting/core-and-platform.md" },
+        { "Installation and updates" = "troubleshooting/installation-and-updates.md" },
     ] },
     { "Development" = [
-        { "Building & testing" = "development/building-and-testing.md" },
+        { "Building and testing" = "development/building-and-testing.md" },
         { "Documentation development" = "development/documentation.md" },
     ] },
     { "Changelog" = "changelog/index.md" },

@@ -4,12 +4,9 @@
 
 # Daemonitor
 
-> Activity Monitor for Gradle, Bazel, Kotlin Toolchain, and Xcode (iOS / macOS) builds — what's building now, and what built recently.
+> Local process monitoring and runtime diagnostics for Gradle, Bazel, Kotlin Toolchain, and Xcode (iOS / macOS) build-related processes.
 
-Daemonitor watches local build processes: Gradle daemons, wrappers, Kotlin daemons, and Gradle
-workers, Bazel servers, tests, and workers, plus Kotlin Toolchain CLI (`kotlin build|test|run`)
-runs and Xcode builds (`xcodebuild`, `SWBBuildService`, Swift/Clang compilers) for iOS and macOS apps. Use the **desktop app** for a full Activity Monitor UI, or the **CLI** for the same live
-view in a terminal (including over SSH).
+Daemonitor is an open-source utility for inspecting build-related processes running on your machine: Gradle daemons, wrappers, Kotlin daemons, and Gradle workers; Bazel servers, persistent workers, and tests; Kotlin Toolchain / Amper CLI processes; and Xcode build processes (`xcodebuild`, `SWBBuildService`, Swift/Clang compilers, and build tools). Use the **desktop app**, interactive **Terminal UI (TUI)**, or **CLI** to inspect operating system resource consumption and JVM behavior locally (including over SSH).
 
 Everything stays local. Command lines and logs are redacted before storage. The only outbound
 network use is GitHub Releases update checks and installer downloads you approve.

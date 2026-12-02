@@ -1,6 +1,6 @@
 # Daemonitor Documentation Website
 
-This directory contains the [Zensical](https://zensical.org/) documentation workspace for [Daemonitor](https://github.com/cdsap/daemonitor), published to `https://cdsap.github.io/daemonitor/`.
+This directory contains the [Zensical](https://zensical.org/) documentation workspace for [Daemonitor](https://github.com/cdsap/daemonitor) — local process monitoring and runtime diagnostics for build-related processes — published to `https://cdsap.github.io/daemonitor/`.
 
 It is isolated from the Gradle (Kotlin/JVM) and Go (`cored/`) application builds.
 

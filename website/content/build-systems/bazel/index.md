@@ -1,6 +1,6 @@
-# Bazel
+# Bazel processes
 
-Daemonitor monitors Bazel builds across macOS, Linux, and Windows, recognizing that Bazel workloads frequently mix JVM and native processes under a single Bazel server.
+Daemonitor discovers and monitors Bazel-related JVM and native processes across macOS, Linux, and Windows, tracking persistent workers, test processes, and sandboxed descendant subtrees beneath each `BAZEL_SERVER`.
 
 - **[Bazel Java](java.md)**: Java persistent workers (`JavaBuilder`, `VanillaJavaBuilder`) and JVM test runners.
 - **[Bazel Kotlin](kotlin.md)**: `rules_kotlin` / `KotlinBuilder` persistent workers and disambiguation from Gradle Kotlin daemons.

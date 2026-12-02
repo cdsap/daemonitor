@@ -215,15 +215,22 @@ def validate_build_output(errors: list[str]) -> None:
     if search_path.is_file():
         search_text = search_path.read_text(encoding="utf-8").lower()
         for query in (
+            "gradle daemon",
             "kotlin daemon",
             "bazel kotlin worker",
+            "xcode compiler",
+            "kotlin toolchain",
             "amper",
-            "heap_used_mb",
             "rss",
+            "cpu",
+            "jvm heap",
             "garbage collection",
+            "metaspace",
             "process hierarchy",
-            "xcode",
-            "json",
+            "build history",
+            "observation sessions",
+            "bep",
+            "develocity",
             "mcp",
         ):
             if query not in search_text:

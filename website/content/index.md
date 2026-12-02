@@ -1,19 +1,19 @@
 # Daemonitor
 
-Daemonitor is an open-source tool for monitoring and analyzing build processes. It provides operating system resource measurements and JVM telemetry for Gradle, Bazel, Xcode, and Kotlin Toolchain workloads through a Desktop application, an interactive terminal interface (TUI), and a non-interactive command-line interface (CLI).
+Daemonitor is an open-source utility for inspecting build-related processes running on your machine. It provides visibility into operating system resource consumption and JVM behavior—including memory usage, CPU utilization, garbage collection, threads, class loading, and other process-level measurements—for Gradle, Bazel, Xcode, and Kotlin Toolchain / Amper through a Desktop application, an interactive Terminal UI, and a command-line interface.
 {: .dm-lead }
 
 <div class="dm-actions" markdown>
 [Get started](getting-started/quick-start.md){ .md-button .md-button--primary }
-[Install Daemonitor](getting-started/installation.md){ .md-button }
+[Process metrics](reference/metrics/index.md){ .md-button }
 [CLI reference](reference/cli-commands.md){ .md-button }
 </div>
 
-All interfaces share a local monitoring core (`daemonitor-cored`) and a local SQLite database (`watcher.db`), keeping process snapshots, build history, and telemetry on your machine with no external analytics or tracking.
+Daemonitor collects process measurements through a shared local monitoring core (`daemonitor-cored`). Process samples and historical measurements are stored locally in SQLite (`watcher.db`).
 
-![Daemonitor Desktop Live Monitor showing build processes, memory metrics, and daemon log tailing](assets/screenshots/desktop/live-monitor.png){ .screenshot }
+![Daemonitor Desktop Live Monitor showing Gradle, Bazel, Xcode, and Kotlin Toolchain processes with memory metrics and process details](assets/screenshots/desktop/live-monitor.png){ .screenshot }
 
-## Installation
+## Quick start
 
 === "Homebrew (macOS & Linux)"
 
@@ -23,32 +23,44 @@ All interfaces share a local monitoring core (`daemonitor-cored`) and a local SQ
     brew install daemonitor-cli
     ```
 
-=== "Quick start (CLI & TUI)"
+=== "Inspect running processes"
 
     ```bash
-    # Launch the interactive Terminal UI (auto-starts daemonitor-cored)
+    # Start the interactive process monitor (auto-starts daemonitor-cored)
     daemonitor-cli
 
-    # One-shot detailed snapshot
+    # Inspect running processes with OS and JVM details
     daemonitor-cli ps --details
 
-    # Observe a build command and print a session summary
-    daemonitor-cli observe -- ./gradlew test
+    # Export a structured JSON snapshot
+    daemonitor-cli ps --json
     ```
 
 === "Desktop installers"
 
-    Download signed/packaged installers for macOS (`.dmg`), Linux (`.deb`), or Windows (`.msi`) from [GitHub Releases](https://github.com/cdsap/daemonitor/releases/latest).
+    Download installers for macOS (`.dmg`), Linux (`.deb`), or Windows (`.msi`) from [GitHub Releases](https://github.com/cdsap/daemonitor/releases/latest).
 
-See [Installation](getting-started/installation.md) for all platforms and [Quick start](getting-started/quick-start.md) for full walkthroughs.
+See [Installation](getting-started/installation.md) for all distribution options and [Quick start](getting-started/quick-start.md) for Desktop, TUI, and CLI walkthroughs.
 
-## Highlights
+## Process monitoring and metrics
 
-- **Live process monitoring**: Polls OS and JVM metrics every `2s` (accelerating to `1s` during active observation sessions or `xcodebuild` runs).
-- **Build-system-aware classification**: Classifies processes across `BuildSystem`, `Runtime`, `Toolchain`, and `ProcessType` for Gradle, Bazel (Java, Kotlin, Swift/native), Xcode, and Kotlin Toolchain / Amper workloads.
-- **JVM and native telemetry**: Collects OS RSS, physical footprint, disk I/O, threads, context switches, page faults, and—for eligible JVM processes—live heap, metaspace, GC timings, JIT compilation, code cache, class loading, and safepoints.
-- **Process hierarchy and aggregation**: Groups child workers and compilers under `GRADLE_DAEMON`, `XCODE_BUILD_SERVICE`, and `BAZEL_SERVER` roots with PID-reuse protection and double-counting prevention.
-- **Historical analysis and observation sessions**: Correlates Gradle daemon logs into build history with IDE/terminal/coding-agent attribution, ingests Bazel BEP/JSON profiles, and records explicit or passive observation sessions.
+- **Live process monitoring**: Inspect running build-related processes, their resource consumption, and runtime characteristics at regular polling intervals.
+- **Process hierarchy**: Understand parent-child relationships between daemons, servers, workers, compilers, and other related processes with PID-reuse protection and double-counting prevention.
+- **JVM diagnostics**: Inspect applicable JVM measurements, including heap usage, garbage collection, metaspace, memory pools, JIT compilation, code cache, class loading, and safepoints.
+- **Operating system measurements**: Inspect CPU utilization, RSS, physical footprint, threads, disk activity, page faults, context switches, and other supported OS measurements.
+- **Process resource timelines**: Inspect how memory and runtime resource consumption change over the lifetime of a process.
+- **Multiple interfaces**: Access process information through the Desktop application, interactive Terminal UI (TUI), and non-interactive CLI.
+
+## Supported processes
+
+| Process ecosystem | Runtime | Supported processes |
+|---|---|---|
+| **[Gradle](build-systems/gradle.md)** | <span class="dm-badge">JVM</span> | Daemons, wrappers, workers, test workers, and attributed Kotlin daemons |
+| **[Bazel](build-systems/bazel/index.md)** | <span class="dm-badge">JVM</span> <span class="dm-badge dm-badge--native">Native</span> | Servers, Java and Kotlin persistent workers, native workers, and supported test processes |
+| **[Xcode](build-systems/xcode.md)** | <span class="dm-badge dm-badge--native">Native</span> | `xcodebuild`, build services (`SWBBuildService`/`XCBBuildService`), Swift/Clang compilers, and recognized build tools |
+| **[Kotlin Toolchain / Amper](build-systems/kotlin-toolchain.md)** | <span class="dm-badge">JVM</span> | Kotlin Toolchain CLI (`org.jetbrains.amper.cli.MainKt`) |
+
+Metric availability depends on the operating system, process runtime, and permissions. See [Supported processes](build-systems/index.md) and [Platform compatibility](reference/platform-compatibility.md).
 
 ## Interfaces
 
@@ -58,7 +70,7 @@ See [Installation](getting-started/installation.md) for all platforms and [Quick
 
     ---
 
-    Collapsible build-system sections, Process Inspector with daemon log tailing, `RSS & Heap` visual timelines, Build History, and Settings.
+    Live Monitor with process grouping, Process Inspector for OS and JVM diagnostics, runtime-specific metrics, and process resource timelines.
 
     [Desktop guide →](guides/desktop/index.md)
 
@@ -66,7 +78,7 @@ See [Installation](getting-started/installation.md) for all platforms and [Quick
 
     ---
 
-    Native Bubble Tea terminal dashboard with per-section adaptive columns, parent grouping, sorting, process details, and safe process termination.
+    Native Bubble Tea monitor with process sections, parent hierarchy grouping, runtime-specific columns, process inspection, sorting, and safe process termination.
 
     [Terminal UI guide →](guides/tui/interactive-monitoring.md)
 
@@ -74,51 +86,17 @@ See [Installation](getting-started/installation.md) for all platforms and [Quick
 
     ---
 
-    Scriptable `ps`, `history`, `builds`, `logs`, `metrics`, `events`, `host`, `export`, `observe`, and `sessions` commands (`plain`, `json`, `jsonl`, `csv`).
+    Process listing, detailed OS and JVM inspection, historical process samples, metric exports, and machine-readable output (`plain`, `json`, `jsonl`, `csv`).
 
     [CLI guide →](guides/cli/listing-and-inspecting.md)
 
 </div>
 
-![Daemonitor Terminal UI showing live build processes, OS activity, and JVM memory pools](assets/screenshots/tui/cli-monitor.png){ .screenshot }
+![Daemonitor Terminal UI showing Gradle, Bazel, Xcode, and Kotlin Toolchain processes with runtime-specific columns](assets/screenshots/tui/cli-monitor.png){ .screenshot }
 
-## Supported build systems
+## Further documentation
 
-| Build system | Runtime | Discovery & telemetry | Build history / sessions |
-|---|---|---|---|
-| **[Gradle](build-systems/gradle.md)** | <span class="dm-badge">JVM</span> | Daemons, wrappers, workers, test workers, Kotlin daemons; full OS + JVM telemetry | Passive daemon-log correlation, AI agent attribution, explicit `observe` sessions |
-| **[Bazel](build-systems/bazel/index.md)** | <span class="dm-badge">JVM</span> <span class="dm-badge dm-badge--native">Native</span> | Bazel server (embedded JDK), Java/Kotlin/Swift persistent workers, JVM & native tests, sandboxed action subtree rollups | Passive BEP & JSON trace profile ingestion, incarnation-scoped build windows |
-| **[Xcode](build-systems/xcode.md)** | <span class="dm-badge dm-badge--native">Native</span> | `xcodebuild`, `SWBBuildService`/`XCBBuildService`, `swiftc`/`clang`, build tools, ancestor-verified children | Passive `xcodebuild` sessions and explicit `observe` sessions |
-| **[Kotlin Toolchain / Amper](build-systems/kotlin-toolchain.md)** | <span class="dm-badge">JVM</span> | `org.jetbrains.amper.cli.MainKt`; full OS + JVM telemetry | Live & historical process samples |
-
-See [Build systems overview](build-systems/index.md) for process classification details.
-
-## Integrations
-
-<div class="grid cards" markdown>
-
--   **Gradle plugin**
-
-    ---
-
-    Settings plugin (`id("io.github.cdsap.daemonitor")`) that marks each Gradle build as an observation session, writes `build/daemonitor/observation-summary.json`, and projects GBOS metrics.
-
-    [Gradle plugin guide →](integrations/gradle-plugin.md)
-
--   **Develocity**
-
-    ---
-
-    Projects GBOS build observation custom values into Develocity Build Scans when the Gradle plugin is applied.
-
-    [Develocity integration →](integrations/develocity.md)
-
--   **MCP**
-
-    ---
-
-    Local read-only Model Context Protocol server (stdio via `--mcp` or localhost HTTP) exposing live processes and build history to coding assistants.
-
-    [MCP integration →](integrations/mcp.md)
-
-</div>
+- **[Process metrics](reference/metrics/index.md)**: Units, collection sources, runtime applicability, and platform limitations for every metric.
+- **[Concepts](concepts/architecture.md)**: Architecture, process discovery and classification, hierarchy aggregation, and telemetry collection.
+- **[Advanced usage](guides/desktop/build-history.md)**: [Build History](guides/desktop/build-history.md), [observation sessions](guides/cli/observation-sessions.md), and [build context and correlation](concepts/build-history-and-sessions.md).
+- **[Integrations](integrations/gradle-plugin.md)**: [Gradle plugin](integrations/gradle-plugin.md), [Develocity](integrations/develocity.md), and [MCP](integrations/mcp.md).

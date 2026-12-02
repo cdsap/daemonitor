@@ -1,6 +1,6 @@
 # MCP (Model Context Protocol)
 
-Daemonitor includes a local, **read-only** Model Context Protocol (MCP) server inside the Desktop application binary (`src/.../mcp/`), allowing coding assistants to inspect live build processes and retained build history without terminating processes or modifying state.
+Daemonitor includes a local, **read-only** Model Context Protocol (MCP) server inside the Desktop application binary (`src/.../mcp/`), providing an interface for querying locally collected process measurements, JVM and OS telemetry, and retained history without terminating processes or modifying state.
 
 ## Supported transports
 

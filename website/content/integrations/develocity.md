@@ -1,8 +1,10 @@
 # Develocity integration
 
-When the [Daemonitor Gradle plugin](gradle-plugin.md) (`id("io.github.cdsap.daemonitor")`) is applied in `settings.gradle.kts` alongside Develocity, Daemonitor automatically projects the build's observation summary into the Develocity Build Scan as [GBOS](https://github.com/cdsap/build-observability-core) custom values.
+Daemonitor can provide additional process-level resource measurements to Develocity Build Scans.
 
-Develocity is completely optional—Daemonitor does not require Develocity for local monitoring, CLI usage, or `build/daemonitor/observation-summary.json` reports.
+When the [Daemonitor Gradle plugin](gradle-plugin.md) (`id("io.github.cdsap.daemonitor")`) is applied in `settings.gradle.kts` alongside Develocity, collected process measurements can be attached to a Build Scan as [GBOS](https://github.com/cdsap/build-observability-core) custom values. This makes it possible to inspect JVM and operating system resource consumption alongside the build information available in the Build Scan.
+
+Develocity is optional—Daemonitor does not require Develocity for local process monitoring, CLI usage, or `build/daemonitor/observation-summary.json` reports.
 
 ## Prerequisites
 

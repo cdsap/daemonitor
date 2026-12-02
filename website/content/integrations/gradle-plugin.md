@@ -1,6 +1,6 @@
 # Gradle plugin
 
-The Daemonitor Gradle plugin (`io.github.cdsap.daemonitor`, published to the Gradle Plugin Portal) marks each Gradle invocation as a named **observation session** on `daemonitor-cored`, capturing per-build process metrics (RSS, plus heap and GC when HotSpot probing succeeds) into a local JSON report and optional [Develocity](develocity.md) GBOS custom values.
+The Daemonitor Gradle plugin (`io.github.cdsap.daemonitor`, published to the Gradle Plugin Portal) is an optional Settings plugin that associates `daemonitor-cored` process resource collection with a specific Gradle invocation, producing a process measurement summary (`build/daemonitor/observation-summary.json`) and optional [Develocity](develocity.md) custom values.
 
 You do **not** need this plugin for interactive Desktop or `daemonitor-cli` monitoring—those work passively without modifying any Gradle project. Apply the plugin when you want **per-build** metrics in CI or local builds without running an interactive monitor.
 

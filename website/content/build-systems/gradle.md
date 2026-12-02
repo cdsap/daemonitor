@@ -1,6 +1,6 @@
-# Gradle
+# Gradle processes
 
-Daemonitor provides end-to-end observability for Gradle builds on macOS, Linux, and Windows, combining OS metrics, live JVM telemetry, process grouping, daemon log tailing, and passive build history correlation.
+Daemonitor discovers and monitors Gradle-related JVM processes on macOS, Linux, and Windows, collecting operating system resource measurements, live JVM telemetry, process hierarchy, and Gradle daemon log tails.
 
 ## Recognized process types
 
