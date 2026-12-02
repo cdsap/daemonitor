@@ -15,3 +15,6 @@ cored/.smoke-tmp/
 *.sqlite-wal
 *.sqlite-shm
 .venv*/
+website/build/
+website/.venv/
+website/.cache/

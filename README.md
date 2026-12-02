@@ -17,7 +17,7 @@ network use is GitHub Releases update checks and installer downloads you approve
 [![CI](https://github.com/cdsap/daemonitor/actions/workflows/ci.yml/badge.svg)](https://github.com/cdsap/daemonitor/actions/workflows/ci.yml)
 ![Platforms](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-blue)
 
-**Website:** <https://cdsap.github.io/daemonitor/> · **CLI options:** <https://cdsap.github.io/daemonitor/cli.html>
+**Documentation:** <https://cdsap.github.io/daemonitor/> · **CLI reference:** <https://cdsap.github.io/daemonitor/reference/cli-commands/>
 
 ---
 
@@ -71,7 +71,7 @@ daemonitor-cli ps --watch --fail-on-rss 8192
 daemonitor-cli health
 ```
 
-Full flag reference: [CLI options on the website](https://cdsap.github.io/daemonitor/cli.html).
+Full flag reference: [CLI commands reference](https://cdsap.github.io/daemonitor/reference/cli-commands/).
 Specification: [`docs/specs/daemonitor-native-cli-tui-spec.md`](docs/specs/daemonitor-native-cli-tui-spec.md).
 
 ### Gradle plugin

@@ -7,250 +7,208 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class PublicWebsiteTest {
-    private val siteRoot = Path.of("site")
-    private val indexHtml = Files.readString(siteRoot.resolve("index.html"))
-    private val cliHtml = Files.readString(siteRoot.resolve("cli.html"))
+    private val websiteRoot = Path.of("website")
+    private val contentRoot = websiteRoot.resolve("content")
+    private val zensicalConfig = Files.readString(websiteRoot.resolve("zensical.toml"))
+    private val pyprojectToml = Files.readString(websiteRoot.resolve("pyproject.toml"))
+    private val indexMd = Files.readString(contentRoot.resolve("index.md"))
+    private val installationMd = Files.readString(contentRoot.resolve("getting-started/installation.md"))
+    private val cliReferenceMd = Files.readString(contentRoot.resolve("reference/cli-commands.md"))
+    private val processTypesMd = Files.readString(contentRoot.resolve("reference/process-types.md"))
+    private val mcpMd = Files.readString(contentRoot.resolve("integrations/mcp.md"))
+    private val extraCss = Files.readString(contentRoot.resolve("stylesheets/extra.css"))
+    private val legacyRedirectsJs = Files.readString(contentRoot.resolve("javascripts/legacy-redirects.js"))
+    private val cliCompatHtml = Files.readString(contentRoot.resolve("cli.html"))
     private val nativeCommandSource = Files.readString(Path.of("cored/internal/command/command.go"))
-    private val stylesCss = Files.readString(siteRoot.resolve("styles.css"))
-    private val appJs = Files.readString(siteRoot.resolve("app.js"))
-    private val pagesWorkflow = Files.readString(Path.of(".github/workflows/pages.yml"))
+    private val docsWorkflow = Files.readString(Path.of(".github/workflows/documentation.yml"))
     private val readme = Files.readString(Path.of("README.md"))
 
     @Test
-    fun `landing page files and screenshots are checked in`() {
+    fun `zensical workspace files, branding, and screenshots are checked in`() {
         listOf(
-            "index.html",
-            "cli.html",
-            "styles.css",
-            "app.js",
-            "assets/favicon.png",
-            "assets/icon-192.png",
-            "assets/live-monitor.png",
-            "assets/process-visual.png",
-            "assets/build-history.png",
-            "assets/cli-monitor.png",
+            "pyproject.toml",
+            "uv.lock",
+            "zensical.toml",
+            "README.md",
+            "scripts/validate_docs.py",
+            "content/index.md",
+            "content/cli.html",
+            "content/stylesheets/extra.css",
+            "content/javascripts/legacy-redirects.js",
+            "content/assets/branding/favicon.png",
+            "content/assets/branding/logo.png",
+            "content/assets/screenshots/desktop/live-monitor.png",
+            "content/assets/screenshots/desktop/process-visual.png",
+            "content/assets/screenshots/desktop/build-history.png",
+            "content/assets/screenshots/tui/cli-monitor.png",
         ).forEach { relativePath ->
-            val path = siteRoot.resolve(relativePath)
-            assertTrue(Files.isRegularFile(path), "$relativePath should exist under site/")
+            val path = websiteRoot.resolve(relativePath)
+            assertTrue(Files.isRegularFile(path), "$relativePath should exist under website/")
             assertTrue(Files.size(path) > 0L, "$relativePath should not be empty")
         }
 
-        listOf(
-            "live-monitor.png",
-            "process-visual.png",
-            "build-history.png",
-            "cli-monitor.png",
-        ).forEach { filename ->
-            val docsImage = Path.of("docs/images").resolve(filename)
-            val siteImage = siteRoot.resolve("assets").resolve(filename)
+        val screenshotPairs = listOf(
+            "live-monitor.png" to "assets/screenshots/desktop/live-monitor.png",
+            "process-visual.png" to "assets/screenshots/desktop/process-visual.png",
+            "build-history.png" to "assets/screenshots/desktop/build-history.png",
+            "cli-monitor.png" to "assets/screenshots/tui/cli-monitor.png",
+        )
+        screenshotPairs.forEach { (docsName, siteRelPath) ->
+            val docsImage = Path.of("docs/images").resolve(docsName)
+            val siteImage = contentRoot.resolve(siteRelPath)
             assertTrue(
                 Files.mismatch(docsImage, siteImage) == -1L,
-                "site/assets/$filename should match docs/images/$filename",
+                "website/content/$siteRelPath should match docs/images/$docsName",
             )
         }
     }
 
     @Test
-    fun `landing page covers hero features privacy download and metadata`() {
+    fun `zensical configuration preserves identity, base path, and palettes`() {
         listOf(
-            "Daemonitor — Activity Monitor for Gradle, Bazel, Kotlin Toolchain, and Xcode builds",
-            "meta name=\"description\"",
-            "property=\"og:title\"",
-            "property=\"og:description\"",
-            "property=\"og:image\"",
-            "rel=\"icon\"",
-            "Activity Monitor for Gradle, Bazel, Kotlin Toolchain, and Xcode builds",
-            "local Activity Monitor for Gradle, Bazel, Kotlin Toolchain, and Xcode builds",
-            "Bazel servers, tests, and workers",
-            "Kotlin Toolchain CLI",
-            "kotlin build|test|run",
-            "xcodebuild",
-            "never enables BEP itself",
-            "Download desktop app",
-            "Install CLI",
-            "macOS · Windows · Linux",
-            "id=\"surfaces\"",
-            "Desktop app and CLI",
-            "surface-block",
-            "id=\"features\"",
-            "Live Monitor",
-            "Visual timelines",
-            "id=\"cli\"",
-            "CLI",
-            "brew install daemonitor-cli",
-            "No JDK required",
-            "Native Go binary",
-            "Bubble Tea TUI",
-            "Grouped Gradle daemon and Bazel server hierarchy with fold/expand controls",
-            "Press <code>v</code> to group",
-            "daemonitor-cored",
-            "separate packaged JVM application",
-            "Build History",
-            "id=\"mcp\"",
-            "MCP",
-            "id=\"gradle-plugin\"",
-            "Gradle plugin",
-            "Why a plugin",
-            "observation session",
-            "io.github.cdsap.daemonitor",
-            "id=\"privacy\"",
-            "Privacy",
-            "No telemetry",
-            "id=\"download\"",
-            "https://github.com/cdsap/daemonitor/releases/latest",
-            "assets/live-monitor.png",
-            "assets/process-visual.png",
-            "assets/build-history.png",
-            "assets/cli-monitor.png",
-            "href=\"cli.html\"",
-            "MIT",
-            "fonts.googleapis.com",
+            "site_name = \"Daemonitor\"",
+            "site_url = \"https://cdsap.github.io/daemonitor/\"",
+            "repo_url = \"https://github.com/cdsap/daemonitor\"",
+            "docs_dir = \"content\"",
+            "site_dir = \"build\"",
+            "variant = \"classic\"",
+            "logo = \"assets/branding/logo.png\"",
+            "favicon = \"assets/branding/favicon.png\"",
+            "text = \"IBM Plex Sans\"",
+            "code = \"IBM Plex Mono\"",
+            "scheme = \"default\"",
+            "scheme = \"slate\"",
+            "\"search.highlight\"",
+            "\"content.code.copy\"",
         ).forEach { required ->
-            assertTrue(indexHtml.contains(required), "index.html should include: $required")
+            assertTrue(zensicalConfig.contains(required), "zensical.toml should include: $required")
         }
-
-        assertTrue(
-            readme.contains("### Gradle plugin"),
-            "README should document why the Gradle plugin exists",
-        )
-        assertTrue(
-            readme.contains("per-build"),
-            "README Gradle plugin section should state the per-build purpose",
-        )
-
-        assertFalse(
-            indexHtml.contains("feature-kicker"),
-            "Landing page should not use uppercase marketing kickers",
-        )
-        assertFalse(
-            indexHtml.contains("Choose the view that fits your machine."),
-            "Landing page should avoid punchy period-headings",
-        )
-
-        assertTrue(
-            indexHtml.contains("alt=\"Daemonitor Live Monitor"),
-            "Live Monitor screenshot should have meaningful alt text",
-        )
-        assertTrue(
-            indexHtml.contains("alt=\"Daemonitor Visual tab"),
-            "Visual screenshot should have meaningful alt text",
-        )
-        assertTrue(
-            indexHtml.contains("alt=\"Daemonitor Build History"),
-            "Build History screenshot should have meaningful alt text",
-        )
-        assertTrue(
-            indexHtml.contains("alt=\"Daemonitor CLI"),
-            "CLI screenshot should have meaningful alt text",
-        )
-        assertFalse(
-            indexHtml.contains("Needs JDK 21"),
-            "Landing page CLI section should not describe the retired Kotlin JDK requirement",
-        )
+        assertTrue(pyprojectToml.contains("zensical=="), "pyproject.toml should pin zensical")
+        assertTrue(extraCss.contains("#28735f"), "extra.css should preserve Daemonitor light brand accent")
+        assertTrue(extraCss.contains("#80d5c4"), "extra.css should preserve Daemonitor dark brand accent")
     }
 
     @Test
-    fun `cli reference documents the native command and option contract`() {
+    fun `documentation homepage introduces Daemonitor without marketing clutter`() {
+        listOf(
+            "Daemonitor is an open-source tool for monitoring and analyzing build processes.",
+            "brew install daemonitor-cli",
+            "daemonitor-cli",
+            "daemonitor-cored",
+            "assets/screenshots/desktop/live-monitor.png",
+            "getting-started/installation.md",
+            "getting-started/quick-start.md",
+            "build-systems/gradle.md",
+            "build-systems/xcode.md",
+            "build-systems/kotlin-toolchain.md",
+            "integrations/gradle-plugin.md",
+            "integrations/develocity.md",
+            "integrations/mcp.md",
+        ).forEach { required ->
+            assertTrue(indexMd.contains(required), "index.md should include: $required")
+        }
+        assertFalse(indexMd.contains("feature-kicker"))
+        assertFalse(indexMd.contains("Needs JDK 21"))
+    }
+
+    @Test
+    fun `cli reference stays synchronized with native command source`() {
         val nativeCommands = listOf(
-            "daemonitor-cli top",
-            "daemonitor-cli ps",
-            "daemonitor-cli history",
-            "daemonitor-cli builds",
-            "daemonitor-cli logs [pid]",
-            "daemonitor-cli health",
+            "top",
+            "ps",
+            "history",
+            "builds",
+            "logs",
+            "health",
+            "metrics",
+            "events",
+            "host",
+            "export",
+            "observe",
+            "sessions",
         )
         val nativeOptions = listOf(
-            "--socket PATH",
-            "--poll-interval DURATION",
+            "--socket",
+            "--poll-interval",
             "--no-color",
             "--no-autostart",
             "--json",
+            "--details",
+            "--format",
+            "--output",
+            "--since",
+            "--limit",
+            "--pid",
+            "--project",
+            "--status",
+            "--ecosystem",
+            "--include-logs",
+            "--include-project-path",
+            "--watch",
+            "--until",
+            "--fail-on-rss",
             "--help",
             "--version",
         )
 
-        listOf(
-            "CLI options",
-            "daemonitor-cli",
-            "thin client",
-            "daemonitor-cored",
-            "NO_COLOR",
-            "automatically",
-            "daemonitor-cli ps --json",
-            "brew install daemonitor-cli",
-            "no JDK required",
-            "assets/cli-monitor.png",
-            "Press",
-            "Interactive monitor",
-            "Interactive monitor key bindings",
-            "Toggle flat rows and grouped process hierarchy",
-            "Collapse or expand the selected group",
-            "RSS, CPU, PID, type, uptime, project, heap used, heap committed, and Xmx",
-            "Pause or resume automatic refresh",
-            "retained daemon-log tail",
-            "restore the terminal",
-            "very narrow or short windows",
-            "TTY-only",
-        ).plus(nativeCommands).plus(nativeOptions).forEach { required ->
-            assertTrue(cliHtml.contains(required), "cli.html should include: $required")
-        }
-
-        listOf("top", "ps", "history", "builds", "logs", "health").forEach { command ->
+        nativeCommands.forEach { cmd ->
             assertTrue(
-                nativeCommandSource.contains("\"$command\": true"),
-                "command.go should register native command: $command",
+                cliReferenceMd.contains("`daemonitor-cli $cmd"),
+                "reference/cli-commands.md should document command: $cmd",
+            )
+            assertTrue(
+                nativeCommandSource.contains("\"$cmd\""),
+                "command.go should define native command: $cmd",
             )
         }
-        nativeOptions.forEach { option ->
+        nativeOptions.forEach { opt ->
             assertTrue(
-                nativeCommandSource.contains(option),
-                "command.go should define native option shown on the website: $option",
+                cliReferenceMd.contains("`$opt"),
+                "reference/cli-commands.md should document option: $opt",
+            )
+            assertTrue(
+                nativeCommandSource.contains(opt),
+                "command.go should define native option: $opt",
             )
         }
-        assertTrue(
-            nativeCommandSource.contains("NO_COLOR"),
-            "command.go should honor NO_COLOR",
-        )
-
-        listOf("--plain", "--collect-only", "--db", "--core-socket", "--retention").forEach { retired ->
-            assertFalse(cliHtml.contains(retired), "cli.html should not document retired option: $retired")
-        }
-        assertFalse(cliHtml.contains("JDK 21"), "CLI reference should not require JDK 21")
-        assertFalse(cliHtml.contains("href=\"/"), "Absolute root hrefs break under /daemonitor/")
-        assertFalse(cliHtml.contains("src=\"/"), "Absolute root src paths break under /daemonitor/")
+        assertTrue(nativeCommandSource.contains("NO_COLOR"))
     }
 
     @Test
-    fun `download links do not hardcode a release version`() {
+    fun `process types and mcp tools are documented`() {
+        listOf(
+            "`GRADLE_DAEMON`",
+            "`GRADLE_WRAPPER`",
+            "`KOTLIN_DAEMON`",
+            "`KOTLIN_TOOLCHAIN`",
+            "`TEST_WORKER`",
+            "`GRADLE_WORKER`",
+            "`UNKNOWN_GRADLE_WORKER`",
+            "`JAVA_GRADLE_RELATED`",
+            "`XCODE_BUILD`",
+            "`XCODE_BUILD_SERVICE`",
+            "`XCODE_COMPILER`",
+            "`XCODE_TOOL`",
+        ).forEach { procType ->
+            assertTrue(
+                processTypesMd.contains(procType),
+                "reference/process-types.md should document $procType",
+            )
+        }
+
+        listOf(
+            "`daemonitor_current_processes`",
+            "`daemonitor_builds_for_process`",
+            "`daemonitor_search_history`",
+        ).forEach { tool ->
+            assertTrue(mcpMd.contains(tool), "integrations/mcp.md should document $tool")
+        }
+    }
+
+    @Test
+    fun `documentation avoids hardcoded installer versions and third-party trackers`() {
         val versionPattern = Regex("""Daemonitor-\d+\.\d+\.\d+""")
-        assertFalse(
-            versionPattern.containsMatchIn(indexHtml),
-            "Landing page must not hardcode a Daemonitor release version",
-        )
-        assertFalse(
-            versionPattern.containsMatchIn(cliHtml),
-            "CLI options page must not hardcode a Daemonitor release version",
-        )
-        assertFalse(
-            versionPattern.containsMatchIn(appJs),
-            "Landing page JavaScript must not hardcode a Daemonitor release version",
-        )
-        assertTrue(
-            indexHtml.contains("href=\"https://github.com/cdsap/daemonitor/releases/latest\""),
-            "Download CTAs should point at the latest GitHub Release",
-        )
-    }
-
-    @Test
-    fun `site supports themes reduced motion and avoids third-party tracking`() {
-        assertTrue(stylesCss.contains("prefers-color-scheme"))
-        assertTrue(stylesCss.contains("prefers-reduced-motion"))
-        assertTrue(stylesCss.contains("IBM Plex Sans"))
-        assertTrue(stylesCss.contains("IBM Plex Mono"))
-        assertTrue(stylesCss.contains("system-ui"))
-        assertTrue(stylesCss.contains(".options-table"))
-
-        listOf(
+        val forbiddenTrackers = listOf(
             "googletagmanager",
             "google-analytics",
             "gtag(",
@@ -259,56 +217,80 @@ class PublicWebsiteTest {
             "segment.com",
             "hotjar",
             "facebook.net",
-        ).forEach { tracker ->
-            assertFalse(
-                indexHtml.lowercase().contains(tracker),
-                "Landing page must not include tracker reference: $tracker",
-            )
-            assertFalse(
-                cliHtml.lowercase().contains(tracker),
-                "CLI page must not include tracker reference: $tracker",
-            )
-            assertFalse(
-                appJs.lowercase().contains(tracker),
-                "Landing page JavaScript must not include tracker reference: $tracker",
-            )
-        }
-    }
+        )
 
-    @Test
-    fun `pages workflow deploys the static site from main`() {
-        listOf(
-            "name: Deploy GitHub Pages",
-            "branches: [main]",
-            "workflow_dispatch:",
-            "pages: write",
-            "id-token: write",
-            "actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3",
-            "actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4",
-            "name: github-pages",
-            "page_url",
-            "cp docs/images/live-monitor.png",
-            "site/cli.html",
-            "docs/images/cli-monitor.png",
-        ).forEach { required ->
-            assertTrue(pagesWorkflow.contains(required), "pages.yml should include: $required")
+        Files.walk(contentRoot).use { stream ->
+            stream.filter { Files.isRegularFile(it) && (it.toString().endsWith(".md") || it.toString().endsWith(".html") || it.toString().endsWith(".js")) }
+                .forEach { file ->
+                    val text = Files.readString(file)
+                    assertFalse(
+                        versionPattern.containsMatchIn(text),
+                        "$file must not hardcode a Daemonitor installer version",
+                    )
+                    forbiddenTrackers.forEach { tracker ->
+                        assertFalse(
+                            text.lowercase().contains(tracker),
+                            "$file must not include tracker reference: $tracker",
+                        )
+                    }
+                }
         }
-    }
 
-    @Test
-    fun `README links to the public website`() {
         assertTrue(
-            readme.contains("https://cdsap.github.io/daemonitor/"),
-            "README should link to the GitHub Pages site",
+            installationMd.contains("https://github.com/cdsap/daemonitor/releases/latest"),
+            "Installation guide should link to latest GitHub Releases",
         )
     }
 
     @Test
-    fun `asset references stay relative for the repository Pages subpath`() {
-        assertFalse(indexHtml.contains("href=\"/"), "Absolute root hrefs break under /daemonitor/")
-        assertFalse(indexHtml.contains("src=\"/"), "Absolute root src paths break under /daemonitor/")
-        assertTrue(indexHtml.contains("href=\"styles.css\""))
-        assertTrue(indexHtml.contains("src=\"app.js\""))
-        assertTrue(indexHtml.contains("href=\"assets/favicon.png\""))
+    fun `legacy URL compatibility redirects are preserved`() {
+        assertTrue(cliCompatHtml.contains("reference/cli-commands/"))
+        listOf("#download", "#cli", "#gradle-plugin", "#mcp", "#privacy", "#features", "#surfaces").forEach { frag ->
+            assertTrue(
+                legacyRedirectsJs.contains("\"$frag\""),
+                "legacy-redirects.js should preserve fragment: $frag",
+            )
+        }
+    }
+
+    @Test
+    fun `documentation workflow builds with zensical and replaces legacy pages workflow`() {
+        assertFalse(
+            Files.exists(Path.of(".github/workflows/pages.yml")),
+            "Legacy .github/workflows/pages.yml should be removed to avoid competing deployments",
+        )
+        assertFalse(
+            Files.exists(Path.of("site")),
+            "Legacy site/ directory should be removed after migration",
+        )
+
+        listOf(
+            "name: Documentation",
+            "pull_request:",
+            "branches: [main]",
+            "workflow_dispatch:",
+            "astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86",
+            "uv sync --locked --directory website",
+            "uv run --directory website zensical build --clean",
+            "python3 website/scripts/validate_docs.py --check-build",
+            "actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa",
+            "path: website/build",
+            "actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e",
+            "name: github-pages",
+        ).forEach { required ->
+            assertTrue(docsWorkflow.contains(required), "documentation.yml should include: $required")
+        }
+    }
+
+    @Test
+    fun `README links to the public documentation website`() {
+        assertTrue(
+            readme.contains("https://cdsap.github.io/daemonitor/"),
+            "README should link to the GitHub Pages documentation site",
+        )
+        assertTrue(
+            readme.contains("https://cdsap.github.io/daemonitor/reference/cli-commands/"),
+            "README should link to the new CLI reference path",
+        )
     }
 }
