@@ -1,6 +1,6 @@
-# Xcode
+# Xcode processes
 
-Daemonitor monitors native Xcode command-line and build-service processes on macOS, collecting macOS `proc_pid_rusage` memory and disk I/O metrics, grouping build trees under `XCODE_BUILD_SERVICE`, and recording passive and explicit observation sessions.
+Daemonitor discovers and monitors native Xcode build processes on macOS, collecting `proc_pid_rusage` memory and disk I/O measurements and grouping compiler/tool trees beneath `XCODE_BUILD_SERVICE`.
 
 !!! note "Xcode IDE GUI is intentionally excluded"
     Daemonitor deliberately excludes `Xcode.app` itself so the IDE is never grouped with or terminated alongside build workers.

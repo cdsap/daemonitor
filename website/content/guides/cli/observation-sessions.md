@@ -1,6 +1,6 @@
 # Observation sessions
 
-Use `daemonitor-cli observe` to wrap a specific build command in an explicit observation session, correlate all build processes that ran during that window, and inspect the resulting summary.
+Observation sessions restrict and associate process resource collection with a specific command or execution window. Use `daemonitor-cli observe` when you want a process resource summary scoped to a particular invocation.
 
 ## Running an observed build
 

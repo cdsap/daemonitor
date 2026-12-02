@@ -59,14 +59,11 @@ daemonitor-cli ps --watch --project myapp --fail-on-rss 6144 --until 10m
 - `--fail-on-rss` requires `--watch` (otherwise exits with status `2`).
 - Exit code `3` indicates a filtered process reached or exceeded the RSS threshold in MB.
 
-## Querying history, builds, logs, and host state
+## Querying historical process samples, logs, and host diagnostics
 
 ```bash
 # Historical process samples (default --since 15m, --limit 200)
 daemonitor-cli history --since 1h --project myapp --json
-
-# Correlated build history (default --limit 100)
-daemonitor-cli builds --status FAILED --include-logs
 
 # List discovered Gradle daemon logs, or tail a specific daemon PID
 daemonitor-cli logs
@@ -78,4 +75,4 @@ daemonitor-cli host
 daemonitor-cli metrics list
 ```
 
-See the [CLI commands reference](../../reference/cli-commands.md) for every command, flag, default, and exit code.
+For build-associated history and command-scoped observation sessions, see [Build History](../desktop/build-history.md), [Observation sessions](observation-sessions.md), and the complete [CLI commands reference](../../reference/cli-commands.md).

@@ -1,6 +1,6 @@
-# Visual timelines
+# Resource timelines
 
-The **Visual** tab plots recent OS and JVM memory trends over a sliding window so you can compare total memory consumption against individual build processes.
+The **Visual** tab plots individual and aggregate process resource consumption over a sliding window, helping you inspect RSS evolution, JVM heap behavior, configured `-Xmx` limits, and related process metrics across active workloads.
 
 ![Daemonitor Desktop Visual tab showing RSS and Heap timelines](../../assets/screenshots/desktop/process-visual.png){ .screenshot }
 

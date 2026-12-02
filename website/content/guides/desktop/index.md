@@ -1,14 +1,15 @@
 # Desktop application
 
-The Daemonitor Desktop application is a Compose Multiplatform GUI (`1180×760` default window) with four top-level tabs:
+The Daemonitor Desktop application is a graphical interface (`1180×760` default window) for inspecting build-related processes running on your machine. Its primary process monitoring views are:
 
-- **[Live Monitor](live-monitor.md)**: Real-time process table with Flat and Grouped views, summary tiles, and status badges.
-- **[Process Inspector](process-inspector.md)**: Right-hand split panel showing OS/JVM/I/O attributes, direct child processes, and live Gradle daemon log tailing.
-- **[Visual Timelines](visual-timelines.md)**: Multi-series `RSS & Heap` chart with clickable legend chips for per-process and aggregate metrics.
-- **[Build History](build-history.md)**: Filterable history of correlated Gradle builds and Xcode observation sessions.
-- **[Settings](settings.md)**: Appearance theme, SQLite history retention, local MCP HTTP server, and application updates.
+- **[Live Monitor](live-monitor.md)**: Real-time process table with build-system sections, Flat and Grouped parent hierarchy views, summary tiles, and status badges.
+- **[Process Inspector](process-inspector.md)**: Right-hand split panel showing OS, JVM, GC, and I/O attributes, direct child processes, and live Gradle daemon log tailing.
+- **[Resource timelines](visual-timelines.md)**: Multi-series `RSS & Heap` chart with clickable legend chips for inspecting per-process and aggregate memory evolution.
+- **[Settings](settings.md)**: Appearance theme, local SQLite retention, optional local MCP HTTP server, and application updates.
 
-<video class="dm-video" autoplay loop muted playsinline controls poster="../../assets/screenshots/desktop/live-monitor.png" aria-label="Daemonitor Desktop application walkthrough showing Live Monitor, grouped hierarchy, Visual timelines, Build History, and Settings">
+The Desktop application also includes a **Build History** view, which provides build-associated context for recorded process measurements where supported. See [Build History](build-history.md) under Advanced usage for details.
+
+<video class="dm-video" autoplay loop muted playsinline controls poster="../../assets/screenshots/desktop/live-monitor.png" aria-label="Daemonitor Desktop application walkthrough showing Live Monitor, Resource timelines, and Build History">
   <source src="../../assets/videos/desktop-walkthrough.mp4" type="video/mp4">
 </video>
 
@@ -28,7 +29,7 @@ In the Desktop header bar:
 
 - **MCP status icon**: Indicates whether the local MCP HTTP server is `Stopped`, `Starting`, `Running`, or `Failed`.
 - **Switch to headless mode**: Launches the headless terminal monitor and exits the GUI.
-- **`LOCAL` indicator**: Confirms all monitoring and storage stay local.
+- **`LOCAL` indicator**: Confirms process monitoring and storage stay local.
 - **Version indicator**: Displays `v<version> · <commit>`.
 
 !!! note "Read-only interface"

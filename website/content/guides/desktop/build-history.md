@@ -1,6 +1,8 @@
-# Build history
+# Build History
 
-The **History** tab displays recorded builds stored in the local SQLite database (`watcher.db`), allowing you to inspect duration, peak/average memory, peak CPU, invocation source, coding-agent attribution, and redacted log snippets.
+Daemonitor can associate recorded process measurements with detected or observed build activity for supported ecosystems. This provides additional context when investigating resource consumption during a particular invocation.
+
+The availability and accuracy of this correlation depend on the build system, process discovery, and available contextual information. Recorded entries are stored locally in `watcher.db` and displayed in the Desktop **History** tab and via `daemonitor-cli builds`.
 
 ![Daemonitor Desktop Build History screen](../../assets/screenshots/desktop/build-history.png){ .screenshot }
 

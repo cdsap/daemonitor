@@ -44,13 +44,14 @@ Output structured JSON for scripting or CI:
 daemonitor-cli ps --json
 ```
 
-Observe a specific build command and print a session summary on exit:
+Inspect host CPU, memory, and platform metric availability:
 
 ```bash
-daemonitor-cli observe -- ./gradlew test
+daemonitor-cli host
+daemonitor-cli metrics list
 ```
 
-See the [CLI guides](../guides/cli/listing-and-inspecting.md) and [CLI commands reference](../reference/cli-commands.md).
+See [Listing and inspecting processes](../guides/cli/listing-and-inspecting.md) and the [CLI commands reference](../reference/cli-commands.md). For scoping process collection to a specific command, see [Observation sessions](../guides/cli/observation-sessions.md).
 
 ## 3. Desktop application
 

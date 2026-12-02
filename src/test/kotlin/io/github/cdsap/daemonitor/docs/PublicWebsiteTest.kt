@@ -68,9 +68,14 @@ class PublicWebsiteTest {
         listOf(
             "site_name = \"Daemonitor\"",
             "site_url = \"https://cdsap.github.io/daemonitor/\"",
+            "site_description = \"Local process monitoring and runtime diagnostics for build-related processes\"",
             "repo_url = \"https://github.com/cdsap/daemonitor\"",
             "docs_dir = \"content\"",
             "site_dir = \"build\"",
+            "\"Interfaces\"",
+            "\"Supported processes\"",
+            "\"Process metrics\"",
+            "\"Advanced usage\"",
             "variant = \"classic\"",
             "logo = \"assets/branding/logo.png\"",
             "favicon = \"assets/branding/favicon.png\"",
@@ -89,16 +94,19 @@ class PublicWebsiteTest {
     }
 
     @Test
-    fun `documentation homepage introduces Daemonitor without marketing clutter`() {
+    fun `documentation homepage introduces Daemonitor around process monitoring`() {
         listOf(
-            "Daemonitor is an open-source tool for monitoring and analyzing build processes.",
+            "Daemonitor is an open-source utility for inspecting build-related processes running on your machine.",
             "brew install daemonitor-cli",
             "daemonitor-cli",
             "daemonitor-cored",
             "assets/screenshots/desktop/live-monitor.png",
+            "assets/screenshots/tui/cli-monitor.png",
             "getting-started/installation.md",
             "getting-started/quick-start.md",
+            "reference/metrics/index.md",
             "build-systems/gradle.md",
+            "build-systems/bazel/index.md",
             "build-systems/xcode.md",
             "build-systems/kotlin-toolchain.md",
             "integrations/gradle-plugin.md",
@@ -109,6 +117,8 @@ class PublicWebsiteTest {
         }
         assertFalse(indexMd.contains("feature-kicker"))
         assertFalse(indexMd.contains("Needs JDK 21"))
+        assertFalse(indexMd.contains("Historical analysis and observation sessions"))
+        assertFalse(indexMd.contains("daemonitor-cli observe --"))
     }
 
     @Test
