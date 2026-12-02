@@ -4,6 +4,12 @@ The Daemonitor Terminal UI (TUI) is a standalone native Go application built wit
 
 ![Daemonitor Terminal UI showing live processes, memory metrics, and footer controls](../../assets/screenshots/tui/cli-monitor.png){ .screenshot }
 
+### Interactive walkthrough
+
+<video class="dm-video" autoplay loop muted playsinline controls poster="../../../assets/screenshots/tui/cli-monitor.png" aria-label="Daemonitor Terminal UI walkthrough showing flat table, selection, grouped view, sorting by CPU, and Process Details">
+  <source src="../../assets/videos/tui-walkthrough.mp4" type="video/mp4">
+</video>
+
 ## Starting the TUI
 
 Run `daemonitor-cli` with no subcommand in an interactive terminal (TTY with `TERM != "dumb"`):

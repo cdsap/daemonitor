@@ -417,12 +417,15 @@
 /* ==========================================================================
    Screenshots & footer
    ========================================================================== */
-.md-typeset img.screenshot {
+.md-typeset img.screenshot,
+.md-typeset video.dm-video {
   border-radius: var(--dm-radius-lg);
   border: 1px solid var(--dm-border-subtle);
   box-shadow: var(--dm-card-shadow);
   max-width: 100%;
+  width: 100%;
   height: auto;
+  display: block;
   margin: 0.75rem 0 1.25rem;
 }
 

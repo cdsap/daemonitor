@@ -8,6 +8,10 @@ The Daemonitor Desktop application is a Compose Multiplatform GUI (`1180×760` d
 - **[Build History](build-history.md)**: Filterable history of correlated Gradle builds and Xcode observation sessions.
 - **[Settings](settings.md)**: Appearance theme, SQLite history retention, local MCP HTTP server, and application updates.
 
+<video class="dm-video" autoplay loop muted playsinline controls poster="../../assets/screenshots/desktop/live-monitor.png" aria-label="Daemonitor Desktop application walkthrough showing Live Monitor, grouped hierarchy, Visual timelines, Build History, and Settings">
+  <source src="../../assets/videos/desktop-walkthrough.mp4" type="video/mp4">
+</video>
+
 ## Launch modes and header controls
 
 The Desktop binary attaches to `daemonitor-cored` by default (auto-starting the bundled binary) and supports additional launch flags:
