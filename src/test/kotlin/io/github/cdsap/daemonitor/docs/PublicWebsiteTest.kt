@@ -269,13 +269,13 @@ class PublicWebsiteTest {
             "pull_request:",
             "branches: [main]",
             "workflow_dispatch:",
-            "astral-sh/setup-uv@v5",
+            "astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86",
             "uv sync --locked --directory website",
             "uv run --directory website zensical build --clean",
             "python3 website/scripts/validate_docs.py --check-build",
-            "actions/upload-pages-artifact@v3",
+            "actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa",
             "path: website/build",
-            "actions/deploy-pages@v4",
+            "actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e",
             "name: github-pages",
         ).forEach { required ->
             assertTrue(docsWorkflow.contains(required), "documentation.yml should include: $required")
