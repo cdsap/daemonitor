@@ -1,0 +1,72 @@
+name: Documentation
+
+on:
+  pull_request:
+    paths:
+      - "website/**"
+      - "docs/images/**"
+      - "cored/internal/command/**"
+      - "cored/internal/poll/**"
+      - "core/src/main/kotlin/io/github/cdsap/daemonitor/domain/model/GradleProcess.kt"
+      - "src/main/kotlin/io/github/cdsap/daemonitor/mcp/DaemonitorMcpServer.kt"
+      - ".github/workflows/documentation.yml"
+  push:
+    branches: [main]
+    paths:
+      - "website/**"
+      - "docs/images/**"
+      - ".github/workflows/documentation.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build and validate documentation
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+          cache-dependency-glob: "website/uv.lock"
+
+      - name: Install documentation dependencies
+        run: uv sync --locked --directory website
+
+      - name: Build Zensical site
+        run: uv run --directory website zensical build --clean
+
+      - name: Validate documentation, links, and code sync
+        run: python3 website/scripts/validate_docs.py --check-build
+
+      - name: Upload Pages artifact
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: website/build
+
+  deploy:
+    name: Deploy to GitHub Pages
+    if: github.event_name != 'pull_request'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v4
