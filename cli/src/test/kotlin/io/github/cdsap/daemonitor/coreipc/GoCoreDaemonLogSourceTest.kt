@@ -1,18 +1,13 @@
 package io.github.cdsap.daemonitor.coreipc
 
 import io.github.cdsap.daemonitor.application.DaemonLog
-import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
-import org.junit.jupiter.api.io.TempDir
 
 class GoCoreDaemonLogSourceTest {
-    @TempDir
-    lateinit var tempDir: Path
-
     @Test
     fun `parses daemon log discovery from go core json`() {
         val json = """
@@ -72,8 +67,7 @@ class GoCoreDaemonLogSourceTest {
             """.trimIndent(),
         )
         val source = GoCoreDaemonLogSource(
-            GoCoreClient(Files.createFile(tempDir.resolve("cored.sock"))) { socket, path ->
-                assertEquals(tempDir.resolve("cored.sock"), socket)
+            GoCoreIpc { path ->
                 responses.getValue(path)
             },
         )
@@ -94,7 +88,7 @@ class GoCoreDaemonLogSourceTest {
     fun `discover evicts tail tracker state for disappeared daemon pids`() {
         var discoveredLogs = """{"logs":[{"pid":9,"gradle_version":"8.10","path":"/tmp/daemon-9.out.log"}]}"""
         val source = GoCoreDaemonLogSource(
-            GoCoreClient(Files.createFile(tempDir.resolve("cored-evict.sock"))) { _, path ->
+            GoCoreIpc { path ->
                 when (path) {
                     "/v1/daemon-logs" -> discoveredLogs
                     "/v1/daemon-logs/9/tail" -> """{"pid":9,"gradle_version":"8.10","path":"/tmp/daemon-9.out.log","lines":["one","two"]}"""
@@ -127,7 +121,7 @@ class GoCoreDaemonLogSourceTest {
             """.trimIndent(),
         )
         val source = GoCoreDaemonLogSource(
-            GoCoreClient(Files.createFile(tempDir.resolve("cored-bazel.sock"))) { _, path ->
+            GoCoreIpc { path ->
                 responses.getValue(path)
             },
         )
@@ -142,7 +136,7 @@ class GoCoreDaemonLogSourceTest {
     @Test
     fun `tail fetch failures are exposed to the caller`() {
         val source = GoCoreDaemonLogSource(
-            GoCoreClient(Files.createFile(tempDir.resolve("cored.sock"))) { _, _ -> error("socket unavailable") },
+            GoCoreIpc { error("socket unavailable") },
         )
         val log = DaemonLog(pid = 9, gradleVersion = "8.10", path = Path.of("/tmp/daemon-9.out.log"))
 

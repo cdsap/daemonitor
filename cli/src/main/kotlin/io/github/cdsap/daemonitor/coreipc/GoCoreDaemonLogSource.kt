@@ -15,7 +15,7 @@ import io.github.cdsap.daemonitor.application.DaemonLogSource
  * PIDs, so large `~/.gradle/daemon` discovers do not HTTP-tail every historical log (#221).
  */
 class GoCoreDaemonLogSource internal constructor(
-    private val client: GoCoreClient,
+    private val client: GoCoreIpc,
 ) : DaemonLogSource {
     private val tailTracker = GoCoreLogTailTracker()
 

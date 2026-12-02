@@ -12,7 +12,7 @@ import io.github.cdsap.daemonitor.domain.model.Build
  * re-aggregation is skipped and confirmed builds are imported from the Go spike DB.
  */
 class GoCoreBuildSource internal constructor(
-    private val client: GoCoreClient,
+    private val client: GoCoreIpc,
 ) : BuildSource, DaemonBuildSource {
     override fun buildsForDaemon(pid: Long, startTimeMs: Long, limit: Int): List<Build> {
         require(pid > 0 && startTimeMs > 0)
