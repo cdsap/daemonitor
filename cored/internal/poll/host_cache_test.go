@@ -6,23 +6,23 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cdsap/daemonitor/cored/internal/platform"
+	"github.com/cdsap/daemonitor/cored/internal/telemetry"
 )
 
 type countingHostCollector struct {
 	calls atomic.Int64
 }
 
-func (c *countingHostCollector) CollectProcess(_ context.Context, id platform.ProcessIdentity) platform.ProcessPlatformMetrics {
-	return platform.ProcessPlatformMetrics{Identity: id}
+func (c *countingHostCollector) CollectProcess(_ context.Context, id telemetry.ProcessIdentity) telemetry.ProcessPlatformMetrics {
+	return telemetry.ProcessPlatformMetrics{Identity: id}
 }
 
-func (c *countingHostCollector) CollectHost(_ context.Context) platform.HostMetrics {
+func (c *countingHostCollector) CollectHost(_ context.Context) telemetry.HostMetrics {
 	n := c.calls.Add(1)
-	return platform.HostMetrics{SampledAtMs: n * 1000}
+	return telemetry.HostMetrics{SampledAtMs: n * 1000}
 }
 
-func (c *countingHostCollector) Capabilities() []platform.MetricCapability { return nil }
+func (c *countingHostCollector) Capabilities() []telemetry.MetricCapability { return nil }
 
 func TestCollectorHostSnapshotCachesWithinCadence(t *testing.T) {
 	stub := &countingHostCollector{}

@@ -1,4 +1,4 @@
-// Package telemetry defines transport-independent metric values.
+// Package telemetry defines shared metric values without native collectors.
 package telemetry
 
 // ProcessIdentity uniquely identifies a process incarnation for counter series.
@@ -148,4 +148,43 @@ type SomePSI struct {
 	FullAvg10  RealMetric `json:"full_avg10"`
 	FullAvg60  RealMetric `json:"full_avg60"`
 	FullAvg300 RealMetric `json:"full_avg300"`
+}
+
+// IntAvailable builds an available integer metric.
+func IntAvailable(v int64, sampledAtMs int64, source string) IntMetric {
+	return IntMetric{Availability: Available, Value: &v, SampledAtMs: sampledAtMs, Source: source}
+}
+
+// IntUnavailable builds a null integer metric with the given availability.
+func IntUnavailable(a Availability, source string) IntMetric {
+	if a == "" || a == Available {
+		a = NotCollected
+	}
+	return IntMetric{Availability: a, Source: source}
+}
+
+// RealAvailable builds an available floating-point metric.
+func RealAvailable(v float64, sampledAtMs int64, source string) RealMetric {
+	return RealMetric{Availability: Available, Value: &v, SampledAtMs: sampledAtMs, Source: source}
+}
+
+// RealUnavailable builds a null floating-point metric with the given availability.
+func RealUnavailable(a Availability, source string) RealMetric {
+	if a == "" || a == Available {
+		a = NotCollected
+	}
+	return RealMetric{Availability: a, Source: source}
+}
+
+// StringAvailable builds an available categorical metric.
+func StringAvailable(v string, sampledAtMs int64, source string) StringMetric {
+	return StringMetric{Availability: Available, Value: &v, SampledAtMs: sampledAtMs, Source: source}
+}
+
+// StringUnavailable builds a null categorical metric with the given availability.
+func StringUnavailable(a Availability, source string) StringMetric {
+	if a == "" || a == Available {
+		a = NotCollected
+	}
+	return StringMetric{Availability: a, Source: source}
 }

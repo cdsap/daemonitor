@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/cdsap/daemonitor/cored/internal/telemetry"
 )
 
 const (
@@ -16,13 +18,13 @@ const (
 	cgroupFS = "/sys/fs/cgroup"
 )
 
-func collectLinuxCgroup(pid int32) ResourceMetrics {
-	result := unavailableResources(ScopeLinuxCgroup, Unsupported, "cgroup_v2")
+func collectLinuxCgroup(pid int32) telemetry.ResourceMetrics {
+	result := unavailableResources(telemetry.ScopeLinuxCgroup, telemetry.Unsupported, "cgroup_v2")
 	path, ok := cgroupPath(pid)
 	if !ok {
 		return result
 	}
-	result = unavailableResources(ScopeLinuxCgroup, NotCollected, "cgroup_v2")
+	result = unavailableResources(telemetry.ScopeLinuxCgroup, telemetry.NotCollected, "cgroup_v2")
 	now := time.Now().UnixMilli()
 	if value, ok := readCgroupFile(path, "cpu.max"); ok {
 		fields := strings.Fields(value)
@@ -30,12 +32,12 @@ func collectLinuxCgroup(pid int32) ResourceMetrics {
 			quota, qerr := strconv.ParseFloat(fields[0], 64)
 			period, perr := strconv.ParseFloat(fields[1], 64)
 			if qerr == nil && perr == nil && period > 0 {
-				result.CPUQuotaCores = RealAvailable(quota/period, now, "cgroup_v2")
+				result.CPUQuotaCores = telemetry.RealAvailable(quota/period, now, "cgroup_v2")
 			} else {
-				result.CPUQuotaCores = RealUnavailable(ProbeFailed, "cgroup_v2")
+				result.CPUQuotaCores = telemetry.RealUnavailable(telemetry.ProbeFailed, "cgroup_v2")
 			}
 		} else {
-			result.CPUQuotaCores = RealUnavailable(NotCollected, "cgroup_v2")
+			result.CPUQuotaCores = telemetry.RealUnavailable(telemetry.NotCollected, "cgroup_v2")
 		}
 	}
 	stat := readKeyValues(path, "cpu.stat")
@@ -45,7 +47,7 @@ func collectLinuxCgroup(pid int32) ResourceMetrics {
 	if value, ok := readCgroupFile(path, "memory.max"); ok && value != "max" {
 		result.MemoryLimitBytes = parseIntMetric(value, now, "cgroup_v2")
 	} else {
-		result.MemoryLimitBytes = IntUnavailable(NotCollected, "cgroup_v2")
+		result.MemoryLimitBytes = telemetry.IntUnavailable(telemetry.NotCollected, "cgroup_v2")
 	}
 	events := readKeyValues(path, "memory.events")
 	result.MemoryOOMTotal = parseKeyIntMetric(events, "oom", now)
@@ -94,47 +96,47 @@ func readKeyValues(dir, name string) map[string]string {
 	return values
 }
 
-func parseIntMetric(value string, now int64, source string) IntMetric {
+func parseIntMetric(value string, now int64, source string) telemetry.IntMetric {
 	n, err := strconv.ParseInt(strings.TrimSpace(value), 10, 64)
 	if err != nil {
-		return IntUnavailable(ProbeFailed, source)
+		return telemetry.IntUnavailable(telemetry.ProbeFailed, source)
 	}
-	return IntAvailable(n, now, source)
+	return telemetry.IntAvailable(n, now, source)
 }
 
-func fileIntMetric(dir, name string, now int64) IntMetric {
+func fileIntMetric(dir, name string, now int64) telemetry.IntMetric {
 	value, ok := readCgroupFile(dir, name)
 	if !ok {
-		return IntUnavailable(NotCollected, "cgroup_v2")
+		return telemetry.IntUnavailable(telemetry.NotCollected, "cgroup_v2")
 	}
 	return parseIntMetric(value, now, "cgroup_v2")
 }
 
-func parseKeyIntMetric(values map[string]string, key string, now int64) IntMetric {
+func parseKeyIntMetric(values map[string]string, key string, now int64) telemetry.IntMetric {
 	value, ok := values[key]
 	if !ok {
-		return IntUnavailable(NotCollected, "cgroup_v2")
+		return telemetry.IntUnavailable(telemetry.NotCollected, "cgroup_v2")
 	}
 	return parseIntMetric(value, now, "cgroup_v2")
 }
 
-func microsMetric(value string, now int64) RealMetric {
+func microsMetric(value string, now int64) telemetry.RealMetric {
 	if value == "" {
-		return RealUnavailable(NotCollected, "cgroup_v2")
+		return telemetry.RealUnavailable(telemetry.NotCollected, "cgroup_v2")
 	}
 	n, err := strconv.ParseFloat(value, 64)
 	if err != nil {
-		return RealUnavailable(ProbeFailed, "cgroup_v2")
+		return telemetry.RealUnavailable(telemetry.ProbeFailed, "cgroup_v2")
 	}
-	return RealAvailable(n/1_000_000, now, "cgroup_v2")
+	return telemetry.RealAvailable(n/1_000_000, now, "cgroup_v2")
 }
 
-func collectLinuxPSI(resource string, now int64) SomePSI {
+func collectLinuxPSI(resource string, now int64) telemetry.SomePSI {
 	file := filepath.Join("/proc/pressure", resource)
 	values := map[string]map[string]float64{}
 	data, err := os.ReadFile(file)
 	if err != nil {
-		return unavailablePSI(Unsupported, "procfs")
+		return unavailablePSI(telemetry.Unsupported, "procfs")
 	}
 	for _, line := range strings.Split(string(data), "\n") {
 		fields := strings.Fields(line)
@@ -151,11 +153,11 @@ func collectLinuxPSI(resource string, now int64) SomePSI {
 		}
 		values[fields[0]] = row
 	}
-	metric := func(kind, window string) RealMetric {
+	metric := func(kind, window string) telemetry.RealMetric {
 		if v, ok := values[kind][window]; ok {
-			return RealAvailable(v, now, "procfs")
+			return telemetry.RealAvailable(v, now, "procfs")
 		}
-		return RealUnavailable(NotCollected, "procfs")
+		return telemetry.RealUnavailable(telemetry.NotCollected, "procfs")
 	}
-	return SomePSI{SomeAvg10: metric("some", "avg10"), SomeAvg60: metric("some", "avg60"), SomeAvg300: metric("some", "avg300"), FullAvg10: metric("full", "avg10"), FullAvg60: metric("full", "avg60"), FullAvg300: metric("full", "avg300")}
+	return telemetry.SomePSI{SomeAvg10: metric("some", "avg10"), SomeAvg60: metric("some", "avg60"), SomeAvg300: metric("some", "avg300"), FullAvg10: metric("full", "avg10"), FullAvg60: metric("full", "avg60"), FullAvg300: metric("full", "avg300")}
 }

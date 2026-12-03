@@ -5,6 +5,8 @@ package platform
 import (
 	"syscall"
 	"unsafe"
+
+	"github.com/cdsap/daemonitor/cored/internal/telemetry"
 )
 
 var kernel32 = syscall.NewLazyDLL("kernel32.dll")
@@ -24,11 +26,11 @@ type memoryStatusEx struct {
 
 // collectWindowsCommit uses a read-only process-independent Windows API.
 // Job Object membership is deliberately not changed by this collector.
-func collectWindowsCommit(now int64) (IntMetric, IntMetric) {
+func collectWindowsCommit(now int64) (telemetry.IntMetric, telemetry.IntMetric) {
 	status := memoryStatusEx{Length: uint32(unsafe.Sizeof(memoryStatusEx{}))}
 	if r, _, _ := globalMemoryStatusEx.Call(uintptr(unsafe.Pointer(&status))); r == 0 {
-		return IntUnavailable(ProbeFailed, "GlobalMemoryStatusEx"), IntUnavailable(ProbeFailed, "GlobalMemoryStatusEx")
+		return telemetry.IntUnavailable(telemetry.ProbeFailed, "GlobalMemoryStatusEx"), telemetry.IntUnavailable(telemetry.ProbeFailed, "GlobalMemoryStatusEx")
 	}
 	used := status.TotalPageFile - status.AvailPageFile
-	return IntAvailable(int64(used), now, "GlobalMemoryStatusEx"), IntAvailable(int64(status.TotalPageFile), now, "GlobalMemoryStatusEx")
+	return telemetry.IntAvailable(int64(used), now, "GlobalMemoryStatusEx"), telemetry.IntAvailable(int64(status.TotalPageFile), now, "GlobalMemoryStatusEx")
 }

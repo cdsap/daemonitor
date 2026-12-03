@@ -6,19 +6,22 @@ Daemonitor supports a native Go core, a Kotlin desktop/JVM fallback, and an inde
 
 `cored/internal/monitoring.Coordinator` collects process snapshots through a source port and writes snapshots/lifecycle observations through a writer port. Collection errors and persistence errors have separate outcomes. A failed database write must not turn valid live data into an empty snapshot, or be represented as a successful durable write.
 
-The HTTP adapter owns request decoding and error mapping. Remaining Gradle/Bazel/Xcode ingestion adapters are in `api/monitoring.go`; extracting those policies from the adapter package is follow-up work. `/v1/health` retains its IPC liveness meaning and exposes separate process and persistence readiness.
+`monitoring.Service` owns polling, host refresh, retention, Gradle/Bazel ingestion, build enrichment and passive Xcode tracking through consumer-sized ports. It borrows its dependencies; `Run` is single-use and returns only after its in-flight polling work finishes on cancellation. The composition root closes collectors and storage after joining `Run` and any direct `Refresh`/`RefreshHost` calls. Tests can inject tickers and time, and `Current` returns a detached, concurrency-safe snapshot and readiness view.
+
+The HTTP adapter owns request decoding and error mapping. `api/monitoring.go` currently composes the service and delegates ingestion; it contains no independent ingestion policy. Moving construction to the core composition root remains the next wiring layer. `/v1/health` retains its IPC liveness meaning and exposes separate process and persistence readiness.
 
 ## Composition and supported reuse
 
-`cmd/daemonitor-cored/main.go` is the executable entry point. It configures
-`api.NewServer`, which composes the process collector, SQLite store, session
-registries and ecosystem ingestion adapters. `api.Server.refresh` calls the
-production `monitoring.Coordinator.Poll` service for process collection and
-lifecycle persistence. The coordinator depends on `SnapshotSource` and
-`SnapshotWriter` ports and can run without starting HTTP or an IPC listener.
-`internal/monitoring/lifecycle_test.go` exercises that service with controlled
-snapshots and the real SQLite writer, including disappearance, durable reopen,
-and PID reuse. Collection fakes supply input; they do not implement the lifecycle.
+`cmd/daemonitor-cored/main.go` is the executable entry point. Runtime
+composition supplies the process collector, SQLite store, session registries and
+ecosystem ingestion adapters. The HTTP adapter delegates polling and ingestion
+to `monitoring.Service`, whose snapshot path uses `monitoring.Coordinator.Poll`
+for collection and lifecycle persistence through `SnapshotSource` and
+`SnapshotWriter` ports. These paths can run without starting HTTP or IPC.
+`internal/monitoring/lifecycle_test.go` exercises the coordinator with controlled
+snapshots and the real SQLite writer, including disappearance, durable reopen
+and PID reuse. The service tests separately exercise scheduling and cancellation.
+Collection fakes supply input; they do not implement lifecycle policy.
 
 External consumers reuse the running core through the existing v1 JSON API over
 local IPC (Unix sockets or Windows named pipes). Go CLI and Kotlin clients use
@@ -31,10 +34,11 @@ and `telemetry` contain shared values; `classification`, `commandline`,
 `redaction`, `sessions`, `builds` and `logs` contain selected policies/data;
 `observe` tracks collector overhead; `monitoring` coordinates through ports.
 These packages must have no production import path to HTTP, SQL/SQLite, IPC,
-process collection/probing or native adapters. `telemetry` owns metric values
-and availability states. `platform` retains aliases for existing adapter callers
-so producers and domain consumers share identical types and JSON fields without
-making domain values depend on native collection.
+process collection/probing or native adapters. `telemetry` owns metric values,
+availability states and metric constructors. Native `platform` adapters consume
+those types directly; compatibility aliases are not retained. Producers and
+domain consumers share identical types and JSON fields without making domain
+values depend on native collection.
 
 The `bep` package still performs native process discovery and permission checks;
 `api/monitoring.go` still composes ecosystem ingestion. They are adapters, outside
