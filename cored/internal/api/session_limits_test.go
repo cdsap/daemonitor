@@ -43,13 +43,17 @@ func TestObservationSessionOpenLimits(t *testing.T) {
 			}
 			t.Cleanup(func() { _ = st.Close() })
 			srv := &Server{Store: st}
+			snapshot := model.Snapshot{SampledAtMs: 1}
 			req := sessions.OpenRequest{Name: tt.sessionName, HostID: "test-host", Association: sessions.AssociationConfirmed}
 			for i := 0; i < tt.processCount; i++ {
 				if tt.fromSnapshot {
-					srv.last.Processes = append(srv.last.Processes, model.Process{PID: int32(i + 1), StartTimeMs: 1})
+					snapshot.Processes = append(snapshot.Processes, model.Process{PID: int32(i + 1), StartTimeMs: 1})
 				} else {
 					req.Processes = append(req.Processes, sessions.ProcessRef{PID: int64(i + 1), StartTimeMs: 1})
 				}
+			}
+			if tt.fromSnapshot {
+				seedSnapshot(srv, snapshot)
 			}
 			body, err := json.Marshal(req)
 			if err != nil {
