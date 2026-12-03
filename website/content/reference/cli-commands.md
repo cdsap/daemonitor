@@ -41,7 +41,10 @@ Flags may appear before or after the subcommand (for example, `daemonitor-cli ps
 | `--pid PID` | int64 | `0` | Filter by process ID or daemon PID |
 | `--project TEXT` | string | `""` | Case-insensitive substring match on project basename or command line |
 | `--status STATUS` | string | `""` | Filter `builds` by final status (`SUCCESS`, `FAILED`, `COMPLETED_NO_OUTCOME`, `INTERRUPTED`) |
-| `--ecosystem NAME` | string | `""` | Filter processes (`ps`, `history`, `metrics`, `export`) or `sessions` by `gradle`, `bazel`, or `xcode` |
+| `--ecosystem NAME` | string | `""` | Filter processes (`ps`, `history`, `metrics`, `export`) or `sessions` by `gradle`, `bazel`, `xcode`, `amper`, or `unknown` |
+| `--build-system NAME` | string | `""` | Filter `ps`, `history`, `metrics`, `export` by build system (`gradle`, `bazel`, `xcode`, `amper` / `kotlin-toolchain`, `unknown` / `other`) |
+| `--runtime NAME` | string | `""` | Filter by process runtime (`jvm`, `native`, `unknown`) |
+| `--toolchain NAME` | string | `""` | Filter by toolchain (`java`, `kotlin` / `kt`, `swift`, `clang`, `cpp` / `c++`, `go` / `golang`, `rust`, `unknown`) |
 | `--include-logs` | bool | `false` | Include retained build log snippets in `builds` output |
 | `--include-project-path` | bool | `false` | Retain full local paths instead of sanitizing to basenames |
 | `--watch` | bool | `false` | Continuous polling mode for `ps` (invalid on other commands → exit `2`) |

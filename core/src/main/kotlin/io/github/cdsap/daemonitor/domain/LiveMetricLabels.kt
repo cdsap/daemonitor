@@ -1,6 +1,8 @@
 package io.github.cdsap.daemonitor.domain
 
+import io.github.cdsap.daemonitor.domain.model.GradleProcess
 import io.github.cdsap.daemonitor.domain.model.LiveJvmHeap
+import io.github.cdsap.daemonitor.domain.model.ProcessRuntime
 import io.github.cdsap.daemonitor.domain.model.ProcessType
 import java.util.Locale
 
@@ -42,6 +44,24 @@ object LiveMetricLabels {
             "$HEAP_UNAVAILABLE_DETAIL (not probed for ${unprobedTypePhrase(type)})"
         }
     }
+
+    fun liveHeapUsedDetail(process: GradleProcess): String {
+        process.liveHeap?.takeIf { it.available }?.usedMb?.let { return "$it MB" }
+        if (process.runtime == ProcessRuntime.NATIVE) {
+            return "not applicable (native process)"
+        }
+        return if (isLiveHeapProbed(process)) {
+            HEAP_UNAVAILABLE_DETAIL
+        } else {
+            "$HEAP_UNAVAILABLE_DETAIL (not probed for ${unprobedTypePhrase(process.type)})"
+        }
+    }
+
+    fun isLiveHeapProbed(process: GradleProcess): Boolean =
+        process.runtime == ProcessRuntime.JVM && isLiveHeapProbedType(process.type)
+
+    fun isJvmProcess(process: GradleProcess): Boolean =
+        process.runtime == ProcessRuntime.JVM
 
     fun isLiveHeapProbedType(type: ProcessType): Boolean = when (type) {
         // Matches cored poll.ShouldProbeLiveHeap for Bazel + daemon JVMs. Gradle workers stay

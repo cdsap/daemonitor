@@ -95,8 +95,8 @@ func TestGroupedViewControlsAndDetailsUseSelectedProcess(t *testing.T) {
 func TestGroupedViewCollapseExpandAllIncludesBazelRoots(t *testing.T) {
 	m := NewModel(Config{Now: fixedNow, NoColor: true})
 	m.applySnapshot(model.Snapshot{SampledAtMs: 1, Processes: []model.Process{
-		{PID: 300, StartTimeMs: 10, Type: "BAZEL_SERVER", RSSMemoryMB: 200},
-		{PID: 301, ParentPID: 300, StartTimeMs: 11, Type: "JAVA_GRADLE_RELATED", RSSMemoryMB: 40},
+		{PID: 300, StartTimeMs: 10, Type: "BAZEL_SERVER", BuildSystem: model.BuildSystemBazel, RSSMemoryMB: 200},
+		{PID: 301, ParentPID: 300, StartTimeMs: 11, Type: "BAZEL_WORKER", BuildSystem: model.BuildSystemBazel, RSSMemoryMB: 40},
 	}})
 	next, _ := m.Update(key('v'))
 	m = next.(Model)

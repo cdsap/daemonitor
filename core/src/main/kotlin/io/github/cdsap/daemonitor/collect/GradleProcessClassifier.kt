@@ -1,13 +1,23 @@
 package io.github.cdsap.daemonitor.collect
 
+import io.github.cdsap.daemonitor.domain.model.BuildSystem
+import io.github.cdsap.daemonitor.domain.model.ProcessRuntime
 import io.github.cdsap.daemonitor.domain.model.ProcessType
+import io.github.cdsap.daemonitor.domain.model.Toolchain
 
 /**
- * Classifies a process command line into a [ProcessType], or `null` when it is not Gradle-related
+ * Classifies a process command line into a [ProcessType], or `null` when it is not monitored
  * (U2). Order matters: more specific daemon/worker markers are checked before the generic
- * java-with-gradle fallback.
+ * java-with-gradle fallback, and Bazel workers precede generic Kotlin daemon signatures.
  */
 object GradleProcessClassifier {
+
+    data class OwnershipInfo(
+        val hasBazelAncestor: Boolean = false,
+        val hasGradleAncestor: Boolean = false,
+        val hasAmperAncestor: Boolean = false,
+        val hasXcodeAncestor: Boolean = false,
+    )
 
     fun classify(commandLine: String): ProcessType? {
         val cl = commandLine
@@ -15,10 +25,7 @@ object GradleProcessClassifier {
             cl.contains("org.gradle.launcher.daemon.bootstrap.GradleDaemon") ||
                 cl.contains("GradleDaemon") -> ProcessType.GRADLE_DAEMON
 
-            cl.contains("org.jetbrains.kotlin.daemon") ||
-                cl.contains("KotlinCompileDaemon") -> ProcessType.KOTLIN_DAEMON
-
-            // Kotlin Toolchain CLI (Amper). Distinct from KOTLIN_DAEMON (KotlinCompileDaemon under Gradle).
+            // Kotlin Toolchain CLI (Amper). Distinct from KOTLIN_DAEMON (KotlinCompileDaemon).
             cl.contains("org.jetbrains.amper.cli.MainKt") -> ProcessType.KOTLIN_TOOLCHAIN
 
             isBazelServer(cl) -> ProcessType.BAZEL_SERVER
@@ -26,6 +33,9 @@ object GradleProcessClassifier {
             isBazelTest(cl) -> ProcessType.BAZEL_TEST
 
             isBazelWorker(cl) -> ProcessType.BAZEL_WORKER
+
+            cl.contains("org.jetbrains.kotlin.daemon") ||
+                cl.contains("KotlinCompileDaemon") -> ProcessType.KOTLIN_DAEMON
 
             isGradleWorker(cl) -> classifyGradleWorker(cl)
 
@@ -245,4 +255,167 @@ object GradleProcessClassifier {
     )
 
     private fun hasGradleRuntimeMarker(cl: String): Boolean = GRADLE_RUNTIME_MARKER.containsMatchIn(cl)
+
+    fun classifyBuildSystem(
+        type: ProcessType,
+        commandLine: String,
+        ownership: OwnershipInfo = OwnershipInfo(),
+    ): BuildSystem {
+        when {
+            ownership.hasBazelAncestor -> return BuildSystem.BAZEL
+            ownership.hasAmperAncestor -> return BuildSystem.AMPER
+            ownership.hasGradleAncestor -> return BuildSystem.GRADLE
+            ownership.hasXcodeAncestor -> return BuildSystem.XCODE
+        }
+        return when (type) {
+            ProcessType.BAZEL_SERVER, ProcessType.BAZEL_WORKER, ProcessType.BAZEL_TEST -> BuildSystem.BAZEL
+            ProcessType.KOTLIN_TOOLCHAIN -> BuildSystem.AMPER
+            ProcessType.GRADLE_DAEMON,
+            ProcessType.GRADLE_WRAPPER,
+            ProcessType.TEST_WORKER,
+            ProcessType.GRADLE_WORKER,
+            ProcessType.UNKNOWN_GRADLE_WORKER,
+            ProcessType.JAVA_GRADLE_RELATED,
+            -> BuildSystem.GRADLE
+            ProcessType.XCODE_BUILD,
+            ProcessType.XCODE_BUILD_SERVICE,
+            ProcessType.XCODE_COMPILER,
+            ProcessType.XCODE_TOOL,
+            -> BuildSystem.XCODE
+            ProcessType.KOTLIN_DAEMON -> when {
+                BAZEL_CMD_MARKER.containsMatchIn(commandLine) -> BuildSystem.BAZEL
+                AMPER_CMD_MARKER.containsMatchIn(commandLine) -> BuildSystem.AMPER
+                GRADLE_KOTLIN_OWNER.containsMatchIn(commandLine) -> BuildSystem.GRADLE
+                else -> BuildSystem.UNKNOWN
+            }
+        }
+    }
+
+    fun classifyRuntime(
+        type: ProcessType,
+        commandLine: String,
+        executable: String = "",
+    ): ProcessRuntime {
+        val exeBase = executable.trim().takeIf { it.isNotEmpty() }?.let(::normalizeExecutableBase) ?: ""
+        val cmdBase = normalizeExecutableBase(extractCommandHead(commandLine))
+
+        if (exeBase.isNotEmpty()) {
+            if (isWrapperExecutable(exeBase)) return ProcessRuntime.NATIVE
+            if (exeBase == "java" || exeBase == "javaw") return ProcessRuntime.JVM
+            if (type == ProcessType.BAZEL_SERVER) return ProcessRuntime.JVM
+            return ProcessRuntime.NATIVE
+        }
+
+        if (isWrapperExecutable(cmdBase)) return ProcessRuntime.NATIVE
+        if (cmdBase == "java" || cmdBase == "javaw") return ProcessRuntime.JVM
+
+        return when (type) {
+            ProcessType.GRADLE_DAEMON,
+            ProcessType.KOTLIN_DAEMON,
+            ProcessType.KOTLIN_TOOLCHAIN,
+            ProcessType.BAZEL_SERVER,
+            ProcessType.TEST_WORKER,
+            ProcessType.GRADLE_WORKER,
+            ProcessType.UNKNOWN_GRADLE_WORKER,
+            ProcessType.JAVA_GRADLE_RELATED,
+            -> ProcessRuntime.JVM
+            ProcessType.XCODE_BUILD,
+            ProcessType.XCODE_BUILD_SERVICE,
+            ProcessType.XCODE_COMPILER,
+            ProcessType.XCODE_TOOL,
+            -> ProcessRuntime.NATIVE
+            ProcessType.BAZEL_WORKER, ProcessType.BAZEL_TEST -> when {
+                BAZEL_TEST_SETUP.containsMatchIn(commandLine) || isKnownNativeToolExecutable(cmdBase) ->
+                    ProcessRuntime.NATIVE
+                hasDirectJvmWorkerOrTestMarker(commandLine) -> ProcessRuntime.JVM
+                isBazelNativeTestCandidate(commandLine) -> ProcessRuntime.NATIVE
+                else -> ProcessRuntime.UNKNOWN
+            }
+            ProcessType.GRADLE_WRAPPER -> ProcessRuntime.UNKNOWN
+        }
+    }
+
+    fun classifyToolchain(
+        type: ProcessType,
+        commandLine: String,
+        executable: String = "",
+    ): Toolchain {
+        if (type == ProcessType.KOTLIN_DAEMON || type == ProcessType.KOTLIN_TOOLCHAIN) {
+            return Toolchain.KOTLIN
+        }
+        val exeBase = executable.trim().takeIf { it.isNotEmpty() }?.let(::normalizeExecutableBase) ?: ""
+        val cmdBase = normalizeExecutableBase(extractCommandHead(commandLine))
+
+        toolchainFromExecutable(exeBase)?.let { return it }
+        toolchainFromExecutable(cmdBase)?.let { return it }
+
+        when (type) {
+            ProcessType.GRADLE_DAEMON,
+            ProcessType.GRADLE_WRAPPER,
+            ProcessType.BAZEL_SERVER,
+            ProcessType.XCODE_BUILD,
+            ProcessType.XCODE_BUILD_SERVICE,
+            -> return Toolchain.UNKNOWN
+            else -> Unit
+        }
+
+        return when {
+            KOTLIN_TOOLCHAIN_RE.containsMatchIn(commandLine) -> Toolchain.KOTLIN
+            SWIFT_TOOLCHAIN_RE.containsMatchIn(commandLine) -> Toolchain.SWIFT
+            JAVA_TOOLCHAIN_RE.containsMatchIn(commandLine) -> Toolchain.JAVA
+            RUST_TOOLCHAIN_RE.containsMatchIn(commandLine) -> Toolchain.RUST
+            GO_TOOLCHAIN_RE.containsMatchIn(commandLine) -> Toolchain.GO
+            CPP_TOOLCHAIN_RE.containsMatchIn(commandLine) -> Toolchain.CPP
+            else -> Toolchain.UNKNOWN
+        }
+    }
+
+    private fun normalizeExecutableBase(path: String): String =
+        path.replace('\\', '/').trimEnd('/').substringAfterLast('/').lowercase().removeSuffix(".exe")
+
+    private fun isWrapperExecutable(base: String): Boolean = base in setOf(
+        "sh", "bash", "zsh", "dash", "fish", "ksh", "cmd", "powershell", "pwsh",
+        "gradlew", "env", "sandbox-exec", "linux-sandbox", "process-wrapper", "test-setup.sh",
+    )
+
+    private fun isKnownNativeToolExecutable(base: String): Boolean = base in setOf(
+        "swiftc", "swift-frontend", "swift-driver", "swift_worker",
+        "clang", "clang++", "g++", "c++", "cc", "ld", "ld-prime", "rustc", "cargo",
+    )
+
+    private fun toolchainFromExecutable(base: String): Toolchain? = when (base) {
+        "kotlinc", "kotlinc-jvm", "kotlinc-native" -> Toolchain.KOTLIN
+        "javac" -> Toolchain.JAVA
+        "swiftc", "swift-frontend", "swift-driver", "swift_worker" -> Toolchain.SWIFT
+        "clang", "clang++", "clang-stat-cache" -> Toolchain.CLANG
+        "g++", "c++", "cc1plus" -> Toolchain.CPP
+        "rustc", "cargo" -> Toolchain.RUST
+        else -> null
+    }
+
+    private fun hasDirectJvmWorkerOrTestMarker(commandLine: String): Boolean =
+        commandLine.contains("com.google.testing.junit.runner.BazelTestRunner") ||
+            commandLine.contains("-Dbazel.test_suite=") ||
+            commandLine.contains("JavaBuilder_deploy.jar") ||
+            commandLine.contains("VanillaJavaBuilder") ||
+            BAZEL_KOTLIN_MARKER.containsMatchIn(commandLine)
+
+    private val BAZEL_KOTLIN_MARKER = Regex("""rules_kotlin|io\.bazel\.kotlin|KotlinBuilder""")
+    private val KOTLIN_TOOLCHAIN_RE = Regex(
+        """rules_kotlin|io\.bazel\.kotlin|KotlinBuilder|org\.jetbrains\.kotlin\.(cli|daemon)|KotlinCompileDaemon|(^|[\s/\\])kotlinc(?:-[a-z]+)?(\s|$)""",
+    )
+    private val JAVA_TOOLCHAIN_RE = Regex(
+        """JavaBuilder_deploy\.jar|VanillaJavaBuilder|external/rules_java|rules_java|(^|[\s/\\])javac(\s|$)""",
+    )
+    private val SWIFT_TOOLCHAIN_RE = Regex(
+        """rules_swift|SwiftWorker|(^|[\s/\\])swift(?:c|-frontend|-driver|_worker)(\s|$)""",
+    )
+    private val CPP_TOOLCHAIN_RE = Regex("""rules_cc|(^|[\s/\\])(?:cc_test|cpp_test)(\s|$)""")
+    private val GO_TOOLCHAIN_RE = Regex("""rules_go|(^|[\s/\\])go_test(\s|$)""")
+    private val RUST_TOOLCHAIN_RE = Regex("""rules_rust|(^|[\s/\\])(?:rustc|cargo)(\s|$)""")
+    private val BAZEL_CMD_MARKER = Regex("""_bazel_|rules_kotlin|bazel-out(/|\\)|bazel-bin(/|\\)""")
+    private val AMPER_CMD_MARKER = Regex("""org\.jetbrains\.amper|(/|\\)amper(/|\\)""")
+    private val GRADLE_KOTLIN_OWNER = Regex(
+        """-Dorg\.gradle\.|org\.gradle\.(launcher|process|tooling|internal|api|workers)\.|kotlin-daemon-client|(/|\\)\.gradle(/|\\)daemon(/|\\)""",
+    )
 }

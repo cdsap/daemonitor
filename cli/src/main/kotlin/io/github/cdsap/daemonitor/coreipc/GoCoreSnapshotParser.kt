@@ -7,13 +7,16 @@ import io.github.cdsap.daemonitor.domain.model.BazelBuildTelemetryParser
 import io.github.cdsap.daemonitor.domain.model.Build
 import io.github.cdsap.daemonitor.domain.model.BuildTool
 import io.github.cdsap.daemonitor.domain.model.FinalStatus
+import io.github.cdsap.daemonitor.domain.model.BuildSystem
 import io.github.cdsap.daemonitor.domain.model.GradleProcess
 import io.github.cdsap.daemonitor.domain.model.JvmClassMetrics
 import io.github.cdsap.daemonitor.domain.model.JvmJitMetrics
 import io.github.cdsap.daemonitor.domain.model.JvmMemoryPool
 import io.github.cdsap.daemonitor.domain.model.JvmRawValue
 import io.github.cdsap.daemonitor.domain.model.LiveJvmHeap
+import io.github.cdsap.daemonitor.domain.model.ProcessRuntime
 import io.github.cdsap.daemonitor.domain.model.ProcessType
+import io.github.cdsap.daemonitor.domain.model.Toolchain
 import io.github.cdsap.daemonitor.domain.model.Source
 import io.github.cdsap.daemonitor.json.Json
 import io.github.cdsap.daemonitor.json.JsonObject
@@ -168,6 +171,9 @@ internal object GoCoreSnapshotParser {
             bazelOutputBase = obj.string("bazel_output_base")?.takeIf { it.isNotBlank() },
             bazelInstallBase = obj.string("bazel_install_base")?.takeIf { it.isNotBlank() },
             type = type,
+            buildSystem = BuildSystem.parse(obj.string("build_system")) ?: BuildSystem.fallback(type),
+            runtime = ProcessRuntime.parse(obj.string("runtime")) ?: ProcessRuntime.fallback(type),
+            toolchain = Toolchain.parse(obj.string("toolchain")) ?: Toolchain.fallback(type),
             commandLine = commandLine,
             workingDirectory = workingDirectory,
             projectPath = projectPath,

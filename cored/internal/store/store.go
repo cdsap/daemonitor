@@ -135,7 +135,7 @@ func (s *Store) migrate() error {
 // v15: normalized command lines shared by retained process samples.
 // v16: disk_read_bytes and disk_write_bytes on process_samples for native/macOS I/O.
 // v17: build_observation_sessions and build_session_process_links for Xcode/build sessions.
-const schemaVersion = 17
+const schemaVersion = 18
 
 func (s *Store) ensureProcessSamplesAlignedWithApp() error {
 	exists, err := s.tableExists("process_samples")
@@ -170,6 +170,9 @@ CREATE TABLE IF NOT EXISTS process_samples (
   owner_pid INTEGER,
   owner_start_time_ms INTEGER,
   process_type TEXT NOT NULL,
+  build_system TEXT,
+  runtime TEXT,
+  toolchain TEXT,
   command_line TEXT NOT NULL,
   working_directory TEXT,
   project_path TEXT,
@@ -336,6 +339,9 @@ func (s *Store) ensureProcessSamplesAdditiveColumns(cols []string) error {
 		{"start_time_ms", `ALTER TABLE process_samples ADD COLUMN start_time_ms INTEGER NOT NULL DEFAULT 0`},
 		{"host_id", `ALTER TABLE process_samples ADD COLUMN host_id TEXT NOT NULL DEFAULT ''`},
 		{"automated", `ALTER TABLE process_samples ADD COLUMN automated INTEGER NOT NULL DEFAULT 0`},
+		{"build_system", `ALTER TABLE process_samples ADD COLUMN build_system TEXT`},
+		{"runtime", `ALTER TABLE process_samples ADD COLUMN runtime TEXT`},
+		{"toolchain", `ALTER TABLE process_samples ADD COLUMN toolchain TEXT`},
 	}
 	for _, a := range alters {
 		if slices.Contains(cols, a.col) {
@@ -345,12 +351,65 @@ func (s *Store) ensureProcessSamplesAdditiveColumns(cols []string) error {
 			return err
 		}
 	}
+	if err := s.backfillClassificationColumns(); err != nil {
+		return err
+	}
 	_, err := s.db.Exec(`
 CREATE INDEX IF NOT EXISTS process_samples_ts ON process_samples(timestamp);
 CREATE INDEX IF NOT EXISTS process_samples_pid_ts ON process_samples(pid, timestamp);
 CREATE INDEX IF NOT EXISTS process_samples_command_line ON process_samples(command_line_id);
 `)
 	return err
+}
+
+// backfillClassificationColumns conservatively populates NULL classification columns on
+// legacy rows without rewriting resource measurements or guessing ambiguous attributes.
+func (s *Store) backfillClassificationColumns() error {
+	stmts := []string{
+		`UPDATE process_samples SET build_system = CASE process_type
+			WHEN 'GRADLE_DAEMON' THEN 'GRADLE'
+			WHEN 'GRADLE_WRAPPER' THEN 'GRADLE'
+			WHEN 'TEST_WORKER' THEN 'GRADLE'
+			WHEN 'GRADLE_WORKER' THEN 'GRADLE'
+			WHEN 'UNKNOWN_GRADLE_WORKER' THEN 'GRADLE'
+			WHEN 'JAVA_GRADLE_RELATED' THEN 'GRADLE'
+			WHEN 'BAZEL_SERVER' THEN 'BAZEL'
+			WHEN 'BAZEL_TEST' THEN 'BAZEL'
+			WHEN 'BAZEL_WORKER' THEN 'BAZEL'
+			WHEN 'XCODE_BUILD' THEN 'XCODE'
+			WHEN 'XCODE_BUILD_SERVICE' THEN 'XCODE'
+			WHEN 'XCODE_COMPILER' THEN 'XCODE'
+			WHEN 'XCODE_TOOL' THEN 'XCODE'
+			WHEN 'KOTLIN_TOOLCHAIN' THEN 'AMPER'
+			ELSE 'UNKNOWN'
+		END WHERE build_system IS NULL OR build_system = ''`,
+		`UPDATE process_samples SET runtime = CASE process_type
+			WHEN 'GRADLE_DAEMON' THEN 'JVM'
+			WHEN 'KOTLIN_DAEMON' THEN 'JVM'
+			WHEN 'KOTLIN_TOOLCHAIN' THEN 'JVM'
+			WHEN 'BAZEL_SERVER' THEN 'JVM'
+			WHEN 'TEST_WORKER' THEN 'JVM'
+			WHEN 'GRADLE_WORKER' THEN 'JVM'
+			WHEN 'UNKNOWN_GRADLE_WORKER' THEN 'JVM'
+			WHEN 'JAVA_GRADLE_RELATED' THEN 'JVM'
+			WHEN 'XCODE_BUILD' THEN 'NATIVE'
+			WHEN 'XCODE_BUILD_SERVICE' THEN 'NATIVE'
+			WHEN 'XCODE_COMPILER' THEN 'NATIVE'
+			WHEN 'XCODE_TOOL' THEN 'NATIVE'
+			ELSE 'UNKNOWN'
+		END WHERE runtime IS NULL OR runtime = ''`,
+		`UPDATE process_samples SET toolchain = CASE process_type
+			WHEN 'KOTLIN_DAEMON' THEN 'KOTLIN'
+			WHEN 'KOTLIN_TOOLCHAIN' THEN 'KOTLIN'
+			ELSE 'UNKNOWN'
+		END WHERE toolchain IS NULL OR toolchain = ''`,
+	}
+	for _, stmt := range stmts {
+		if _, err := s.db.Exec(stmt); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (s *Store) migrateProcessSamplesLegacyToAppAligned() error {
@@ -369,6 +428,9 @@ CREATE TABLE process_samples_v3 (
   owner_pid INTEGER,
   owner_start_time_ms INTEGER,
   process_type TEXT NOT NULL,
+  build_system TEXT,
+  runtime TEXT,
+  toolchain TEXT,
   command_line TEXT NOT NULL,
   working_directory TEXT,
   project_path TEXT,
@@ -634,7 +696,7 @@ INSERT INTO process_samples(
   young_gc_time_ms, old_gc_count, old_gc_time_ms, full_gc_count, concurrent_gc_count, total_gc_count, java_version, java_runtime_version, java_vendor,
   java_vm_name, java_vm_version, os_name, os_arch, active_processor_count,
   start_time_ms, automated, subtree_rss_memory_mb, subtree_cpu_percent, owner_pid, owner_start_time_ms, jvm_sampled_at_ms,
-  jit_present, jit_compiled_count, jit_failed_count, jit_invalid_count, jit_compilation_time_seconds, classes_present, classes_loaded, classes_unloaded_total, classes_loaded_total, classes_time_seconds, young_gc_time_seconds, full_gc_time_seconds, concurrent_gc_time_seconds, total_gc_time_seconds
+  jit_present, jit_compiled_count, jit_failed_count, jit_invalid_count, jit_compilation_time_seconds, classes_present, classes_loaded, classes_unloaded_total, classes_loaded_total, classes_time_seconds, young_gc_time_seconds, full_gc_time_seconds, concurrent_gc_time_seconds, total_gc_time_seconds, build_system, runtime, toolchain
 ) VALUES (
  ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
  ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
@@ -643,7 +705,7 @@ INSERT INTO process_samples(
  ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
  ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
  ?, ?, ?, ?, ?, ?, ?, ?, ?,
- ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+ ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
 	if err != nil {
 		return err
 	}
@@ -719,6 +781,7 @@ INSERT INTO process_samples(
 			p.JIT != nil, jit.CompiledCount, jit.FailedCount, jit.InvalidCount, jit.CompilationTimeSeconds,
 			p.Classes != nil, classes.LoadedClasses, classes.UnloadedClasses, classes.LoadedClassesTotal, classes.ClassTimeSeconds,
 			p.YoungGCTimeSeconds, p.FullGCTimeSeconds, p.ConcurrentGCTimeSeconds, p.TotalGCTimeSeconds,
+			string(p.EffectiveBuildSystem()), string(p.EffectiveRuntime()), string(p.EffectiveToolchain()),
 		); err != nil {
 			return err
 		}
@@ -786,6 +849,9 @@ type HistoryFilter struct {
 	PID         int64
 	StartTimeMs int64
 	ProcessType string
+	BuildSystem string
+	Runtime     string
+	Toolchain   string
 }
 
 func (s *Store) History(sinceMs int64, limit int) ([]model.Process, error) {
@@ -815,6 +881,18 @@ func (s *Store) HistoryFiltered(filter HistoryFilter) ([]model.Process, error) {
 		conds = append(conds, "ps.process_type = ?")
 		args = append(args, strings.TrimSpace(filter.ProcessType))
 	}
+	if strings.TrimSpace(filter.BuildSystem) != "" {
+		conds = append(conds, "ps.build_system = ?")
+		args = append(args, string(model.NormalizeBuildSystem(filter.BuildSystem)))
+	}
+	if strings.TrimSpace(filter.Runtime) != "" {
+		conds = append(conds, "ps.runtime = ?")
+		args = append(args, string(model.NormalizeRuntime(filter.Runtime)))
+	}
+	if strings.TrimSpace(filter.Toolchain) != "" {
+		conds = append(conds, "ps.toolchain = ?")
+		args = append(args, string(model.NormalizeToolchain(filter.Toolchain)))
+	}
 	args = append(args, limit)
 	query := `
 SELECT ps.timestamp, ps.pid, ps.parent_pid, ps.process_type, COALESCE(ps.name, ''),
@@ -830,7 +908,8 @@ SELECT ps.timestamp, ps.pid, ps.parent_pid, ps.process_type, COALESCE(ps.name, '
        ps.old_gc_count, ps.old_gc_time_ms, ps.full_gc_count, ps.concurrent_gc_count, ps.total_gc_count, ps.java_version, ps.java_runtime_version, ps.java_vendor,
        ps.java_vm_name, ps.java_vm_version, ps.os_name, ps.os_arch, ps.active_processor_count,
        ps.start_time_ms, ps.status, ps.automated, ps.owner_pid, ps.owner_start_time_ms, ps.jvm_sampled_at_ms,
-       ps.jit_present, ps.jit_compiled_count, ps.jit_failed_count, ps.jit_invalid_count, ps.jit_compilation_time_seconds, ps.classes_present, ps.classes_loaded, ps.classes_unloaded_total, ps.classes_loaded_total, ps.classes_time_seconds, ps.young_gc_time_seconds, ps.full_gc_time_seconds, ps.concurrent_gc_time_seconds, ps.total_gc_time_seconds
+       ps.jit_present, ps.jit_compiled_count, ps.jit_failed_count, ps.jit_invalid_count, ps.jit_compilation_time_seconds, ps.classes_present, ps.classes_loaded, ps.classes_unloaded_total, ps.classes_loaded_total, ps.classes_time_seconds, ps.young_gc_time_seconds, ps.full_gc_time_seconds, ps.concurrent_gc_time_seconds, ps.total_gc_time_seconds,
+       ps.build_system, ps.runtime, ps.toolchain
 FROM process_samples ps
 LEFT JOIN process_instances pi
   ON pi.host_id = ps.host_id AND pi.pid = ps.pid AND pi.create_time_ms = ps.start_time_ms AND ps.start_time_ms > 0
@@ -852,7 +931,7 @@ LIMIT ?`
 		var jit model.JITMetrics
 		var classes model.ClassMetrics
 		var ownerPID, ownerStart sql.NullInt64
-		var timesJSON sql.NullString
+		var timesJSON, buildSystem, procRuntime, toolchain sql.NullString
 		if err := rows.Scan(
 			&p.SampledAtMs, &p.PID, &p.ParentPID, &p.Type, &p.Name, &p.CommandLine,
 			&p.WorkingDirectory, &p.ProjectPath, &p.RSSMemoryMB, &p.VirtualMemoryMB, &p.SwapMemoryMB, &p.ResidentBytes,
@@ -869,8 +948,24 @@ LIMIT ?`
 			&jitPresent, &jit.CompiledCount, &jit.FailedCount, &jit.InvalidCount, &jit.CompilationTimeSeconds,
 			&classesPresent, &classes.LoadedClasses, &classes.UnloadedClasses, &classes.LoadedClassesTotal, &classes.ClassTimeSeconds,
 			&p.YoungGCTimeSeconds, &p.FullGCTimeSeconds, &p.ConcurrentGCTimeSeconds, &p.TotalGCTimeSeconds,
+			&buildSystem, &procRuntime, &toolchain,
 		); err != nil {
 			return nil, err
+		}
+		if buildSystem.Valid && buildSystem.String != "" {
+			p.BuildSystem = model.NormalizeBuildSystem(buildSystem.String)
+		} else {
+			p.BuildSystem = model.FallbackBuildSystem(p.Type)
+		}
+		if procRuntime.Valid && procRuntime.String != "" {
+			p.Runtime = model.NormalizeRuntime(procRuntime.String)
+		} else {
+			p.Runtime = model.FallbackRuntime(p.Type)
+		}
+		if toolchain.Valid && toolchain.String != "" {
+			p.Toolchain = model.NormalizeToolchain(toolchain.String)
+		} else {
+			p.Toolchain = model.FallbackToolchain(p.Type)
 		}
 		if jitPresent.Bool {
 			p.JIT = &jit

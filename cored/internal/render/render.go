@@ -88,6 +88,7 @@ func WriteProcessesCSV(w io.Writer, snap model.Snapshot) error {
 		"metaspace_committed_mb", "young_gc_count", "young_gc_time_ms", "young_gc_time_seconds", "full_gc_time_seconds", "concurrent_gc_time_seconds", "total_gc_time_seconds", "old_gc_count", "old_gc_time_ms", "java_version",
 		"java_runtime_version", "java_vendor", "java_vm_name", "java_vm_version", "os_name", "os_arch",
 		"active_processor_count", "start_time_ms", "status", "automated", "jvm_sampled_at_ms", "disk_read_bytes", "disk_write_bytes",
+		"build_system", "runtime", "toolchain",
 	}); err != nil {
 		return err
 	}
@@ -110,6 +111,7 @@ func WriteProcessesCSV(w io.Writer, snap model.Snapshot) error {
 			optionalString(p.JavaVendor), optionalString(p.JavaVMName), optionalString(p.JavaVMVersion), optionalString(p.OSName), optionalString(p.OSArch),
 			optionalInt64(p.ActiveProcessorCount), fmt.Sprint(p.StartTimeMs), p.Status, fmt.Sprint(p.Automated), string(timesJSON),
 			optionalInt64(p.DiskReadBytes), optionalInt64(p.DiskWriteBytes),
+			string(p.EffectiveBuildSystem()), string(p.EffectiveRuntime()), string(p.EffectiveToolchain()),
 		}
 		if err := c.Write(row); err != nil {
 			return err
@@ -122,7 +124,7 @@ func WriteProcessesCSV(w io.Writer, snap model.Snapshot) error {
 // WriteHistoryCSV writes timestamped process samples.
 func WriteHistoryCSV(w io.Writer, hist model.History) error {
 	c := csv.NewWriter(w)
-	if err := c.Write([]string{"sampled_at_ms", "pid", "type", "rss_mb", "heap_used_mb", "heap_committed_mb", "project", "heap_sampled_at_ms", "jvm_sampled_at_ms"}); err != nil {
+	if err := c.Write([]string{"sampled_at_ms", "pid", "type", "rss_mb", "heap_used_mb", "heap_committed_mb", "project", "heap_sampled_at_ms", "jvm_sampled_at_ms", "build_system", "runtime", "toolchain"}); err != nil {
 		return err
 	}
 	for _, p := range hist.Processes {
@@ -130,7 +132,7 @@ func WriteHistoryCSV(w io.Writer, hist model.History) error {
 		if err != nil {
 			return err
 		}
-		if err := c.Write([]string{fmt.Sprint(p.SampledAtMs), fmt.Sprint(p.PID), p.Type, fmt.Sprint(p.RSSMemoryMB), optionalInt64(p.HeapUsedMB), optionalInt64(p.HeapCommittedMB), ProjectName(p), optionalInt64(p.HeapSampledAtMs), string(timesJSON)}); err != nil {
+		if err := c.Write([]string{fmt.Sprint(p.SampledAtMs), fmt.Sprint(p.PID), p.Type, fmt.Sprint(p.RSSMemoryMB), optionalInt64(p.HeapUsedMB), optionalInt64(p.HeapCommittedMB), ProjectName(p), optionalInt64(p.HeapSampledAtMs), string(timesJSON), string(p.EffectiveBuildSystem()), string(p.EffectiveRuntime()), string(p.EffectiveToolchain())}); err != nil {
 			return err
 		}
 	}
@@ -202,7 +204,7 @@ func optionalString(v *string) string {
 	return *v
 }
 
-// WriteProcessesPlain prints one stable process snapshot without ANSI.
+// WriteProcessesPlain prints one stable process snapshot without ANSI, separated by build system.
 func WriteProcessesPlain(w io.Writer, snap model.Snapshot) {
 	fmt.Fprintf(w, "sampled_at_ms=%d processes=%d\n", snap.SampledAtMs, len(snap.Processes))
 	if len(snap.Processes) == 0 {
@@ -213,16 +215,43 @@ func WriteProcessesPlain(w io.Writer, snap model.Snapshot) {
 	if now == 0 {
 		now = time.Now().UnixMilli()
 	}
-	if !HasAnyJVMProcess(snap.Processes) {
+
+	byBS := make(map[model.BuildSystem][]model.Process)
+	for _, p := range snap.Processes {
+		bs := p.EffectiveBuildSystem()
+		byBS[bs] = append(byBS[bs], p)
+	}
+
+	sectionIndex := 0
+	for _, bs := range model.BuildSystemOrder {
+		procs := byBS[bs]
+		if len(procs) == 0 {
+			continue
+		}
+		if sectionIndex > 0 {
+			fmt.Fprintln(w)
+		}
+		sectionIndex++
+		summary := model.AggregateResources(procs)
+		fmt.Fprintf(w, "%s (%d)  %s RSS\n", strings.ToUpper(model.BuildSystemDisplayName(bs)), summary.ProcessCount, RSSText(summary.TotalRSSMB))
+		writePlainSectionTable(w, bs, procs, now)
+	}
+}
+
+func writePlainSectionTable(w io.Writer, bs model.BuildSystem, procs []model.Process, now int64) {
+	comp := model.ClassifyRuntimeComposition(procs)
+	isGradleJVM := bs == model.BuildSystemGradle && HasAnyJVMProcess(procs) && comp != model.RuntimeCompositionNativeOnly
+	switch {
+	case comp == model.RuntimeCompositionNativeOnly:
 		fmt.Fprintf(w, "%-21s %7s %8s %8s %7s %8s %8s %8s  %-24s %s\n",
 			"TYPE", "PID", "RSS", "FOOTPR", "CPU", "DISK_R", "DISK_W", "UPTIME", "PROJECT", "SIGNALS")
-		for _, p := range snap.Processes {
+		for _, p := range procs {
 			signals := strings.Join(ProcessSignals(p), " ")
 			if signals == "" {
 				signals = "-"
 			}
 			fmt.Fprintf(w, "%-21s %7d %8s %8s %7s %8s %8s %8s  %-24s %s\n",
-				TypeDisplay(p.Type),
+				ProcessDisplay(p),
 				p.PID,
 				RSSText(p.RSSMemoryMB),
 				BytesCompactText(p.PhysicalFootprintBytes),
@@ -233,26 +262,44 @@ func WriteProcessesPlain(w io.Writer, snap model.Snapshot) {
 				ProjectName(p), signals,
 			)
 		}
-		return
-	}
-	// TYPE is wide enough for the longest TypeDisplay label ("Unknown Gradle worker").
-	fmt.Fprintf(w, "%-21s %-8s %7s %8s %7s %8s %8s  %-24s %s\n",
-		"TYPE", "GC", "PID", "RSS", "CPU", "XMX", "UPTIME", "PROJECT", "SIGNALS")
-	for _, p := range snap.Processes {
-		signals := strings.Join(ProcessSignals(p), " ")
-		if signals == "" {
-			signals = "-"
+	case comp == model.RuntimeCompositionJVMOnly || isGradleJVM:
+		fmt.Fprintf(w, "%-21s %-8s %7s %8s %7s %8s %8s  %-24s %s\n",
+			"TYPE", "GC", "PID", "RSS", "CPU", "XMX", "UPTIME", "PROJECT", "SIGNALS")
+		for _, p := range procs {
+			signals := strings.Join(ProcessSignals(p), " ")
+			if signals == "" {
+				signals = "-"
+			}
+			fmt.Fprintf(w, "%-21s %-8s %7d %8s %7s %8s %8s  %-24s %s\n",
+				ProcessDisplay(p),
+				GCText(p.GC),
+				p.PID,
+				RSSText(p.RSSMemoryMB),
+				CPUText(p.CPUPercent),
+				HeapText(p.MaxHeapMB),
+				Uptime(p.StartTimeMs, now),
+				ProjectName(p), signals,
+			)
 		}
-		fmt.Fprintf(w, "%-21s %-8s %7d %8s %7s %8s %8s  %-24s %s\n",
-			TypeDisplay(p.Type),
-			GCText(p.GC),
-			p.PID,
-			RSSText(p.RSSMemoryMB),
-			CPUText(p.CPUPercent),
-			HeapText(p.MaxHeapMB),
-			Uptime(p.StartTimeMs, now),
-			ProjectName(p), signals,
-		)
+	default:
+		fmt.Fprintf(w, "%-21s %-7s %7s %8s %7s %6s %8s  %-24s %s\n",
+			"TYPE", "RUNTIME", "PID", "RSS", "CPU", "THR", "UPTIME", "PROJECT", "SIGNALS")
+		for _, p := range procs {
+			signals := strings.Join(ProcessSignals(p), " ")
+			if signals == "" {
+				signals = "-"
+			}
+			fmt.Fprintf(w, "%-21s %-7s %7d %8s %7s %6s %8s  %-24s %s\n",
+				ProcessDisplay(p),
+				model.RuntimeDisplayName(p.EffectiveRuntime()),
+				p.PID,
+				RSSText(p.RSSMemoryMB),
+				CPUText(p.CPUPercent),
+				OptionalInt64Text(p.ThreadCount, ""),
+				Uptime(p.StartTimeMs, now),
+				ProjectName(p), signals,
+			)
+		}
 	}
 }
 
@@ -298,8 +345,11 @@ func WriteProcessesDetailedPlain(w io.Writer, snap model.Snapshot) {
 		writeProcessMetric(w, "voluntary_context_switches", OptionalInt64Text(p.VoluntaryContextSwitches, ""))
 		writeProcessMetric(w, "involuntary_context_switches", OptionalInt64Text(p.InvoluntaryContextSwitches, ""))
 		writeProcessMetric(w, "open_file_descriptors", OptionalInt64Text(p.OpenFileDescriptors, ""))
+		writeProcessMetric(w, "build_system", string(p.EffectiveBuildSystem()))
+		writeProcessMetric(w, "runtime", string(p.EffectiveRuntime()))
+		writeProcessMetric(w, "toolchain", string(p.EffectiveToolchain()))
 		writeProcessMetric(w, "cpu_percent", CPUText(p.CPUPercent))
-		if IsJVMProcessType(p.Type) {
+		if p.IsJVM() {
 			writeProcessMetric(w, "max_heap_mb", OptionalInt64Text(p.MaxHeapMB, ""))
 			writeProcessMetric(w, "min_heap_mb", OptionalInt64Text(p.MinHeapMB, ""))
 			writeProcessMetric(w, "gc", GCText(p.GC))
@@ -549,7 +599,65 @@ func TypeDisplay(t string) string {
 	}
 }
 
+// ProcessDisplay returns a toolchain-aware user-facing process name (e.g., "Bazel Kotlin worker",
+// "Bazel Java worker", "Bazel Swift worker", "Swift compiler", "Clang compiler"), falling back
+// to TypeDisplay(p.Type).
+func ProcessDisplay(p model.Process) string {
+	tc := p.EffectiveToolchain()
+	switch p.Type {
+	case "BAZEL_WORKER":
+		switch tc {
+		case model.ToolchainKotlin:
+			return "Bazel Kotlin worker"
+		case model.ToolchainJava:
+			return "Bazel Java worker"
+		case model.ToolchainSwift:
+			return "Bazel Swift worker"
+		case model.ToolchainClang:
+			return "Bazel Clang worker"
+		case model.ToolchainCPP:
+			return "Bazel C++ worker"
+		case model.ToolchainGo:
+			return "Bazel Go worker"
+		case model.ToolchainRust:
+			return "Bazel Rust worker"
+		}
+	case "BAZEL_TEST":
+		switch tc {
+		case model.ToolchainKotlin:
+			return "Bazel Kotlin test"
+		case model.ToolchainJava:
+			return "Bazel Java test"
+		case model.ToolchainSwift:
+			return "Bazel Swift test"
+		case model.ToolchainCPP:
+			return "Bazel C++ test"
+		case model.ToolchainGo:
+			return "Bazel Go test"
+		case model.ToolchainRust:
+			return "Bazel Rust test"
+		case model.ToolchainClang:
+			return "Bazel Clang test"
+		}
+	case "XCODE_COMPILER":
+		switch tc {
+		case model.ToolchainSwift:
+			return "Swift compiler"
+		case model.ToolchainClang:
+			return "Clang compiler"
+		}
+	}
+	return TypeDisplay(p.Type)
+}
+
+// IsJVMProcess reports whether p executes on a JVM using its explicit runtime classification
+// (with conservative fallback for older snapshots).
+func IsJVMProcess(p model.Process) bool {
+	return p.IsJVM()
+}
+
 // IsJVMProcessType reports whether t represents a JVM process (as opposed to a native Xcode binary).
+// Prefer IsJVMProcess(p) whenever a full model.Process is available.
 func IsJVMProcessType(t string) bool {
 	switch t {
 	case "XCODE_BUILD", "XCODE_BUILD_SERVICE", "XCODE_COMPILER", "XCODE_TOOL":
@@ -562,7 +670,7 @@ func IsJVMProcessType(t string) bool {
 // HasAnyJVMProcess reports whether at least one process in the slice is JVM-backed.
 func HasAnyJVMProcess(processes []model.Process) bool {
 	for _, p := range processes {
-		if IsJVMProcessType(p.Type) {
+		if p.IsJVM() {
 			return true
 		}
 	}

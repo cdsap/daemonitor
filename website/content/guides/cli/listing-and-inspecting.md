@@ -26,7 +26,7 @@ daemonitor-cli ps --json
 
 ## Filtering processes
 
-Filter snapshots by PID, project substring, or build ecosystem:
+Filter snapshots by PID, project substring, build system, runtime, or toolchain:
 
 ```bash
 # Filter by project name (case-insensitive substring on basename or command line)
@@ -35,10 +35,16 @@ daemonitor-cli ps --project myapp
 # Filter by PID
 daemonitor-cli ps --pid 48210
 
-# Filter by ecosystem: gradle, bazel, or xcode
-daemonitor-cli ps --ecosystem bazel
-daemonitor-cli ps --ecosystem gradle
-daemonitor-cli ps --ecosystem xcode
+# Filter by build system: gradle, bazel, xcode, amper (or kotlin-toolchain), unknown (or other)
+daemonitor-cli ps --build-system bazel
+daemonitor-cli ps --build-system gradle
+
+# Filter by runtime: jvm, native, unknown
+daemonitor-cli ps --build-system bazel --runtime native
+
+# Distinguish Bazel Kotlin workers from Gradle Kotlin daemons
+daemonitor-cli ps --build-system bazel --toolchain kotlin
+daemonitor-cli ps --build-system gradle --toolchain kotlin
 ```
 
 !!! note "Path sanitization by default"

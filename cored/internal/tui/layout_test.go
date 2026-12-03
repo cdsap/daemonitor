@@ -272,13 +272,17 @@ func TestNativeXcodeLayoutOmitsJVMColumnsAndMixedIncludesFootprint(t *testing.T)
 		t.Fatalf("native Xcode header must omit JVM columns: %q", header)
 	}
 
-	// Mixed Gradle + Xcode keeps JVM columns and adds FOOTPR.
+	// Concurrent Gradle + Xcode renders independent sections: Gradle keeps JVM XMX,
+	// Xcode keeps native FOOTPR without JVM columns.
 	mixed := append(layoutProcesses(), xcodeOnly[0])
 	m.applySnapshot(model.Snapshot{SampledAtMs: layoutNow.UnixMilli(), Processes: mixed})
-	m.width = 200
-	mixedHeader := lineWith(t, plainLines(m), "PID")
-	if !strings.Contains(mixedHeader, "FOOTPR") || !strings.Contains(mixedHeader, "XMX") {
-		t.Fatalf("mixed header must include FOOTPR and XMX: %q", mixedHeader)
+	m.width, m.height = 200, 30
+	rendered := strings.Join(plainLines(m), "\n")
+	if !strings.Contains(rendered, "GRADLE") || !strings.Contains(rendered, "XCODE") {
+		t.Fatalf("expected separate GRADLE and XCODE sections:\n%s", rendered)
+	}
+	if !strings.Contains(rendered, "XMX") || !strings.Contains(rendered, "FOOTPR") {
+		t.Fatalf("expected JVM XMX in Gradle section and FOOTPR in Xcode section:\n%s", rendered)
 	}
 
 	// Details view for Xcode omits JVM/GC/JIT sections.

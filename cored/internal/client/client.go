@@ -78,6 +78,9 @@ type HistoryQuery struct {
 	Limit       int
 	PID         int64
 	StartTimeMs int64
+	BuildSystem string
+	Runtime     string
+	Toolchain   string
 }
 
 // History fetches recent process history.
@@ -97,6 +100,15 @@ func (c *Client) HistoryFiltered(ctx context.Context, query HistoryQuery) (model
 	}
 	if query.StartTimeMs > 0 {
 		params.Set("start_time_ms", strconv.FormatInt(query.StartTimeMs, 10))
+	}
+	if query.BuildSystem != "" {
+		params.Set("build_system", query.BuildSystem)
+	}
+	if query.Runtime != "" {
+		params.Set("runtime", query.Runtime)
+	}
+	if query.Toolchain != "" {
+		params.Set("toolchain", query.Toolchain)
 	}
 	var hist model.History
 	err := c.getJSON(ctx, "/v1/processes/history?"+params.Encode(), &hist)

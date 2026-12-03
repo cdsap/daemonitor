@@ -2,6 +2,7 @@ package io.github.cdsap.daemonitor.domain
 
 import io.github.cdsap.daemonitor.domain.model.GradleProcess
 import io.github.cdsap.daemonitor.domain.model.ProcessType
+import io.github.cdsap.daemonitor.domain.model.Toolchain
 import java.util.Locale
 
 fun formatUptime(startMs: Long, nowMs: Long): String {
@@ -41,6 +42,39 @@ fun ProcessType.displayLabel(): String = when (this) {
     ProcessType.XCODE_BUILD_SERVICE -> "Xcode build service"
     ProcessType.XCODE_COMPILER -> "Xcode compiler"
     ProcessType.XCODE_TOOL -> "Xcode tool"
+}
+
+/**
+ * Toolchain-aware display label for a specific process instance (e.g. "Bazel Kotlin worker",
+ * "Bazel Java worker", "Bazel Swift worker", "Swift compiler", "Clang compiler").
+ */
+fun GradleProcess.displayLabel(): String = when (type) {
+    ProcessType.BAZEL_WORKER -> when (toolchain) {
+        Toolchain.KOTLIN -> "Bazel Kotlin worker"
+        Toolchain.JAVA -> "Bazel Java worker"
+        Toolchain.SWIFT -> "Bazel Swift worker"
+        Toolchain.CLANG -> "Bazel Clang worker"
+        Toolchain.CPP -> "Bazel C++ worker"
+        Toolchain.GO -> "Bazel Go worker"
+        Toolchain.RUST -> "Bazel Rust worker"
+        Toolchain.UNKNOWN -> type.displayLabel()
+    }
+    ProcessType.BAZEL_TEST -> when (toolchain) {
+        Toolchain.KOTLIN -> "Bazel Kotlin test"
+        Toolchain.JAVA -> "Bazel Java test"
+        Toolchain.SWIFT -> "Bazel Swift test"
+        Toolchain.CPP -> "Bazel C++ test"
+        Toolchain.GO -> "Bazel Go test"
+        Toolchain.RUST -> "Bazel Rust test"
+        Toolchain.CLANG -> "Bazel Clang test"
+        Toolchain.UNKNOWN -> type.displayLabel()
+    }
+    ProcessType.XCODE_COMPILER -> when (toolchain) {
+        Toolchain.SWIFT -> "Swift compiler"
+        Toolchain.CLANG -> "Clang compiler"
+        else -> type.displayLabel()
+    }
+    else -> type.displayLabel()
 }
 
 fun displayProjectLabel(process: GradleProcess): String? {

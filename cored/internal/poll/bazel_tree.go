@@ -57,6 +57,57 @@ func bazelTestAncestor(pid int32, nodes map[int32]processNode) string {
 	return ""
 }
 
+// gradleAnchorAncestor walks Pass 0 OS ancestry with PID-reuse protection to check
+// whether pid descends from an active Gradle process, stopping at other build roots.
+func gradleAnchorAncestor(pid int32, nodes map[int32]processNode) bool {
+	return buildAnchorAncestor(pid, nodes, func(kind string) bool {
+		switch kind {
+		case "GRADLE_DAEMON", "GRADLE_WRAPPER", "TEST_WORKER", "GRADLE_WORKER", "UNKNOWN_GRADLE_WORKER", "JAVA_GRADLE_RELATED":
+			return true
+		default:
+			return false
+		}
+	})
+}
+
+// amperAnchorAncestor walks Pass 0 OS ancestry with PID-reuse protection to check
+// whether pid descends from an active Kotlin Toolchain / Amper process.
+func amperAnchorAncestor(pid int32, nodes map[int32]processNode) bool {
+	return buildAnchorAncestor(pid, nodes, func(kind string) bool {
+		return kind == "KOTLIN_TOOLCHAIN"
+	})
+}
+
+func buildAnchorAncestor(pid int32, nodes map[int32]processNode, match func(kind string) bool) bool {
+	child, ok := nodes[pid]
+	if !ok {
+		return false
+	}
+	visited := map[int32]bool{pid: true}
+	for depth := 0; depth < maxBazelAncestryDepth; depth++ {
+		parentPID := child.parent
+		if parentPID <= 1 || visited[parentPID] {
+			return false
+		}
+		parent, ok := nodes[parentPID]
+		if !ok {
+			return false
+		}
+		if parent.start > 0 && child.start > 0 && parent.start > child.start {
+			return false
+		}
+		if match(parent.kind) {
+			return true
+		}
+		if parent.kind == "BAZEL_SERVER" || parent.kind == "KOTLIN_TOOLCHAIN" || IsXcodeAnchor(parent.kind) {
+			return false
+		}
+		visited[parentPID] = true
+		child = parent
+	}
+	return false
+}
+
 // Re-read ancestor identities using fresh handles: gopsutil caches creation time
 // on a Process. A wrapper/server that exited after Pass 0 must not own new work.
 func validBazelChain(ctx context.Context, pid, owner int32, nodes map[int32]processNode, validated map[int32]bool) bool {

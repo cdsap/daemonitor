@@ -97,14 +97,18 @@ type Model struct {
 	now          func() time.Time
 	terminate    TerminateFunc
 
-	width       int
-	height      int
-	processes   []model.Process
-	hierarchy   processHierarchy
-	groupedView bool
-	displayRows []displayRow
-	selectedPID int64
-	offset      int
+	width             int
+	height            int
+	processes         []model.Process
+	hierarchy         processHierarchy
+	groupedView       bool
+	sections          []processSection
+	visualLines       []visualLine
+	collapsedSections map[model.BuildSystem]bool
+	displayRows       []displayRow
+	selectedPID       int64
+	selectedStartMs   int64
+	offset            int
 	sortField   SortField
 	sortOrder   SortOrder
 	paused      bool
@@ -335,6 +339,7 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	case "s":
 		m.cycleSortField()
 		m.sortProcesses()
+		m.refreshDisplayRows()
 		m.ensureSelectionVisible()
 	case "S":
 		if m.sortOrder == SortAsc {
@@ -343,6 +348,7 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 			m.sortOrder = SortAsc
 		}
 		m.sortProcesses()
+		m.refreshDisplayRows()
 		m.ensureSelectionVisible()
 	case "space":
 		m.paused = !m.paused
@@ -358,6 +364,10 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		m.setAllGroups(true)
 	case "C":
 		m.setAllGroups(false)
+	case "z":
+		m.toggleSelectedSectionCollapse()
+	case "Z":
+		m.toggleAllSectionsCollapse()
 	case "r":
 		if !m.inFlight {
 			m.inFlight = true
@@ -442,26 +452,16 @@ func (m *Model) applySnapshot(snap model.Snapshot) {
 	m.refreshDisplayRows()
 	if len(m.processes) == 0 {
 		m.selectedPID = 0
+		m.selectedStartMs = 0
 		m.offset = 0
 		return
 	}
-	if m.selectedPID == 0 {
-		m.selectedPID = int64(m.processes[0].PID)
-	} else if m.selectedIndex() < 0 {
-		m.selectedPID = int64(m.processes[0].PID)
-	}
+	m.reconcileSelection()
 	m.ensureSelectionVisible()
 }
 
 func (m *Model) refreshDisplayRows() {
-	if m.groupedView {
-		m.displayRows = m.hierarchy.rows(m.processes, true)
-	} else {
-		m.displayRows = make([]displayRow, 0, len(m.processes))
-		for _, p := range m.processes {
-			m.displayRows = append(m.displayRows, displayRow{process: p, target: p})
-		}
-	}
+	m.sections, m.displayRows, m.visualLines = m.buildSections()
 }
 
 func (m *Model) sortProcesses() {
@@ -543,6 +543,17 @@ func (m *Model) cycleSortField() {
 }
 
 func (m *Model) selectedIndex() int {
+	if m.selectedPID == 0 {
+		return -1
+	}
+	// Prefer exact (pid, start_time_ms) identity match when start time is known.
+	if m.selectedStartMs > 0 {
+		for i, row := range m.displayRows {
+			if int64(row.process.PID) == m.selectedPID && row.process.StartTimeMs == m.selectedStartMs {
+				return i
+			}
+		}
+	}
 	for i, row := range m.displayRows {
 		if int64(row.process.PID) == m.selectedPID {
 			return i
@@ -575,6 +586,7 @@ func (m *Model) selectIndex(idx int) {
 		return
 	}
 	m.selectedPID = int64(m.displayRows[idx].process.PID)
+	m.selectedStartMs = m.displayRows[idx].process.StartTimeMs
 	m.ensureSelectionVisible()
 }
 
@@ -609,8 +621,9 @@ func (m *Model) setAllGroups(expanded bool) {
 }
 
 func (m *Model) tableRows() int {
-	// title, summary, blank, column header, blank, footer (or help block)
-	reserved := 6
+	// title, summary, blank, blank, footer (or help block).
+	// Section headers and per-section column headers live inside m.visualLines.
+	reserved := 5
 	if m.helpOpen && m.pendingKill == nil {
 		reserved += len(helpLines) - 1
 	}
@@ -628,17 +641,42 @@ func (m *Model) tableRows() int {
 }
 
 func (m *Model) ensureSelectionVisible() {
-	idx := m.selectedIndex()
-	if idx < 0 {
+	if len(m.visualLines) == 0 {
 		m.offset = 0
 		return
 	}
 	visible := m.tableRows()
-	if idx < m.offset {
-		m.offset = idx
+	maxOffset := max(0, len(m.visualLines)-visible)
+	idx := m.selectedIndex()
+	if idx < 0 {
+		if m.offset > maxOffset {
+			m.offset = maxOffset
+		}
+		if m.offset < 0 {
+			m.offset = 0
+		}
+		return
 	}
-	if idx >= m.offset+visible {
-		m.offset = idx - visible + 1
+	vlIdx := m.visualLineForRow(idx)
+	if vlIdx < 0 {
+		m.offset = 0
+		return
+	}
+	// When selecting the first row in a section, keep its section header & column header visible above it.
+	topTarget := vlIdx
+	if m.visualLines[vlIdx].localRowIndex == 0 && vlIdx >= 2 &&
+		m.visualLines[vlIdx-1].kind == visualColumnHeader &&
+		m.visualLines[vlIdx-2].kind == visualSectionHeader {
+		topTarget = vlIdx - 2
+	}
+	if topTarget < m.offset {
+		m.offset = topTarget
+	}
+	if vlIdx >= m.offset+visible {
+		m.offset = vlIdx - visible + 1
+	}
+	if m.offset > maxOffset {
+		m.offset = maxOffset
 	}
 	if m.offset < 0 {
 		m.offset = 0
