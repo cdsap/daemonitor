@@ -222,7 +222,7 @@ class HistoryScreenUiTest {
         onNodeWithText("Bazel build bz1", substring = true).assertIsDisplayed()
         onNodeWithText("No failure snippet retained for this Bazel build.").assertExists()
         onNodeWithText("Gradle daemon log excerpt", substring = true).assertDoesNotExist()
-        onNodeWithText("No Gradle daemon log captured", substring = true).assertDoesNotExist()
+        onNodeWithText("No Gradle daemon log", substring = true).assertDoesNotExist()
         onNodeWithText("Agent").assertDoesNotExist()
         onNodeWithText("LLM provider").assertDoesNotExist()
     }
@@ -314,6 +314,20 @@ class HistoryScreenUiTest {
     }
 
     @Test
+    fun `xcode row detail has no gradle daemon log section`() = runComposeUiTest {
+        val build = sampleBuild(tool = BuildTool.XCODE)
+        val state = HistoryUiState(builds = listOf(build), isEmptyResult = false)
+        setContent { WatcherTheme { HistoryScreen(state, onProject = {}, onTimeRange = {}) } }
+
+        onNodeWithText("my-app").performClick()
+        waitForIdle()
+
+        onNodeWithText("Xcode build b1").assertIsDisplayed()
+        onNodeWithText("Gradle daemon log excerpt", substring = true).assertDoesNotExist()
+        onNodeWithText("No Gradle daemon log", substring = true).assertDoesNotExist()
+    }
+
+    @Test
     fun `gradle row detail keeps the daemon log excerpt and agent rows`() = runComposeUiTest {
         val state = HistoryUiState(builds = listOf(sampleBuild()), isEmptyResult = false)
         setContent { WatcherTheme(appearance = AppearancePreference.DARK) { HistoryScreen(state, onProject = {}, onTimeRange = {}) } }
@@ -322,8 +336,23 @@ class HistoryScreenUiTest {
         waitForIdle()
         onNodeWithText("Gradle build detail").assertIsDisplayed()
         onNodeWithText("Gradle daemon log excerpt", substring = true).assertExists()
+        onNodeWithText("No Gradle daemon log captured for this build window.").assertExists()
         onNodeWithText("Agent").assertExists()
         onNodeWithText("LLM provider").assertExists()
+    }
+
+    @Test
+    fun `gradle row detail shows the captured daemon log`() = runComposeUiTest {
+        val build = sampleBuild(logSnippet = "Starting Gradle build")
+        val state = HistoryUiState(builds = listOf(build), isEmptyResult = false)
+        setContent { WatcherTheme { HistoryScreen(state, onProject = {}, onTimeRange = {}) } }
+
+        onNodeWithText("my-app").performClick()
+        waitForIdle()
+
+        onNodeWithText("Gradle daemon log excerpt", substring = true).assertExists()
+        onNodeWithText("Starting Gradle build", substring = true).assertExists()
+        onNodeWithText("No Gradle daemon log", substring = true).assertDoesNotExist()
     }
 
     @Test

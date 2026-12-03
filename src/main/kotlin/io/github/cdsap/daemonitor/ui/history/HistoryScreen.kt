@@ -441,7 +441,7 @@ private fun HistoryDetail(build: Build?) {
                 }
                 Spacer(Modifier.padding(Space.xs))
                 Text(
-                    "Retained from command.profile.gz or opportunistic BEP (Daemonitor never enables BEP). No Gradle daemon log for Bazel.",
+                    "Retained from command.profile.gz or opportunistic BEP (Daemonitor never enables BEP).",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(bottom = Space.xs),
@@ -458,7 +458,7 @@ private fun HistoryDetail(build: Build?) {
                     LogView(snippetLines, modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp, max = 260.dp), autoScroll = false)
                 }
             }
-        } else {
+        } else if (build.tool == BuildTool.GRADLE) {
             Text(
                 "Gradle daemon log excerpt — captured during the build window",
                 style = MaterialTheme.typography.labelSmall,
