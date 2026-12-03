@@ -25,6 +25,9 @@ jobs:
           cache-dependency-path: cored/go.sum
       - name: Check domain dependencies
         run: python3 scripts/check-domain-boundaries.py
+      - name: Check Go architecture boundaries (six release targets)
+        working-directory: cored
+        run: go test ./internal/architecture -count=1
       - name: Check Go formatting
         working-directory: cored
         run: |

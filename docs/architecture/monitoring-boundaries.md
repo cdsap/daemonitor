@@ -8,6 +8,39 @@ Daemonitor supports a native Go core, a Kotlin desktop/JVM fallback, and an inde
 
 The HTTP adapter owns request decoding and error mapping. Remaining Gradle/Bazel/Xcode ingestion adapters are in `api/monitoring.go`; extracting those policies from the adapter package is follow-up work. `/v1/health` retains its IPC liveness meaning and exposes separate process and persistence readiness.
 
+## Composition and supported reuse
+
+`cmd/daemonitor-cored/main.go` is the executable entry point. It configures
+`api.NewServer`, which composes the process collector, SQLite store, session
+registries and ecosystem ingestion adapters. `api.Server.refresh` calls the
+production `monitoring.Coordinator.Poll` service for process collection and
+lifecycle persistence. The coordinator depends on `SnapshotSource` and
+`SnapshotWriter` ports and can run without starting HTTP or an IPC listener.
+`internal/monitoring/lifecycle_test.go` exercises that service with controlled
+snapshots and the real SQLite writer, including disappearance, durable reopen,
+and PID reuse. Collection fakes supply input; they do not implement the lifecycle.
+
+External consumers reuse the running core through the existing v1 JSON API over
+local IPC (Unix sockets or Windows named pipes). Go CLI and Kotlin clients use
+that contract. Go `internal` packages support composition inside this module;
+they are not a supported public SDK. Add no public package or SDK until a concrete
+consumer requires one.
+
+The dependency direction is adapters → application/policies → values. `model`
+and `telemetry` contain shared values; `classification`, `commandline`,
+`redaction`, `sessions`, `builds` and `logs` contain selected policies/data;
+`observe` tracks collector overhead; `monitoring` coordinates through ports.
+These packages must have no production import path to HTTP, SQL/SQLite, IPC,
+process collection/probing or native adapters. `telemetry` owns metric values
+and availability states. `platform` retains aliases for existing adapter callers
+so producers and domain consumers share identical types and JSON fields without
+making domain values depend on native collection.
+
+The `bep` package still performs native process discovery and permission checks;
+`api/monitoring.go` still composes ecosystem ingestion. They are adapters, outside
+the protected policy set. The existing classification dependency test separately
+keeps `bep` and the selected policies independent of `poll` and `heap`.
+
 ## Session consistency
 
 An acknowledged open or close must have completed persistence. Failed persistence and sample reads return errors and leave the session retryable. Passive close retries preserve the first observed disappearance timestamp and retry derived build-history writes before releasing tracking.
@@ -44,6 +77,13 @@ Query consumers use the read-only `BuildQuery` port. Composition roots explicitl
 
 ## Quality checks and remaining work
 
-CI checks Go formatting, vet, pinned Staticcheck, stateful-package races, and Kotlin domain imports alongside the existing test/package matrix. Windows-only ACL code stays in the Windows adapter rather than being removed as unused on Unix.
+CI checks Go formatting, vet, pinned Staticcheck, stateful-package races, and Kotlin domain imports alongside the existing test/package matrix. The source-quality job also runs
+`cd cored && go test ./internal/architecture -count=1`. That check follows all
+production import paths for Darwin, Linux and Windows on amd64 and arm64 with
+CGO disabled, matching release builds. It reports the path to a forbidden import.
+Its regression tests use temporary Go modules with actual allowed, forbidden and
+platform-selected imports. Test imports are excluded from the production graph
+so integration tests can compose real adapters. The Kotlin check remains
+`python3 scripts/check-domain-boundaries.py`. Windows-only ACL code stays in the Windows adapter rather than being removed as unused on Unix.
 
 The next structural changes are a shared Go/Kotlin behavior-fixture corpus for classification/attribution/redaction, shared headless polling policy, extraction of remaining ecosystem ingestion policies, and a Kotlin formatter/static-analysis baseline. Keep those changes separate from persistence behavior and UI restructuring. These boundaries do not require separate services, event sourcing, or a domain aggregate for every metrics DTO.

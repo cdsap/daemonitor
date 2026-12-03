@@ -1,27 +1,16 @@
 package platform
 
-// Availability is the collection state for an optional metric.
-// Unavailable metrics must use null values rather than fabricated zeros.
-type Availability string
+import "github.com/cdsap/daemonitor/cored/internal/telemetry"
+
+type Availability = telemetry.Availability
 
 const (
-	Available        Availability = "available"
-	Unsupported      Availability = "unsupported"
-	PermissionDenied Availability = "permission_denied"
-	ToolUnavailable  Availability = "tool_unavailable"
-	ProbeFailed      Availability = "probe_failed"
-	Timeout          Availability = "timeout"
-	Stale            Availability = "stale"
-	NotCollected     Availability = "not_collected"
+	Available        = telemetry.Available
+	Unsupported      = telemetry.Unsupported
+	PermissionDenied = telemetry.PermissionDenied
+	ToolUnavailable  = telemetry.ToolUnavailable
+	ProbeFailed      = telemetry.ProbeFailed
+	Timeout          = telemetry.Timeout
+	Stale            = telemetry.Stale
+	NotCollected     = telemetry.NotCollected
 )
-
-// Valid reports whether a is a known availability state.
-func (a Availability) Valid() bool {
-	switch a {
-	case Available, Unsupported, PermissionDenied, ToolUnavailable,
-		ProbeFailed, Timeout, Stale, NotCollected:
-		return true
-	default:
-		return false
-	}
-}
