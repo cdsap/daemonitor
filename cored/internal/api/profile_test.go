@@ -19,7 +19,7 @@ func TestProfileBuildPersistsThroughBuildAPI(t *testing.T) {
 	s := &Server{Store: st}
 	end := int64(2000)
 	duration := 1.0
-	s.persistBazelBuildWithContext(builds.Build{BuildID: "plain-build", DaemonPID: 42, StartTimeMs: 900, EndTimeMs: &end, DurationSeconds: &duration, Tool: builds.ToolBazel, InferredSource: builds.SourceProfile, FinalStatus: builds.StatusCompletedNoOutcome, BazelProfile: &builds.BazelProfile{BazelVersion: "8.0", PhaseSeconds: map[string]float64{"Execution": 1}}}, nil, "")
+	s.monitoringService().PersistBazelBuildWithContext(builds.Build{BuildID: "plain-build", DaemonPID: 42, StartTimeMs: 900, EndTimeMs: &end, DurationSeconds: &duration, Tool: builds.ToolBazel, InferredSource: builds.SourceProfile, FinalStatus: builds.StatusCompletedNoOutcome, BazelProfile: &builds.BazelProfile{BazelVersion: "8.0", PhaseSeconds: map[string]float64{"Execution": 1}}}, nil, "")
 	recorder := httptest.NewRecorder()
 	s.handleBuilds(recorder, httptest.NewRequest("GET", "/v1/builds?pid=42&start_time_ms=1000", nil))
 	if recorder.Code != 200 {

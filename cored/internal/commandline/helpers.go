@@ -29,3 +29,19 @@ func FlagValue(match []string) string {
 	}
 	return ""
 }
+
+// CommandExecutable returns the normalized argv[0] from a command line.
+func CommandExecutable(cmd string) string {
+	cmd = strings.TrimSpace(cmd)
+	var executable string
+	if len(cmd) > 0 && (cmd[0] == '"' || cmd[0] == '\'') {
+		if end := strings.IndexByte(cmd[1:], cmd[0]); end >= 0 {
+			executable = cmd[1 : end+1]
+		}
+	} else if fields := strings.Fields(cmd); len(fields) > 0 {
+		executable = fields[0]
+	}
+	executable = strings.ReplaceAll(executable, `\`, "/")
+	executable = executable[strings.LastIndex(executable, "/")+1:]
+	return strings.TrimSuffix(strings.ToLower(executable), ".exe")
+}

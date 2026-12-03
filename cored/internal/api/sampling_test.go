@@ -33,7 +33,7 @@ func TestSamplingReadinessAndEffectiveSettings(t *testing.T) {
 	if h := health(); h.Status != "ok" || h.ProcessSampleReady || h.ProcessSampledAtMs != 0 {
 		t.Fatalf("startup health=%+v", h)
 	}
-	s.last = model.Snapshot{SampledAtMs: 123, Processes: []model.Process{}}
+	seedSnapshot(s, model.Snapshot{SampledAtMs: 123, Processes: []model.Process{}})
 	if h := health(); !h.ProcessSampleReady || h.ProcessSampledAtMs != 123 {
 		t.Fatalf("valid empty sample health=%+v", h)
 	}

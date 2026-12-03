@@ -6,7 +6,9 @@ Daemonitor supports a native Go core, a Kotlin desktop/JVM fallback, and an inde
 
 `cored/internal/monitoring.Coordinator` collects process snapshots through a source port and writes snapshots/lifecycle observations through a writer port. Collection errors and persistence errors have separate outcomes. A failed database write must not turn valid live data into an empty snapshot, or be represented as a successful durable write.
 
-The HTTP adapter owns request decoding and error mapping. Remaining Gradle/Bazel/Xcode ingestion adapters are in `api/monitoring.go`; extracting those policies from the adapter package is follow-up work. `/v1/health` retains its IPC liveness meaning and exposes separate process and persistence readiness.
+`monitoring.Service` owns polling, host refresh, retention, Gradle/Bazel ingestion, build enrichment and passive Xcode tracking through consumer-sized ports. It borrows its dependencies; `Run` is single-use and returns only after its in-flight polling work finishes on cancellation. The composition root closes collectors and storage after joining `Run` and any direct `Refresh`/`RefreshHost` calls. Tests can inject tickers and time, and `Current` returns a detached, concurrency-safe snapshot and readiness view.
+
+The HTTP adapter owns request decoding and error mapping. `api/monitoring.go` currently composes the service and delegates ingestion; it contains no independent ingestion policy. Moving construction to the core composition root remains the next wiring layer. `/v1/health` retains its IPC liveness meaning and exposes separate process and persistence readiness.
 
 ## Session consistency
 

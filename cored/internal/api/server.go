@@ -22,9 +22,11 @@ import (
 	"github.com/cdsap/daemonitor/cored/internal/ipc"
 	"github.com/cdsap/daemonitor/cored/internal/logs"
 	"github.com/cdsap/daemonitor/cored/internal/model"
+	"github.com/cdsap/daemonitor/cored/internal/monitoring"
 	"github.com/cdsap/daemonitor/cored/internal/observe"
 	"github.com/cdsap/daemonitor/cored/internal/platform"
 	"github.com/cdsap/daemonitor/cored/internal/poll"
+	"github.com/cdsap/daemonitor/cored/internal/redaction"
 	"github.com/cdsap/daemonitor/cored/internal/runtimeconfig"
 	"github.com/cdsap/daemonitor/cored/internal/sessions"
 	"github.com/cdsap/daemonitor/cored/internal/store"
@@ -44,23 +46,10 @@ type Server struct {
 	Sessions   *sessions.BuildSessionRegistry
 	Retention  time.Duration
 
-	mu                sync.RWMutex
-	last              model.Snapshot
-	lastHost          platform.HostMetrics
-	prevActive        map[int64]struct{}
-	passiveXcode      map[passiveXcodeKey]string
-	passiveCloseAt    map[passiveXcodeKey]int64
-	interval          time.Duration
-	baseInterval      time.Duration
-	hostInterval      time.Duration
-	lastHostAt        time.Time
-	lastPersistedAtMs int64
-	persistenceError  string
-}
-
-type passiveXcodeKey struct {
-	pid     int32
-	startMs int64
+	monitorOnce  sync.Once
+	monitor      *monitoring.Service
+	interval     time.Duration
+	hostInterval time.Duration
 }
 
 const (
@@ -70,7 +59,6 @@ const (
 	maxIncludeMetricsLimit = 20
 	maxSessionNameBytes    = 256
 	maxSessionProcesses    = 256
-	fastPollInterval       = time.Second
 )
 
 // Dependencies are supplied by the runtime composition root. The server owns
@@ -106,11 +94,7 @@ func NewServer(cfg runtimeconfig.Config, deps Dependencies) (*Server, error) {
 		Agg:          deps.Agg,
 		Retention:    cfg.Retention,
 		interval:     cfg.Cadences.ProcessOS,
-		baseInterval: cfg.Cadences.ProcessOS,
 		hostInterval: cfg.Cadences.Host,
-		last:         model.Snapshot{Processes: []model.Process{}},
-		prevActive:   map[int64]struct{}{},
-		passiveXcode: map[passiveXcodeKey]string{},
 	}, nil
 }
 
@@ -163,8 +147,7 @@ func (s *Server) Run(ctx context.Context) error {
 	// Serve immediately so health stays responsive while the first poll/log scan runs.
 	go func() {
 		defer close(scanDone)
-		s.refresh(ctx)
-		s.loop(ctx)
+		_ = s.monitoringService().Run(ctx)
 	}()
 
 	err = srv.Serve(ln)
@@ -204,7 +187,7 @@ func (s *Server) handleSessions(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if req.CommandLine != "" {
-			req.CommandLine = poll.RedactCommandLine(req.CommandLine)
+			req.CommandLine = redaction.RedactCommandLine(req.CommandLine)
 		}
 		if req.HostID == "" {
 			req.HostID = platform.LocalHostID()
@@ -268,7 +251,7 @@ func (s *Server) handleSessionByID(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			if err == sessions.ErrBuildSessionAlreadyClosed && summary != nil {
-				if err := s.persistXcodeBuildFromSession(0, *summary); err != nil {
+				if err := s.monitoringService().PersistXcodeBuildFromSession(0, *summary); err != nil {
 					http.Error(w, err.Error(), http.StatusInternalServerError)
 					return
 				}
@@ -278,7 +261,7 @@ func (s *Server) handleSessionByID(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
-		if err := s.persistXcodeBuildFromSession(0, *summary); err != nil {
+		if err := s.monitoringService().PersistXcodeBuildFromSession(0, *summary); err != nil {
 			http.Error(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
@@ -315,8 +298,7 @@ func (s *Server) handleObservationSessionOpen(w http.ResponseWriter, r *http.Req
 		req.HostID = platform.LocalHostID()
 	}
 	if len(req.Processes) == 0 {
-		s.mu.RLock()
-		for _, process := range s.last.Processes {
+		for _, process := range s.monitoringService().Current().Snapshot.Processes {
 			if process.StartTimeMs > 0 {
 				req.Processes = append(req.Processes, sessions.ProcessRef{
 					HostID: req.HostID, PID: int64(process.PID), StartTimeMs: process.StartTimeMs, ProcessType: process.Type,
@@ -326,7 +308,6 @@ func (s *Server) handleObservationSessionOpen(w http.ResponseWriter, r *http.Req
 				}
 			}
 		}
-		s.mu.RUnlock()
 	}
 	if len(req.Processes) > maxSessionProcesses {
 		http.Error(w, "processes must not exceed 256 entries", http.StatusBadRequest)
@@ -398,12 +379,9 @@ func decodeJSONBody(r *http.Request, target any) error {
 
 func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
 	n, countErr := s.Store.Count()
-	s.recordPersistenceFailure("sample_count", countErr)
-	s.mu.RLock()
-	sampledAt := s.last.SampledAtMs
-	persistedAt := s.lastPersistedAtMs
-	persistenceError := s.persistenceError
-	s.mu.RUnlock()
+	s.monitoringService().RecordPersistenceFailure("sample_count", countErr)
+	view := s.monitoringService().Current()
+	sampledAt, persistedAt, persistenceError := view.Snapshot.SampledAtMs, view.LastPersistedAtMs, view.PersistenceError
 	writeJSON(w, model.Health{
 		ProcessSampleReady: sampledAt > 0,
 		PersistenceReady:   sampledAt > 0 && persistedAt >= sampledAt && persistenceError == "",
@@ -477,20 +455,17 @@ func (s *Server) handleSelf(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (s *Server) handleHost(w http.ResponseWriter, r *http.Request) {
-	s.mu.RLock()
-	host := s.lastHost
-	at := s.lastHostAt
-	s.mu.RUnlock()
+	view := s.monitoringService().Current()
+	host, at := view.Host, view.HostAt
 	if at.IsZero() {
-		host = s.Collector.HostMetrics(r.Context())
+		s.monitoringService().RefreshHost(r.Context())
+		host = s.monitoringService().Current().Host
 	}
 	writeJSON(w, host)
 }
 
 func (s *Server) handleProcesses(w http.ResponseWriter, _ *http.Request) {
-	s.mu.RLock()
-	snap := s.last
-	s.mu.RUnlock()
+	snap := s.monitoringService().Current().Snapshot
 	writeJSON(w, snap)
 }
 
