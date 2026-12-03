@@ -6,6 +6,7 @@ import (
 	"sync"
 	"unsafe"
 
+	"github.com/cdsap/daemonitor/cored/internal/telemetry"
 	"github.com/ebitengine/purego"
 )
 
@@ -70,26 +71,26 @@ func loadDarwinRusage() error {
 }
 
 type darwinRusageMetrics struct {
-	diskRead      IntMetric
-	diskWrite     IntMetric
-	physFootprint IntMetric
-	peakResident  IntMetric
+	diskRead      telemetry.IntMetric
+	diskWrite     telemetry.IntMetric
+	physFootprint telemetry.IntMetric
+	peakResident  telemetry.IntMetric
 }
 
 func collectDarwinRusage(pid int32, sampledAtMs int64) darwinRusageMetrics {
 	if err := loadDarwinRusage(); err != nil || darwinRusageFn == nil {
-		u := IntUnavailable(ToolUnavailable, "proc_pid_rusage unavailable")
+		u := telemetry.IntUnavailable(telemetry.ToolUnavailable, "proc_pid_rusage unavailable")
 		return darwinRusageMetrics{diskRead: u, diskWrite: u, physFootprint: u, peakResident: u}
 	}
 	var usage darwinRusageInfoV4Struct
 	if darwinRusageFn(pid, darwinRusageInfoV4, unsafe.Pointer(&usage)) != 0 {
-		u := IntUnavailable(ProbeFailed, "proc_pid_rusage")
+		u := telemetry.IntUnavailable(telemetry.ProbeFailed, "proc_pid_rusage")
 		return darwinRusageMetrics{diskRead: u, diskWrite: u, physFootprint: u, peakResident: u}
 	}
 	return darwinRusageMetrics{
-		diskRead:      IntAvailable(int64(usage.DiskIOBytesRead), sampledAtMs, "proc_pid_rusage"),
-		diskWrite:     IntAvailable(int64(usage.DiskIOBytesWritten), sampledAtMs, "proc_pid_rusage"),
-		physFootprint: IntAvailable(int64(usage.PhysFootprint), sampledAtMs, "proc_pid_rusage"),
-		peakResident:  IntAvailable(int64(usage.LifetimeMaxPhysFootprint), sampledAtMs, "proc_pid_rusage"),
+		diskRead:      telemetry.IntAvailable(int64(usage.DiskIOBytesRead), sampledAtMs, "proc_pid_rusage"),
+		diskWrite:     telemetry.IntAvailable(int64(usage.DiskIOBytesWritten), sampledAtMs, "proc_pid_rusage"),
+		physFootprint: telemetry.IntAvailable(int64(usage.PhysFootprint), sampledAtMs, "proc_pid_rusage"),
+		peakResident:  telemetry.IntAvailable(int64(usage.LifetimeMaxPhysFootprint), sampledAtMs, "proc_pid_rusage"),
 	}
 }

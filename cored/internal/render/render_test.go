@@ -10,7 +10,7 @@ import (
 	"github.com/cdsap/daemonitor/cored/internal/client"
 	"github.com/cdsap/daemonitor/cored/internal/logs"
 	"github.com/cdsap/daemonitor/cored/internal/model"
-	"github.com/cdsap/daemonitor/cored/internal/platform"
+	"github.com/cdsap/daemonitor/cored/internal/telemetry"
 )
 
 func TestWriteProcessesPlainKeepsColumnsAlignedForLongTypes(t *testing.T) {
@@ -321,16 +321,16 @@ func TestWriteHostPlainShowsCompactAvailableMetrics(t *testing.T) {
 	used := int64(2 * 1024 * 1024 * 1024)
 	avail := int64(6 * 1024 * 1024 * 1024)
 	total := int64(8 * 1024 * 1024 * 1024)
-	host := platform.HostMetrics{
+	host := telemetry.HostMetrics{
 		SampledAtMs:          42,
-		Scope:                platform.ScopeHost,
-		LogicalProcessors:    platform.IntMetric{Availability: platform.Available, Value: &cpus},
-		CPUUsagePercent:      platform.RealMetric{Availability: platform.Available, Value: &cpu},
-		MemoryUsedBytes:      platform.IntMetric{Availability: platform.Available, Value: &used},
-		MemoryAvailableBytes: platform.IntMetric{Availability: platform.Available, Value: &avail},
-		MemoryTotalBytes:     platform.IntMetric{Availability: platform.Available, Value: &total},
-		CommitUsedBytes:      platform.IntMetric{Availability: platform.Unsupported},
-		Load1:                platform.RealMetric{Availability: platform.Unsupported},
+		Scope:                telemetry.ScopeHost,
+		LogicalProcessors:    telemetry.IntMetric{Availability: telemetry.Available, Value: &cpus},
+		CPUUsagePercent:      telemetry.RealMetric{Availability: telemetry.Available, Value: &cpu},
+		MemoryUsedBytes:      telemetry.IntMetric{Availability: telemetry.Available, Value: &used},
+		MemoryAvailableBytes: telemetry.IntMetric{Availability: telemetry.Available, Value: &avail},
+		MemoryTotalBytes:     telemetry.IntMetric{Availability: telemetry.Available, Value: &total},
+		CommitUsedBytes:      telemetry.IntMetric{Availability: telemetry.Unsupported},
+		Load1:                telemetry.RealMetric{Availability: telemetry.Unsupported},
 	}
 	var buf strings.Builder
 	WriteHostPlain(&buf, host)
@@ -430,14 +430,14 @@ func TestWriteLogsPlainAndTailDistinguishesGradleAndBazel(t *testing.T) {
 
 func TestWriteHostPlainUnavailableLogicalProcessors(t *testing.T) {
 	cpus := int64(8)
-	for _, metric := range []platform.IntMetric{
+	for _, metric := range []telemetry.IntMetric{
 		{},
-		{Availability: platform.Available},
+		{Availability: telemetry.Available},
 		{Value: &cpus},
-		{Availability: platform.Unsupported, Value: &cpus},
+		{Availability: telemetry.Unsupported, Value: &cpus},
 	} {
 		var buf strings.Builder
-		WriteHostPlain(&buf, platform.HostMetrics{LogicalProcessors: metric})
+		WriteHostPlain(&buf, telemetry.HostMetrics{LogicalProcessors: metric})
 		if !strings.Contains(buf.String(), "logical_processors=n/a\n") {
 			t.Fatalf("metric %+v rendered as available: %s", metric, buf.String())
 		}

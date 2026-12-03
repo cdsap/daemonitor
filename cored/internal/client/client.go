@@ -17,8 +17,8 @@ import (
 	"github.com/cdsap/daemonitor/cored/internal/ipc"
 	"github.com/cdsap/daemonitor/cored/internal/logs"
 	"github.com/cdsap/daemonitor/cored/internal/model"
-	"github.com/cdsap/daemonitor/cored/internal/platform"
 	"github.com/cdsap/daemonitor/cored/internal/sessions"
+	"github.com/cdsap/daemonitor/cored/internal/telemetry"
 )
 
 const defaultTimeout = 3 * time.Second
@@ -59,8 +59,8 @@ func (c *Client) Capabilities(ctx context.Context) (model.Capabilities, error) {
 }
 
 // Host fetches the latest machine-level metrics from `/v1/host`.
-func (c *Client) Host(ctx context.Context) (platform.HostMetrics, error) {
-	var host platform.HostMetrics
+func (c *Client) Host(ctx context.Context) (telemetry.HostMetrics, error) {
+	var host telemetry.HostMetrics
 	err := c.getJSON(ctx, "/v1/host", &host)
 	return host, err
 }

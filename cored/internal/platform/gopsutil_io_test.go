@@ -3,6 +3,7 @@ package platform
 import (
 	"testing"
 
+	"github.com/cdsap/daemonitor/cored/internal/telemetry"
 	"github.com/shirou/gopsutil/v4/process"
 )
 
@@ -32,9 +33,9 @@ func TestIOCountersZeroDiskValuesRemainValidCounters(t *testing.T) {
 	assertMetricValue(t, diskWrite, 0)
 }
 
-func assertMetricValue(t *testing.T, metric IntMetric, want int64) {
+func assertMetricValue(t *testing.T, metric telemetry.IntMetric, want int64) {
 	t.Helper()
-	if metric.Availability != Available || metric.Value == nil || *metric.Value != want {
+	if metric.Availability != telemetry.Available || metric.Value == nil || *metric.Value != want {
 		t.Fatalf("metric=%+v, want available value %d", metric, want)
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"sync"
 	"unsafe"
 
+	"github.com/cdsap/daemonitor/cored/internal/telemetry"
 	"github.com/ebitengine/purego"
 )
 
@@ -35,18 +36,18 @@ func loadDarwinHostSymbols() error {
 	return darwinHostErr
 }
 
-func collectDarwinHostContext(sampledAtMs int64) (pressure StringMetric, thermal StringMetric) {
+func collectDarwinHostContext(sampledAtMs int64) (pressure telemetry.StringMetric, thermal telemetry.StringMetric) {
 	if err := loadDarwinHostSymbols(); err != nil {
-		return StringUnavailable(ToolUnavailable, "sysctl:kern.memorystatus_vm_pressure_level"),
-			StringUnavailable(ToolUnavailable, "notify:thermalpressurelevel")
+		return telemetry.StringUnavailable(telemetry.ToolUnavailable, "sysctl:kern.memorystatus_vm_pressure_level"),
+			telemetry.StringUnavailable(telemetry.ToolUnavailable, "notify:thermalpressurelevel")
 	}
 
 	var vmLevel int32
 	size := unsafe.Sizeof(vmLevel)
 	if darwinSysctlByNameFn != nil && darwinSysctlByNameFn("kern.memorystatus_vm_pressure_level", unsafe.Pointer(&vmLevel), &size, nil, 0) == 0 {
-		pressure = StringAvailable(mapDarwinMemoryPressure(int(vmLevel)), sampledAtMs, "sysctl:kern.memorystatus_vm_pressure_level")
+		pressure = telemetry.StringAvailable(mapDarwinMemoryPressure(int(vmLevel)), sampledAtMs, "sysctl:kern.memorystatus_vm_pressure_level")
 	} else {
-		pressure = StringUnavailable(ProbeFailed, "sysctl:kern.memorystatus_vm_pressure_level")
+		pressure = telemetry.StringUnavailable(telemetry.ProbeFailed, "sysctl:kern.memorystatus_vm_pressure_level")
 	}
 
 	var token int32
@@ -56,12 +57,12 @@ func collectDarwinHostContext(sampledAtMs int64) (pressure StringMetric, thermal
 		rc := darwinNotifyStateFn(token, &thermalState)
 		darwinNotifyCancelFn(token)
 		if rc == notifyStatusOK {
-			thermal = StringAvailable(mapDarwinThermalState(thermalState), sampledAtMs, "notify:thermalpressurelevel")
+			thermal = telemetry.StringAvailable(mapDarwinThermalState(thermalState), sampledAtMs, "notify:thermalpressurelevel")
 		} else {
-			thermal = StringUnavailable(ProbeFailed, "notify:thermalpressurelevel")
+			thermal = telemetry.StringUnavailable(telemetry.ProbeFailed, "notify:thermalpressurelevel")
 		}
 	} else {
-		thermal = StringUnavailable(ProbeFailed, "notify:thermalpressurelevel")
+		thermal = telemetry.StringUnavailable(telemetry.ProbeFailed, "notify:thermalpressurelevel")
 	}
 	return pressure, thermal
 }

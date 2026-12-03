@@ -11,8 +11,8 @@ import (
 	"github.com/cdsap/daemonitor/cored/internal/client"
 	"github.com/cdsap/daemonitor/cored/internal/logs"
 	"github.com/cdsap/daemonitor/cored/internal/model"
-	"github.com/cdsap/daemonitor/cored/internal/platform"
 	"github.com/cdsap/daemonitor/cored/internal/sessions"
+	"github.com/cdsap/daemonitor/cored/internal/telemetry"
 )
 
 // SanitizeSnapshotForExport keeps exports useful while avoiding full local
@@ -503,7 +503,7 @@ func WriteHealthPlain(w io.Writer, h model.Health) {
 }
 
 // WriteHostPlain prints a compact host summary for terminal use.
-func WriteHostPlain(w io.Writer, host platform.HostMetrics) {
+func WriteHostPlain(w io.Writer, host telemetry.HostMetrics) {
 	scope := string(host.Scope)
 	if strings.TrimSpace(scope) == "" {
 		scope = "n/a"
@@ -527,15 +527,15 @@ func WriteHostPlain(w io.Writer, host platform.HostMetrics) {
 	)
 }
 
-func plainIntMetric(m platform.IntMetric) string {
-	if m.Value == nil || m.Availability != platform.Available {
+func plainIntMetric(m telemetry.IntMetric) string {
+	if m.Value == nil || m.Availability != telemetry.Available {
 		return "n/a"
 	}
 	return fmt.Sprintf("%d", *m.Value)
 }
 
-func plainRealMetric(m platform.RealMetric, unit string) string {
-	if m.Value == nil || m.Availability != platform.Available {
+func plainRealMetric(m telemetry.RealMetric, unit string) string {
+	if m.Value == nil || m.Availability != telemetry.Available {
 		return "n/a"
 	}
 	if unit == "" {
@@ -544,15 +544,15 @@ func plainRealMetric(m platform.RealMetric, unit string) string {
 	return fmt.Sprintf("%.2f%s", *m.Value, unit)
 }
 
-func plainBytesMetric(m platform.IntMetric) string {
-	if m.Value == nil || m.Availability != platform.Available {
+func plainBytesMetric(m telemetry.IntMetric) string {
+	if m.Value == nil || m.Availability != telemetry.Available {
 		return "n/a"
 	}
 	return RSSText(*m.Value / (1024 * 1024))
 }
 
-func plainStringMetric(m platform.StringMetric) string {
-	if m.Value == nil || m.Availability != platform.Available || strings.TrimSpace(*m.Value) == "" {
+func plainStringMetric(m telemetry.StringMetric) string {
+	if m.Value == nil || m.Availability != telemetry.Available || strings.TrimSpace(*m.Value) == "" {
 		return "n/a"
 	}
 	return *m.Value

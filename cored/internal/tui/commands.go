@@ -6,13 +6,12 @@ import (
 	"strings"
 	"time"
 
-	tea "charm.land/bubbletea/v2"
-
 	"github.com/cdsap/daemonitor/cored/internal/client"
 	"github.com/cdsap/daemonitor/cored/internal/logs"
 	"github.com/cdsap/daemonitor/cored/internal/model"
-	"github.com/cdsap/daemonitor/cored/internal/platform"
 	"github.com/cdsap/daemonitor/cored/internal/render"
+	"github.com/cdsap/daemonitor/cored/internal/telemetry"
+	tea "charm.land/bubbletea/v2"
 )
 
 type tickMsg time.Time
@@ -206,7 +205,7 @@ func isNotFoundError(err error) bool {
 	return err != nil && strings.Contains(err.Error(), "HTTP 404")
 }
 
-func compactHostMetrics(host platform.HostMetrics) model.HostMetrics {
+func compactHostMetrics(host telemetry.HostMetrics) model.HostMetrics {
 	return model.HostMetrics{
 		SampledAtMs:          host.SampledAtMs,
 		LogicalProcessors:    model.IntMetric{Availability: string(host.LogicalProcessors.Availability), Value: host.LogicalProcessors.Value, SampledAtMs: host.LogicalProcessors.SampledAtMs},

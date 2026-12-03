@@ -15,6 +15,7 @@ import (
 	"github.com/cdsap/daemonitor/cored/internal/observe"
 	"github.com/cdsap/daemonitor/cored/internal/platform"
 	"github.com/cdsap/daemonitor/cored/internal/ptr"
+	"github.com/cdsap/daemonitor/cored/internal/telemetry"
 	"github.com/shirou/gopsutil/v4/cpu"
 	"github.com/shirou/gopsutil/v4/process"
 )
@@ -108,7 +109,7 @@ type Collector struct {
 	ProbeConcurrency      int
 	PollInterval          time.Duration
 	lastSnapshotTime      time.Time
-	cachedHost            platform.HostMetrics
+	cachedHost            telemetry.HostMetrics
 	cachedHostAt          time.Time
 	// BazelClientObserved inspects Pass 0 argv before JVM probes can delay discovery.
 	BazelClientObserved func(context.Context, *process.Process, string, int64)
@@ -140,7 +141,7 @@ func NewCollector() *Collector {
 }
 
 // Capabilities returns the OS platform metric support matrix.
-func (c *Collector) Capabilities() []platform.MetricCapability {
+func (c *Collector) Capabilities() []telemetry.MetricCapability {
 	if c == nil || c.Platform == nil {
 		return nil
 	}
@@ -148,9 +149,9 @@ func (c *Collector) Capabilities() []platform.MetricCapability {
 }
 
 // HostMetrics returns a host-level sample from the platform adapter.
-func (c *Collector) HostMetrics(ctx context.Context) platform.HostMetrics {
+func (c *Collector) HostMetrics(ctx context.Context) telemetry.HostMetrics {
 	if c == nil || c.Platform == nil {
-		return platform.HostMetrics{}
+		return telemetry.HostMetrics{}
 	}
 	host := c.Platform.CollectHost(ctx)
 	c.mu.Lock()
@@ -160,9 +161,9 @@ func (c *Collector) HostMetrics(ctx context.Context) platform.HostMetrics {
 	return host
 }
 
-func (c *Collector) hostSnapshot(ctx context.Context, now time.Time) platform.HostMetrics {
+func (c *Collector) hostSnapshot(ctx context.Context, now time.Time) telemetry.HostMetrics {
 	if c == nil || c.Platform == nil {
-		return platform.HostMetrics{}
+		return telemetry.HostMetrics{}
 	}
 	ttl := c.Cadences.Host
 	if ttl <= 0 {
@@ -294,9 +295,9 @@ func (c *Collector) Snapshot(ctx context.Context) (model.Snapshot, error) {
 		}
 		cls := ClassifyProcess(kind, cmdline, executable, ownership)
 
-		platMetrics := platform.ProcessPlatformMetrics{}
+		platMetrics := telemetry.ProcessPlatformMetrics{}
 		if c.Platform != nil {
-			platMetrics = c.Platform.CollectProcess(ctx, platform.ProcessIdentity{
+			platMetrics = c.Platform.CollectProcess(ctx, telemetry.ProcessIdentity{
 				PID:          pid,
 				CreateTimeMs: startMs,
 				HostID:       hostID,
@@ -642,7 +643,7 @@ type osMetrics struct {
 	openFileDescriptors                                  *int64
 }
 
-func osMetricsFromPlatform(pm platform.ProcessPlatformMetrics) osMetrics {
+func osMetricsFromPlatform(pm telemetry.ProcessPlatformMetrics) osMetrics {
 	m := osMetrics{}
 	if pm.VirtualBytes.Value != nil {
 		m.virtualMemoryMB = ptr.Int64(*pm.VirtualBytes.Value / (1024 * 1024))

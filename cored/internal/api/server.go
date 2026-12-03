@@ -27,6 +27,7 @@ import (
 	"github.com/cdsap/daemonitor/cored/internal/poll"
 	"github.com/cdsap/daemonitor/cored/internal/sessions"
 	"github.com/cdsap/daemonitor/cored/internal/store"
+	"github.com/cdsap/daemonitor/cored/internal/telemetry"
 )
 
 // Version is overridden by release builds with Go's -ldflags -X option.
@@ -48,7 +49,7 @@ type Server struct {
 
 	mu                sync.RWMutex
 	last              model.Snapshot
-	lastHost          platform.HostMetrics
+	lastHost          telemetry.HostMetrics
 	prevActive        map[int64]struct{}
 	passiveXcode      map[passiveXcodeKey]string
 	passiveCloseAt    map[passiveXcodeKey]int64
