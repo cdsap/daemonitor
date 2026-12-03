@@ -134,8 +134,6 @@ listed (confirm with `y`) · `q` quit. Grouped rows aggregate a daemon's descend
 the individual worker rows visible, so process ownership and total resource use are clear at a glance.
 Live heap shows `n/a` until the Go core exposes it; RSS / Xmx / CPU remain available.
 
-Desktop apps also accept `--headless` for a similar terminal mode (JVM path).
-
 ### Visual
 
 ![Daemonitor Visual tab showing Memory/CPU/I/O metric modes, time-window controls, and per-process RSS with live heap and configured heap (-Xmx) timelines for Gradle and Bazel](docs/images/process-visual.png)
@@ -175,16 +173,9 @@ your MCP client. Details and examples:
 ## Quick start from source
 
 ```bash
-./gradlew run                 # desktop app
-./gradlew runHeadless         # terminal mode via the desktop module
-./gradlew :cli:run --args="--help"
-```
-
-Standalone CLI without Compose:
-
-```bash
-./gradlew :cli:installDist
-build/install/daemonitor-cli/bin/daemonitor-cli
+./gradlew run                      # desktop app
+./gradlew stageNativeDaemonitorCli # native Go CLI + daemonitor-cored
+build/native-cli-dist/bin/daemonitor-cli
 ```
 
 Requires **JDK 17+** to run Gradle (the build uses a Java 21 toolchain). Daemonitor needs permission
