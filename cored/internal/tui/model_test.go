@@ -273,7 +273,7 @@ func TestGoldenEmptyAndDetails(t *testing.T) {
 	m.lastUpdated = fixed
 	m.applySnapshot(model.Snapshot{SampledAtMs: fixed.UnixMilli(), Processes: nil})
 	body := m.View().Content
-	if !strings.Contains(body, "No Gradle-related processes") {
+	if !strings.Contains(body, "No Gradle-related or test processes are currently running.\nWaiting for Gradle or test activity…") {
 		t.Fatalf("empty state missing: %s", body)
 	}
 

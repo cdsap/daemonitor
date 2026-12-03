@@ -70,7 +70,7 @@ object HeadlessTerminalRenderer {
         appendLine()
 
         if (result.processes.isEmpty()) {
-            appendLine("No Gradle-related processes are running.")
+            appendLine("No Gradle-related or test processes are running.")
         } else if (result.processes.none { it.isJvm }) {
             appendLine(ansi("TYPE             PID     RSS      FOOTPR    CPU   UPTIME   PROJECT", colorEnabled, BOLD))
             appendLine("──────────────────────────────────────────────────────────────────")

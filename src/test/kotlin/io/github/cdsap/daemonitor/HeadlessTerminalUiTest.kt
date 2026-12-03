@@ -99,7 +99,7 @@ class HeadlessTerminalUiTest {
             error = "permission denied",
         )
 
-        assertTrue(output.contains("No Gradle-related processes are running."))
+        assertTrue(output.contains("No Gradle-related or test processes are running."))
         assertTrue(output.contains("Last poll failed: permission denied"))
     }
 
