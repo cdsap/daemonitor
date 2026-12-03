@@ -1,4 +1,4 @@
-package platform
+package telemetry
 
 // Availability is the collection state for an optional metric.
 // Unavailable metrics must use null values rather than fabricated zeros.

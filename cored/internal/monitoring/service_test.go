@@ -9,8 +9,8 @@ import (
 
 	"github.com/cdsap/daemonitor/cored/internal/builds"
 	"github.com/cdsap/daemonitor/cored/internal/model"
-	"github.com/cdsap/daemonitor/cored/internal/platform"
 	"github.com/cdsap/daemonitor/cored/internal/sessions"
+	"github.com/cdsap/daemonitor/cored/internal/telemetry"
 )
 
 type serviceStore struct {
@@ -147,9 +147,9 @@ func TestRunCadencesCancellationAndBorrowedOwnership(t *testing.T) {
 		Store: &serviceStore{purgeErr: errors.New("retention write failed"), purge: func(d time.Duration) { purged <- d }}, Sessions: registry,
 		Interval: 5 * time.Second, HostInterval: 7 * time.Second, Retention: time.Hour,
 		Now: func() time.Time { return time.Unix(123, 0) },
-		Host: func(context.Context) platform.HostMetrics {
+		Host: func(context.Context) telemetry.HostMetrics {
 			hostRead <- struct{}{}
-			return platform.HostMetrics{SampledAtMs: 2000}
+			return telemetry.HostMetrics{SampledAtMs: 2000}
 		},
 		NewTicker:       func(time.Duration) Ticker { tick := newFakeTicker(); ticks <- tick; return tick },
 		SetPollInterval: func(d time.Duration) { intervalChanged <- d },

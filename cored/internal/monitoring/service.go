@@ -11,8 +11,8 @@ import (
 	"github.com/cdsap/daemonitor/cored/internal/logs"
 	"github.com/cdsap/daemonitor/cored/internal/model"
 	"github.com/cdsap/daemonitor/cored/internal/observe"
-	"github.com/cdsap/daemonitor/cored/internal/platform"
 	"github.com/cdsap/daemonitor/cored/internal/sessions"
+	"github.com/cdsap/daemonitor/cored/internal/telemetry"
 )
 
 // Store is the persistence surface consumed by monitoring, independent of its implementation.
@@ -62,7 +62,7 @@ type Config struct {
 	Source                            SnapshotSource
 	Store                             Store
 	HostID                            string
-	Host                              func(context.Context) platform.HostMetrics
+	Host                              func(context.Context) telemetry.HostMetrics
 	Logs                              GradleLogs
 	BazelLogs                         BazelLogs
 	Profiles                          Profiles
@@ -86,7 +86,7 @@ type Service struct {
 	started           bool
 	mu                sync.RWMutex
 	last              model.Snapshot
-	lastHost          platform.HostMetrics
+	lastHost          telemetry.HostMetrics
 	lastHostAt        time.Time
 	lastPersistedAtMs int64
 	persistenceError  string
@@ -200,7 +200,7 @@ func (s *Service) RefreshHost(ctx context.Context) {
 
 type View struct {
 	Snapshot                       model.Snapshot
-	Host                           platform.HostMetrics
+	Host                           telemetry.HostMetrics
 	HostAt                         time.Time
 	LastPersistedAtMs              int64
 	PersistenceError               string
