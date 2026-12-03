@@ -56,7 +56,7 @@ func TestPersistBazelBuildCorrelatesWindowMetricsAndRejectsReusedPID(t *testing.
 	srv := &Server{Store: st}
 	end := int64(4_000)
 	dur := 2.0
-	srv.persistBazelBuildWithContext(builds.Build{
+	srv.monitoringService().PersistBazelBuildWithContext(builds.Build{
 		BuildID: "bep-window-1", DaemonPID: 42, StartTimeMs: 2_000, EndTimeMs: &end,
 		DurationSeconds: &dur, Tool: builds.ToolBazel, InferredSource: builds.SourceBEP,
 		FinalStatus: builds.StatusSuccess, ProjectPath: "/work/app",
@@ -65,7 +65,7 @@ func TestPersistBazelBuildCorrelatesWindowMetricsAndRejectsReusedPID(t *testing.
 	// Sub-poll build with no samples in [5000, 5100] must preserve NULL peak/avg/CPU.
 	subEnd := int64(5_100)
 	subDur := 0.1
-	srv.persistBazelBuildWithContext(builds.Build{
+	srv.monitoringService().PersistBazelBuildWithContext(builds.Build{
 		BuildID: "bep-subpoll-2", DaemonPID: 42, StartTimeMs: 5_000, EndTimeMs: &subEnd,
 		DurationSeconds: &subDur, Tool: builds.ToolBazel, InferredSource: builds.SourceBEP,
 		FinalStatus: builds.StatusSuccess, ProjectPath: "/work/app",
