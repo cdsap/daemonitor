@@ -1,9 +1,9 @@
-package poll_test
+package classification_test
 
 import (
 	"testing"
 
-	"github.com/cdsap/daemonitor/cored/internal/poll"
+	"github.com/cdsap/daemonitor/cored/internal/classification"
 )
 
 func TestClassifyXcodeProcesses(t *testing.T) {
@@ -15,62 +15,62 @@ func TestClassifyXcodeProcesses(t *testing.T) {
 		{
 			name: "xcodebuild usr bin",
 			in:   "/usr/bin/xcodebuild -workspace App.xcworkspace -scheme App build",
-			want: poll.TypeXcodeBuild,
+			want: classification.TypeXcodeBuild,
 		},
 		{
 			name: "xcodebuild inside Xcode app with spaces",
 			in:   "/Applications/Xcode 27.2.app/Contents/Developer/usr/bin/xcodebuild -project MyApp.xcodeproj build",
-			want: poll.TypeXcodeBuild,
+			want: classification.TypeXcodeBuild,
 		},
 		{
 			name: "SWBBuildService",
 			in:   "/Applications/Xcode.app/Contents/SharedFrameworks/SwiftBuild.framework/Versions/A/PlugIns/SWBBuildService.bundle/Contents/MacOS/SWBBuildService",
-			want: poll.TypeXcodeBuildService,
+			want: classification.TypeXcodeBuildService,
 		},
 		{
 			name: "XCBBuildService",
 			in:   "/Applications/Xcode.app/Contents/SharedFrameworks/XCBuild.framework/Versions/A/PlugIns/XCBBuildService.bundle/Contents/MacOS/XCBBuildService",
-			want: poll.TypeXcodeBuildService,
+			want: classification.TypeXcodeBuildService,
 		},
 		{
 			name: "swift-frontend in Xcode toolchain",
 			in:   "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swift-frontend -frontend -c Foo.swift",
-			want: poll.TypeXcodeCompiler,
+			want: classification.TypeXcodeCompiler,
 		},
 		{
 			name: "swiftc in CommandLineTools",
 			in:   "/Library/Developer/CommandLineTools/usr/bin/swiftc main.swift",
-			want: poll.TypeXcodeCompiler,
+			want: classification.TypeXcodeCompiler,
 		},
 		{
 			name: "clang in Xcode toolchain",
 			in:   "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang -x objective-c -c App.m",
-			want: poll.TypeXcodeCompiler,
+			want: classification.TypeXcodeCompiler,
 		},
 		{
 			name: "ld in Xcode toolchain",
 			in:   "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/ld -demangle -o App",
-			want: poll.TypeXcodeTool,
+			want: classification.TypeXcodeTool,
 		},
 		{
 			name: "actool in Xcode Developer bin",
 			in:   "/Applications/Xcode.app/Contents/Developer/usr/bin/actool --output-format human-readable-text Assets.xcassets",
-			want: poll.TypeXcodeTool,
+			want: classification.TypeXcodeTool,
 		},
 		{
 			name: "dsymutil in Xcode toolchain",
 			in:   "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/dsymutil App.app/App",
-			want: poll.TypeXcodeTool,
+			want: classification.TypeXcodeTool,
 		},
 		{
 			name: "appintentsmetadataprocessor in Xcode toolchain",
 			in:   "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/appintentsmetadataprocessor --output App.app",
-			want: poll.TypeXcodeTool,
+			want: classification.TypeXcodeTool,
 		},
 		{
 			name: "clang-stat-cache in Xcode toolchain",
 			in:   "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/clang-stat-cache /SDK",
-			want: poll.TypeXcodeTool,
+			want: classification.TypeXcodeTool,
 		},
 		{
 			name: "Xcode IDE GUI is excluded",
@@ -105,7 +105,7 @@ func TestClassifyXcodeProcesses(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := poll.Classify(tc.in); got != tc.want {
+			if got := classification.Classify(tc.in); got != tc.want {
 				t.Fatalf("Classify(%q)=%q want %q", tc.in, got, tc.want)
 			}
 		})
@@ -113,28 +113,28 @@ func TestClassifyXcodeProcesses(t *testing.T) {
 }
 
 func TestClassifyXcodeChildAllowsAncestorVerifiedTools(t *testing.T) {
-	if got := poll.ClassifyXcodeChild("/usr/bin/codesign --force --sign - App.app"); got != poll.TypeXcodeTool {
-		t.Fatalf("codesign=%q want %q", got, poll.TypeXcodeTool)
+	if got := classification.ClassifyXcodeChild("/usr/bin/codesign --force --sign - App.app"); got != classification.TypeXcodeTool {
+		t.Fatalf("codesign=%q want %q", got, classification.TypeXcodeTool)
 	}
-	if got := poll.ClassifyXcodeChild("/bin/sh -c /Users/dev/DerivedData/Script.sh"); got != poll.TypeXcodeTool {
-		t.Fatalf("sh=%q want %q", got, poll.TypeXcodeTool)
+	if got := classification.ClassifyXcodeChild("/bin/sh -c /Users/dev/DerivedData/Script.sh"); got != classification.TypeXcodeTool {
+		t.Fatalf("sh=%q want %q", got, classification.TypeXcodeTool)
 	}
-	if got := poll.ClassifyXcodeChild("/usr/bin/clang -c foo.c"); got != poll.TypeXcodeCompiler {
-		t.Fatalf("clang=%q want %q", got, poll.TypeXcodeCompiler)
+	if got := classification.ClassifyXcodeChild("/usr/bin/clang -c foo.c"); got != classification.TypeXcodeCompiler {
+		t.Fatalf("clang=%q want %q", got, classification.TypeXcodeCompiler)
 	}
-	if got := poll.ClassifyXcodeChild("/Applications/Safari.app/Contents/MacOS/Safari"); got != "" {
+	if got := classification.ClassifyXcodeChild("/Applications/Safari.app/Contents/MacOS/Safari"); got != "" {
 		t.Fatalf("safari=%q want empty", got)
 	}
 }
 
 func TestXcodeTypesNeverProbeJVMHeap(t *testing.T) {
 	for _, kind := range []string{
-		poll.TypeXcodeBuild,
-		poll.TypeXcodeBuildService,
-		poll.TypeXcodeCompiler,
-		poll.TypeXcodeTool,
+		classification.TypeXcodeBuild,
+		classification.TypeXcodeBuildService,
+		classification.TypeXcodeCompiler,
+		classification.TypeXcodeTool,
 	} {
-		if poll.ShouldProbeLiveHeapForProcess(kind, poll.ClassifyRuntime(kind, "", ""), "") {
+		if classification.ShouldProbeLiveHeapForProcess(kind, classification.ClassifyRuntime(kind, "", ""), "") {
 			t.Fatalf("%s must never trigger JVM heap probing", kind)
 		}
 	}
@@ -142,15 +142,15 @@ func TestXcodeTypesNeverProbeJVMHeap(t *testing.T) {
 
 func TestExtractXcodeProjectPath(t *testing.T) {
 	cwd := "/Users/dev/ios-app"
-	got := poll.ExtractXcodeProjectPath("/usr/bin/xcodebuild -workspace App.xcworkspace -scheme App build", &cwd)
+	got := classification.ExtractXcodeProjectPath("/usr/bin/xcodebuild -workspace App.xcworkspace -scheme App build", &cwd)
 	if got == nil || *got != "/Users/dev/ios-app/App.xcworkspace" {
 		t.Fatalf("relative workspace=%q", deref(got))
 	}
-	abs := poll.ExtractXcodeProjectPath("/usr/bin/xcodebuild -project /work/Foo/Foo.xcodeproj build", &cwd)
+	abs := classification.ExtractXcodeProjectPath("/usr/bin/xcodebuild -project /work/Foo/Foo.xcodeproj build", &cwd)
 	if abs == nil || *abs != "/work/Foo/Foo.xcodeproj" {
 		t.Fatalf("abs project=%q", deref(abs))
 	}
-	fallback := poll.ExtractXcodeProjectPath("/usr/bin/xcodebuild -scheme App build", &cwd)
+	fallback := classification.ExtractXcodeProjectPath("/usr/bin/xcodebuild -scheme App build", &cwd)
 	if fallback == nil || *fallback != cwd {
 		t.Fatalf("fallback cwd=%q", deref(fallback))
 	}

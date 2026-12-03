@@ -7,7 +7,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/cdsap/daemonitor/cored/internal/builds"
-	"github.com/cdsap/daemonitor/cored/internal/poll"
+	"github.com/cdsap/daemonitor/cored/internal/redaction"
 )
 
 const (
@@ -21,7 +21,7 @@ func sanitizeBEPString(s string, limit int) string {
 	if s == "" {
 		return ""
 	}
-	redacted := poll.RedactLogLine(s)
+	redacted := redaction.RedactLogLine(s)
 	var b strings.Builder
 	b.Grow(min(len(redacted), limit))
 	for _, r := range redacted {
@@ -47,7 +47,7 @@ func sanitizeBEPCommand(cmd string) string {
 	if cmd == "" {
 		return ""
 	}
-	redacted := poll.RedactCommandLine(cmd)
+	redacted := redaction.RedactCommandLine(cmd)
 	return sanitizeBEPSingleLine(redacted, maxBEPFieldBytes)
 }
 

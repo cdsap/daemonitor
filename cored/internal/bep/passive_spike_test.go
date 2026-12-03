@@ -15,7 +15,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cdsap/daemonitor/cored/internal/poll"
+	"github.com/cdsap/daemonitor/cored/internal/redaction"
 )
 
 type spikeTrace struct {
@@ -268,17 +268,17 @@ func TestPassiveSpikeLogEvidenceAndRedaction(t *testing.T) {
 		// CRLF must not change recognition of the complete lines.
 		normalized := strings.ReplaceAll(log, "\r\n", "\n")
 		for _, line := range strings.Split(strings.ReplaceAll(normalized, "\n", "\r\n"), "\n") {
-			if got := poll.RedactLogLine(strings.TrimSuffix(line, "\r")); strings.ContainsRune(got, '\r') {
+			if got := redaction.RedactLogLine(strings.TrimSuffix(line, "\r")); strings.ContainsRune(got, '\r') {
 				t.Fatal("CRLF handling")
 			}
 		}
 	}
 	line := "INFO: --remote_password=fixture-value https://fixture-user:fixture-pass@example.invalid/build"
-	if got := poll.RedactLogLine(line); got != "INFO: --remote_password=*** https://***:***@example.invalid/build" {
+	if got := redaction.RedactLogLine(line); got != "INFO: --remote_password=*** https://***:***@example.invalid/build" {
 		t.Fatalf("redaction: %s", got)
 	}
 	bearer := "Authorization: Bearer fixture-value"
-	if got := poll.RedactLogLine(bearer); got != "Authorization: Bearer ***" {
+	if got := redaction.RedactLogLine(bearer); got != "Authorization: Bearer ***" {
 		t.Fatalf("bearer redaction: %s", got)
 	}
 	jvm := string(spikeFixture(t, "jvm-out.txt"))

@@ -26,3 +26,19 @@ func TestExecutableBase(t *testing.T) {
 		}
 	}
 }
+
+func TestCommandExecutable(t *testing.T) {
+	for _, tc := range []struct{ command, want string }{
+		{"", ""}, {" \t ", ""},
+		{" /usr/bin/java -jar app.jar", "java"},
+		{`"/jdk with spaces/bin/java" -jar app.jar`, "java"},
+		{`'C:\Program Files\Java\bin\JAVA.EXE' -jar app.jar`, "java"},
+		{`C:\Java\bin\JAVA.EXE -jar app.jar`, "java"},
+		{`"/unterminated/bin/java`, ""},
+		{"/usr/bin/ arg", ""},
+	} {
+		if got := CommandExecutable(tc.command); got != tc.want {
+			t.Errorf("%q: got %q want %q", tc.command, got, tc.want)
+		}
+	}
+}

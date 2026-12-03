@@ -1,4 +1,4 @@
-package poll
+package classification
 
 import (
 	"regexp"
@@ -95,7 +95,7 @@ func ClassifyRuntime(kind, commandLine, executable string) model.ProcessRuntime 
 	if strings.TrimSpace(executable) != "" {
 		exeBase = commandline.ExecutableBase(executable)
 	}
-	cmdBase := commandExecutable(commandLine)
+	cmdBase := commandline.CommandExecutable(commandLine)
 
 	// Shell/sandbox wrappers launching Java are native processes, not JVMs.
 	if exeBase != "" {
@@ -150,7 +150,7 @@ func ClassifyToolchain(kind, commandLine, executable string) model.Toolchain {
 	if strings.TrimSpace(executable) != "" {
 		exeBase = commandline.ExecutableBase(executable)
 	}
-	cmdBase := commandExecutable(commandLine)
+	cmdBase := commandline.CommandExecutable(commandLine)
 
 	if kind == "KOTLIN_DAEMON" || kind == "KOTLIN_TOOLCHAIN" {
 		return model.ToolchainKotlin
