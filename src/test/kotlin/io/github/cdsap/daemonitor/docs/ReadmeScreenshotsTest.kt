@@ -78,13 +78,14 @@ class ReadmeScreenshotsTest {
 
         assertEquals(1480L, sample.heapUsedByPid[6120L])
         assertEquals(4096L, sample.heapLimitByPid[6120L])
-        assertEquals(190L, sample.heapUsedByPid[6204L])
         assertEquals(480L, sample.heapUsedByPid[6218L])
         assertEquals(360L, sample.heapUsedByPid[6301L])
         assertEquals(1680L, sample.heapUsedByPid[7102L])
         assertEquals(4096L, sample.heapLimitByPid[7102L])
+        assertEquals(420L, sample.heapUsedByPid[7120L])
+        assertEquals(230L, sample.heapUsedByPid[9204L])
 
-        state.processes.forEach { process ->
+        state.processes.filter { it.liveHeap != null }.forEach { process ->
             val used = sample.heapUsedByPid[process.pid]
             val limit = sample.heapLimitByPid[process.pid]
             assertNotNull(used, "pid ${process.pid} should contribute live heap used")

@@ -45,9 +45,16 @@ All registered tools carry `readOnlyHint: true`, `destructiveHint: false`, and `
 
 ### `daemonitor_current_processes`
 
-Return currently visible build processes with defense-in-depth redacted command lines.
+Return currently visible build processes with defense-in-depth redacted command lines and `build_system`, `runtime`, and `toolchain` classification fields.
 
-- **Parameters**: None.
+| Parameter | Type | Required | Allowed values | Description |
+|---|---|---|---|---|
+| `build_system` | string | No | `gradle`, `bazel`, `xcode`, `amper`, `unknown` | Filter live processes by build system |
+| `runtime` | string | No | `jvm`, `native`, `unknown` | Filter live processes by runtime |
+| `toolchain` | string | No | `java`, `kotlin`, `swift`, `clang`, `cpp`, `go`, `rust`, `unknown` | Filter live processes by toolchain |
+
+Invalid filter values return JSON-RPC error `-32602`.
+
 - **Returns**: JSON `{ "processes": [...] }`.
 
 ### `daemonitor_builds_for_process`
