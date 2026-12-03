@@ -6,7 +6,6 @@ import io.github.cdsap.daemonitor.domain.model.GradleProcess
 import io.github.cdsap.daemonitor.domain.model.LiveJvmHeap
 import io.github.cdsap.daemonitor.domain.model.PriorSample
 import io.github.cdsap.daemonitor.domain.model.ProcessInfo
-import io.github.cdsap.daemonitor.domain.model.ProcessType
 import oshi.SystemInfo
 import oshi.software.os.OSProcess
 

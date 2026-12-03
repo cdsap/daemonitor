@@ -313,17 +313,6 @@ func (s *Server) persistXcodeBuildFromSession(anchorPID int32, summary sessions.
 	return err
 }
 
-func (s *Server) persistBazelBuild(b builds.Build) {
-	s.mu.RLock()
-	processes := s.last.Processes
-	s.mu.RUnlock()
-	hostID := ""
-	if s.Collector != nil {
-		hostID = s.Collector.HostID
-	}
-	s.persistBazelBuildWithContext(b, processes, hostID)
-}
-
 func (s *Server) persistBazelBuildWithContext(b builds.Build, processes []model.Process, hostID string) {
 	if b.CommandLine != nil {
 		redacted := poll.RedactCommandLine(*b.CommandLine)

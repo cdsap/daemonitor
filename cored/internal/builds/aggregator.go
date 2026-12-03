@@ -48,16 +48,6 @@ func NewAggregator(sampleProvider SampleProvider, ambientEnvNames map[string]str
 	}
 }
 
-// OnEvents feeds parsed events without accompanying log text.
-func (a *Aggregator) OnEvents(daemonPID int64, events []logs.Event) []Build {
-	var out []Build
-	for _, ev := range events {
-		ev := ev
-		out = append(out, a.processLogLine(daemonPID, "", &ev)...)
-	}
-	return out
-}
-
 // OnLogLine correlates one redacted log line with its event while preserving window boundaries.
 func (a *Aggregator) OnLogLine(daemonPID int64, line string, event *logs.Event) []Build {
 	return a.processLogLine(daemonPID, line, event)

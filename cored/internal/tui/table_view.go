@@ -279,16 +279,6 @@ type columnSet struct {
 	projectWidth int
 }
 
-func columnsForWidth(width int) columnSet {
-	return columnsFor(width, len(rowPrefix))
-}
-
-// columnsFor picks the widest layout that fits width after a row gutter and
-// gives PROJECT whatever space remains.
-func columnsFor(width, gutter int) columnSet {
-	return selectColumns(width, gutter, columnLayouts)
-}
-
 func columnsForSection(width, gutter int, sec processSection) columnSet {
 	if isJVMColumnSection(sec.buildSystem, sec.composition, sec.processes) {
 		return selectColumns(width, gutter, columnLayouts)
@@ -574,10 +564,6 @@ func tableTypeLabel(t string) string {
 	default:
 		return render.TypeDisplay(t)
 	}
-}
-
-func formatRow(p model.Process, cols columnSet, nowMs int64) string {
-	return formatRowStyled(p, cols, nowMs, true, false)
 }
 
 func formatRowStyled(p model.Process, cols columnSet, nowMs int64, noColor, selected bool) string {

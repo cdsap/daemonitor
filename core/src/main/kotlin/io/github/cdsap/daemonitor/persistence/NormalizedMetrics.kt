@@ -49,25 +49,6 @@ data class ProcessEvent(
     val processType: String? = null,
 )
 
-data class ResourceScope(
-    val scopeId: String,
-    val scopeType: String,
-    val identity: String,
-    val metadataJson: String?,
-    val firstObservedAtMs: Long,
-    val lastObservedAtMs: Long,
-)
-
-data class CollectionCapability(
-    val capabilityId: String,
-    val name: String,
-    val source: String,
-    val supported: Boolean,
-    val available: Boolean,
-    val detailsJson: String?,
-    val updatedAtMs: Long,
-)
-
 /** A metric reading independent of whether it came from the legacy or normalized store. */
 data class NormalizedMetricSample(
     val timestampMs: Long,

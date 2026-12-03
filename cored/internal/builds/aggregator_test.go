@@ -38,7 +38,7 @@ func TestQualifiedBuildEmitsPeaks(t *testing.T) {
 		{RSSMemoryMB: 200, CPUPercent: &cpu30},
 	}
 	agg := builds.NewAggregator(func(int64, int64, int64) []builds.Sample { return samples }, nil, builds.DefaultLogSnippetLimit)
-	emitted := agg.OnEvents(pid, []logs.Event{
+	emitted := feedEvents(agg, pid, []logs.Event{
 		context(0), busy(1000), start(1010, ""), env(1020, "TERM_PROGRAM"), outcome(true, 3), idle(4000),
 	})
 	if len(emitted) != 1 {
@@ -64,7 +64,7 @@ func TestQualifiedBuildEmitsPeaks(t *testing.T) {
 
 func TestTwoSequentialBuilds(t *testing.T) {
 	agg := builds.NewAggregator(nil, nil, builds.DefaultLogSnippetLimit)
-	emitted := agg.OnEvents(pid, []logs.Event{
+	emitted := feedEvents(agg, pid, []logs.Event{
 		context(0),
 		busy(1000), start(1010, ""), outcome(true, 1), idle(2000),
 		busy(3000), start(3010, ""), outcome(true, 1), idle(4000),
@@ -79,7 +79,7 @@ func TestTwoSequentialBuilds(t *testing.T) {
 
 func TestUnqualifiedBracketEmitsNothing(t *testing.T) {
 	agg := builds.NewAggregator(nil, nil, builds.DefaultLogSnippetLimit)
-	emitted := agg.OnEvents(pid, []logs.Event{context(0), busy(1000), idle(1500)})
+	emitted := feedEvents(agg, pid, []logs.Event{context(0), busy(1000), idle(1500)})
 	if len(emitted) != 0 {
 		t.Fatalf("emitted=%v", emitted)
 	}
@@ -87,7 +87,7 @@ func TestUnqualifiedBracketEmitsNothing(t *testing.T) {
 
 func TestNoOutcomeCompletedNoOutcome(t *testing.T) {
 	agg := builds.NewAggregator(nil, nil, builds.DefaultLogSnippetLimit)
-	emitted := agg.OnEvents(pid, []logs.Event{context(0), busy(1000), start(1010, ""), idle(5000)})
+	emitted := feedEvents(agg, pid, []logs.Event{context(0), busy(1000), start(1010, ""), idle(5000)})
 	if len(emitted) != 1 || emitted[0].FinalStatus != builds.StatusCompletedNoOutcome {
 		t.Fatalf("got %+v", emitted)
 	}
@@ -95,7 +95,7 @@ func TestNoOutcomeCompletedNoOutcome(t *testing.T) {
 
 func TestDaemonGoneInterrupted(t *testing.T) {
 	agg := builds.NewAggregator(nil, nil, builds.DefaultLogSnippetLimit)
-	_ = agg.OnEvents(pid, []logs.Event{context(0), busy(1000), start(1010, "")})
+	_ = feedEvents(agg, pid, []logs.Event{context(0), busy(1000), start(1010, "")})
 	b := agg.OnDaemonGone(pid)
 	if b == nil || b.FinalStatus != builds.StatusInterrupted {
 		t.Fatalf("got %+v", b)
@@ -106,7 +106,7 @@ func TestDaemonGoneAfterOutcome(t *testing.T) {
 	cpu20, cpu50 := 20.0, 50.0
 	samples := []builds.Sample{{RSSMemoryMB: 100, CPUPercent: &cpu20}, {RSSMemoryMB: 140, CPUPercent: &cpu50}}
 	agg := builds.NewAggregator(func(int64, int64, int64) []builds.Sample { return samples }, nil, builds.DefaultLogSnippetLimit)
-	_ = agg.OnEvents(pid, []logs.Event{context(0), busy(1000), start(1010, ""), outcome(true, 2)})
+	_ = feedEvents(agg, pid, []logs.Event{context(0), busy(1000), start(1010, ""), outcome(true, 2)})
 	b := agg.OnDaemonGone(pid)
 	if b == nil {
 		t.Fatal("nil")
@@ -124,7 +124,7 @@ func TestDaemonGoneAfterOutcome(t *testing.T) {
 
 func TestZeroSamplesNullPeaks(t *testing.T) {
 	agg := builds.NewAggregator(func(int64, int64, int64) []builds.Sample { return nil }, nil, builds.DefaultLogSnippetLimit)
-	b := agg.OnEvents(pid, []logs.Event{context(0), busy(1000), start(1010, ""), outcome(true, 0.3), idle(1300)})[0]
+	b := feedEvents(agg, pid, []logs.Event{context(0), busy(1000), start(1010, ""), outcome(true, 0.3), idle(1300)})[0]
 	if b.PeakMemoryMB != nil || b.AvgMemoryMB != nil || b.PeakCPUPercent != nil {
 		t.Fatalf("expected null peaks: %+v", b)
 	}
@@ -132,7 +132,7 @@ func TestZeroSamplesNullPeaks(t *testing.T) {
 
 func TestFailedOutcome(t *testing.T) {
 	agg := builds.NewAggregator(nil, nil, builds.DefaultLogSnippetLimit)
-	b := agg.OnEvents(pid, []logs.Event{context(0), busy(1000), start(1010, ""), outcome(false, 2), idle(3000)})[0]
+	b := feedEvents(agg, pid, []logs.Event{context(0), busy(1000), start(1010, ""), outcome(false, 2), idle(3000)})[0]
 	if b.FinalStatus != builds.StatusFailed {
 		t.Fatalf("status=%s", b.FinalStatus)
 	}
@@ -140,7 +140,7 @@ func TestFailedOutcome(t *testing.T) {
 
 func TestClaudeAgentAttribution(t *testing.T) {
 	agg := builds.NewAggregator(nil, nil, builds.DefaultLogSnippetLimit)
-	b := agg.OnEvents(pid, []logs.Event{
+	b := feedEvents(agg, pid, []logs.Event{
 		context(0), busy(1000), start(1010, ""),
 		env(1020, "PATH", "CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "AI_AGENT"),
 		outcome(true, 1), idle(2000),
@@ -152,7 +152,7 @@ func TestClaudeAgentAttribution(t *testing.T) {
 
 func TestIDEDoesNotAttributeClaude(t *testing.T) {
 	agg := builds.NewAggregator(nil, nil, builds.DefaultLogSnippetLimit)
-	b := agg.OnEvents(pid, []logs.Event{
+	b := feedEvents(agg, pid, []logs.Event{
 		context(0), busy(1000), start(1010, ""),
 		env(1020, "PATH", "VSCODE_GIT_IPC_HANDLE", "CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "AI_AGENT"),
 		outcome(true, 1), idle(2000),
@@ -164,7 +164,7 @@ func TestIDEDoesNotAttributeClaude(t *testing.T) {
 
 func TestSecondBusyFlushesFirst(t *testing.T) {
 	agg := builds.NewAggregator(nil, nil, builds.DefaultLogSnippetLimit)
-	emitted := agg.OnEvents(pid, []logs.Event{
+	emitted := feedEvents(agg, pid, []logs.Event{
 		context(0),
 		busy(1000), start(1010, ""), outcome(true, 1),
 		busy(3000), start(3010, ""), outcome(true, 1), idle(4000),
@@ -176,7 +176,7 @@ func TestSecondBusyFlushesFirst(t *testing.T) {
 
 func TestSingleIdentityAcrossProjects(t *testing.T) {
 	agg := builds.NewAggregator(nil, nil, builds.DefaultLogSnippetLimit)
-	emitted := agg.OnEvents(pid, []logs.Event{
+	emitted := feedEvents(agg, pid, []logs.Event{
 		context(0),
 		busy(1000), start(1010, "/proj/a"), outcome(true, 1), idle(2000),
 		busy(3000), start(3010, "/proj/b"), outcome(true, 1), idle(4000),
@@ -236,4 +236,12 @@ func itoa(n int64) string {
 		buf[i] = '-'
 	}
 	return string(buf[i:])
+}
+
+func feedEvents(aggregator *builds.Aggregator, pid int64, events []logs.Event) []builds.Build {
+	var emitted []builds.Build
+	for _, event := range events {
+		emitted = append(emitted, aggregator.OnLogLine(pid, "", &event)...)
+	}
+	return emitted
 }

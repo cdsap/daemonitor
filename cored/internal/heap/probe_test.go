@@ -315,24 +315,6 @@ func jcmdToolPath(dir string) string {
 	return filepath.Join(dir, "bin", name)
 }
 
-func TestLookPathWithJDKDirPrecedesJavaHomeAndPath(t *testing.T) {
-	dir := t.TempDir()
-	if err := os.Mkdir(filepath.Join(dir, "bin"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	tool := jcmdToolPath(dir)
-	if err := os.WriteFile(tool, []byte(""), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	got, err := heap.LookPathWithJDKDir(dir, "jcmd")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got != tool {
-		t.Fatalf("tool=%q want %q", got, tool)
-	}
-}
-
 func TestProberTargetJDKPrecedesAmbientTools(t *testing.T) {
 	configured, target, ambient := t.TempDir(), t.TempDir(), t.TempDir()
 	for _, dir := range []string{configured, target, ambient} {

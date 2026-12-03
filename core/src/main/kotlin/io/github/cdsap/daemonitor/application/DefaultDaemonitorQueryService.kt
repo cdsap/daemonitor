@@ -1,6 +1,5 @@
 package io.github.cdsap.daemonitor.application
 
-import io.github.cdsap.daemonitor.domain.model.Build
 import io.github.cdsap.daemonitor.domain.model.GradleProcess
 import io.github.cdsap.daemonitor.persistence.HistoryRepository
 

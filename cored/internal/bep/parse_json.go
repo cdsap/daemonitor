@@ -1,10 +1,8 @@
 package bep
 
 import (
-	"bufio"
 	"bytes"
 	"encoding/json"
-	"io"
 	"strconv"
 	"strings"
 	"time"
@@ -42,30 +40,6 @@ type partial struct {
 	progressErrors        string
 	lastMessage           bool
 	truncated             bool
-}
-
-// ParseJSONStream reads NDJSON BuildEvent lines and returns one build per finished
-// invocation, retaining post-finished events such as buildMetrics through lastMessage/EOF.
-// Incomplete streams (started without finished) yield nothing — honest empty.
-func ParseJSONStream(r io.Reader) ([]builds.Build, error) {
-	state := &partial{sourceFormat: string(FormatJSON)}
-	var closed []builds.Build
-	sc := bufio.NewScanner(r)
-	// BEP lines can be large (command env dumps).
-	sc.Buffer(make([]byte, 0, 64*1024), 8*1024*1024)
-	for sc.Scan() {
-		line := bytes.TrimSpace(sc.Bytes())
-		if len(line) == 0 {
-			continue
-		}
-		if b, ok := applyJSONEvent(state, line); ok {
-			closed = coalesceBuilds(closed, b)
-		}
-		if state.lastMessage {
-			*state = partial{ambientEnvNames: state.ambientEnvNames, sourceFormat: string(FormatJSON)}
-		}
-	}
-	return closed, sc.Err()
 }
 
 // ConsumeJSONBytes appends newly available NDJSON bytes into state and returns

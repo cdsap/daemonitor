@@ -632,14 +632,6 @@ func (c *Collector) applyJVMProbes(ctx context.Context, now int64, out []model.P
 	}
 }
 
-// ShouldProbeLiveHeap covers JVM processes that carry Gradle or Bazel work.
-// Bazel workers and tests include native binaries and wrappers, so those kinds
-// require a Java executable rather than just a Java marker in their arguments.
-func ShouldProbeLiveHeap(kind, executable string) bool {
-	rt := ClassifyRuntime(kind, "", executable)
-	return ShouldProbeLiveHeapForProcess(kind, rt, executable)
-}
-
 type osMetrics struct {
 	virtualMemoryMB, swapMemoryMB, threadCount           *int64
 	virtualBytes, swapBytes                              *int64

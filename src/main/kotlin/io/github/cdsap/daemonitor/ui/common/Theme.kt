@@ -22,7 +22,6 @@ object Space {
     val sm = 8.dp
     val md = 12.dp
     val lg = 16.dp
-    val xl = 24.dp
 }
 
 /** Shared corner radii so cards, tiles, and pills feel like one family. */
