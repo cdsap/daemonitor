@@ -119,11 +119,11 @@ jobs:
             (
               cd "$GITHUB_WORKSPACE/cored"
               CGO_ENABLED=0 GOOS="${{ matrix.goos }}" GOARCH="${{ matrix.extra_goarch }}" \
-                go build -trimpath -ldflags="-s -w -X github.com/cdsap/daemonitor/cored/internal/api.Version=${version}" \
+                go build -trimpath -ldflags="-s -w -X github.com/cdsap/daemonitor/cored/internal/buildinfo.Version=${version}" \
                 -o "$bin_dir/$cored_name" \
                 ./cmd/daemonitor-cored
               CGO_ENABLED=0 GOOS="${{ matrix.goos }}" GOARCH="${{ matrix.extra_goarch }}" \
-                go build -trimpath -ldflags="-s -w -X github.com/cdsap/daemonitor/cored/internal/api.Version=${version}" \
+                go build -trimpath -ldflags="-s -w -X github.com/cdsap/daemonitor/cored/internal/buildinfo.Version=${version}" \
                 -o "$bin_dir/$cli_name" \
                 ./cmd/daemonitor-cli
             )

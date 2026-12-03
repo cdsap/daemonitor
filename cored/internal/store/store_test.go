@@ -13,7 +13,6 @@ import (
 
 	"github.com/cdsap/daemonitor/cored/internal/builds"
 	"github.com/cdsap/daemonitor/cored/internal/classification"
-	"github.com/cdsap/daemonitor/cored/internal/ipc"
 	"github.com/cdsap/daemonitor/cored/internal/model"
 	"github.com/cdsap/daemonitor/cored/internal/store"
 	_ "modernc.org/sqlite"
@@ -771,35 +770,6 @@ CREATE TABLE builds (
 	n, err := s.Count()
 	if err != nil || n != 1 {
 		t.Fatalf("count=%d err=%v", n, err)
-	}
-}
-
-func TestDefaultWatcherDBPathEndsWithWatcherDB(t *testing.T) {
-	p := store.DefaultWatcherDBPath()
-	if filepath.Base(p) != "watcher.db" {
-		t.Fatalf("path=%q", p)
-	}
-	if filepath.Base(filepath.Dir(p)) != "Daemonitor" {
-		t.Fatalf("parent=%q", filepath.Dir(p))
-	}
-}
-
-func TestDefaultSocketPathBesideAppSupport(t *testing.T) {
-	sock := store.DefaultSocketPath()
-	if runtime.GOOS == "windows" {
-		if !ipc.IsNamedPipe(sock) {
-			t.Fatalf("sock=%q want named pipe", sock)
-		}
-		if !strings.Contains(sock, `daemonitor-core`) {
-			t.Fatalf("sock=%q", sock)
-		}
-		return
-	}
-	if filepath.Base(sock) != "daemonitor-core.sock" {
-		t.Fatalf("sock=%q", sock)
-	}
-	if filepath.Dir(sock) != store.DefaultAppSupportDir() {
-		t.Fatalf("dir=%q want %q", filepath.Dir(sock), store.DefaultAppSupportDir())
 	}
 }
 

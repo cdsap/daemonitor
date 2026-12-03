@@ -9,9 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cdsap/daemonitor/cored/internal/api"
+	"github.com/cdsap/daemonitor/cored/internal/app"
 	"github.com/cdsap/daemonitor/cored/internal/client"
 	"github.com/cdsap/daemonitor/cored/internal/ipctest"
+	"github.com/cdsap/daemonitor/cored/internal/runtimeconfig"
 )
 
 type recordingTransport struct {
@@ -78,7 +79,10 @@ func TestClientProcessesAgainstLiveServer(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	srv, err := api.NewServer(socket, db, 200*time.Millisecond, time.Hour, t.TempDir())
+	cfg := runtimeconfig.Default()
+	cfg.SocketPath, cfg.DBPath, cfg.GradleUserHome = socket, db, t.TempDir()
+	cfg.Cadences.ProcessOS, cfg.Retention = 200*time.Millisecond, time.Hour
+	srv, err := app.New(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}

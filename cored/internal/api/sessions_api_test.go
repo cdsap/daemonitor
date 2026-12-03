@@ -9,10 +9,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cdsap/daemonitor/cored/internal/api"
+	"github.com/cdsap/daemonitor/cored/internal/app"
 	"github.com/cdsap/daemonitor/cored/internal/client"
 	"github.com/cdsap/daemonitor/cored/internal/ipctest"
 	"github.com/cdsap/daemonitor/cored/internal/model"
+	"github.com/cdsap/daemonitor/cored/internal/runtimeconfig"
 	"github.com/cdsap/daemonitor/cored/internal/sessions"
 )
 
@@ -20,7 +21,14 @@ func TestBuildSessionsEndpointsPersistSummaryBuildsAndFilterHistory(t *testing.T
 	sock := ipctest.TempEndpoint(t, "dmn-sess")
 	db := filepath.Join(t.TempDir(), "watcher.db")
 
-	srv, err := api.NewServer(sock, db, 2*time.Second, time.Hour, t.TempDir())
+	srv, err := app.New(runtimeconfig.Config{
+		SocketPath:     sock,
+		DBPath:         db,
+		Cadences:       testCadences(2 * time.Second),
+		JVMProbeBudget: runtimeconfig.Default().JVMProbeBudget,
+		Retention:      time.Hour,
+		GradleUserHome: t.TempDir(),
+	})
 	if err != nil {
 		t.Fatal(err)
 	}

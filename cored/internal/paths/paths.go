@@ -1,4 +1,4 @@
-package store
+package paths
 
 import (
 	"os"

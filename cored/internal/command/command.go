@@ -12,19 +12,16 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cdsap/daemonitor/cored/internal/api"
 	"github.com/cdsap/daemonitor/cored/internal/bootstrap"
+	"github.com/cdsap/daemonitor/cored/internal/buildinfo"
 	"github.com/cdsap/daemonitor/cored/internal/client"
 	"github.com/cdsap/daemonitor/cored/internal/logs"
 	"github.com/cdsap/daemonitor/cored/internal/model"
+	"github.com/cdsap/daemonitor/cored/internal/paths"
 	"github.com/cdsap/daemonitor/cored/internal/render"
-	"github.com/cdsap/daemonitor/cored/internal/store"
 	"github.com/cdsap/daemonitor/cored/internal/tui"
 	"github.com/mattn/go-isatty"
 )
-
-// Version is the CLI package version (shown by -v / --version).
-var Version = api.Version
 
 // Options are global CLI flags.
 type Options struct {
@@ -113,7 +110,7 @@ func ParseArgs(argv []string) (Options, error) {
 	fs.SetOutput(io.Discard)
 
 	opts := Options{
-		Socket:       store.DefaultSocketPath(),
+		Socket:       paths.DefaultSocketPath(),
 		PollInterval: 2 * time.Second,
 		Output:       "plain",
 		Limit:        0,
@@ -257,7 +254,7 @@ func Run(ctx context.Context, opts Options, stdout, stderr io.Writer) int {
 		return 2
 	}
 	if opts.Version {
-		fmt.Fprintln(stdout, Version)
+		fmt.Fprintln(stdout, buildinfo.Version)
 		return 0
 	}
 

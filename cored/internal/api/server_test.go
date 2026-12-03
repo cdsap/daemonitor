@@ -12,11 +12,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cdsap/daemonitor/cored/internal/api"
+	"github.com/cdsap/daemonitor/cored/internal/app"
 	"github.com/cdsap/daemonitor/cored/internal/builds"
 	"github.com/cdsap/daemonitor/cored/internal/ipc"
 	"github.com/cdsap/daemonitor/cored/internal/ipctest"
 	"github.com/cdsap/daemonitor/cored/internal/model"
+	"github.com/cdsap/daemonitor/cored/internal/runtimeconfig"
 )
 
 func TestServerHealthAndProcessesOverUnixSocket(t *testing.T) {
@@ -27,7 +28,14 @@ func TestServerHealthAndProcessesOverUnixSocket(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	srv, err := api.NewServer(socket, db, 200*time.Millisecond, time.Hour, t.TempDir())
+	srv, err := app.New(runtimeconfig.Config{
+		SocketPath:     socket,
+		DBPath:         db,
+		Cadences:       testCadences(200 * time.Millisecond),
+		JVMProbeBudget: runtimeconfig.Default().JVMProbeBudget,
+		Retention:      time.Hour,
+		GradleUserHome: t.TempDir(),
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,7 +126,14 @@ func TestServerHealthAndProcessesOverUnixSocket(t *testing.T) {
 
 func TestObservationSessionAPIRejectsMalformedAndUnknownRequests(t *testing.T) {
 	socket := ipctest.TempEndpoint(t, "sessions-errors")
-	srv, err := api.NewServer(socket, filepath.Join(t.TempDir(), "core.sqlite"), time.Hour, time.Hour, t.TempDir())
+	srv, err := app.New(runtimeconfig.Config{
+		SocketPath:     socket,
+		DBPath:         filepath.Join(t.TempDir(), "core.sqlite"),
+		Cadences:       testCadences(time.Hour),
+		JVMProbeBudget: runtimeconfig.Default().JVMProbeBudget,
+		Retention:      time.Hour,
+		GradleUserHome: t.TempDir(),
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -171,7 +186,14 @@ func TestBuildsEndpointFiltersByDaemonAndRejectsInvalidIdentifiers(t *testing.T)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	srv, err := api.NewServer(socket, db, time.Hour, time.Hour, t.TempDir())
+	srv, err := app.New(runtimeconfig.Config{
+		SocketPath:     socket,
+		DBPath:         db,
+		Cadences:       testCadences(time.Hour),
+		JVMProbeBudget: runtimeconfig.Default().JVMProbeBudget,
+		Retention:      time.Hour,
+		GradleUserHome: t.TempDir(),
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -267,7 +289,14 @@ func TestBuildsPIDQueryUsesCoreResolvedDaemonIdentity(t *testing.T) {
 		t.Fatal(err)
 	}
 	socket := ipctest.TempEndpoint(t, "pid-builds")
-	srv, err := api.NewServer(socket, filepath.Join(t.TempDir(), "core.sqlite"), time.Hour, time.Hour, gradleHome)
+	srv, err := app.New(runtimeconfig.Config{
+		SocketPath:     socket,
+		DBPath:         filepath.Join(t.TempDir(), "core.sqlite"),
+		Cadences:       testCadences(time.Hour),
+		JVMProbeBudget: runtimeconfig.Default().JVMProbeBudget,
+		Retention:      time.Hour,
+		GradleUserHome: gradleHome,
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -324,7 +353,14 @@ func TestEventsEndpointReturnsLifecycleJSON(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	srv, err := api.NewServer(socket, db, time.Hour, time.Hour, t.TempDir())
+	srv, err := app.New(runtimeconfig.Config{
+		SocketPath:     socket,
+		DBPath:         db,
+		Cadences:       testCadences(time.Hour),
+		JVMProbeBudget: runtimeconfig.Default().JVMProbeBudget,
+		Retention:      time.Hour,
+		GradleUserHome: t.TempDir(),
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -428,7 +464,14 @@ func TestBEPWatchIngestsBazelBuildsAndFiltersByTool(t *testing.T) {
 	db := filepath.Join(t.TempDir(), "core.sqlite")
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	srv, err := api.NewServer(socket, db, 50*time.Millisecond, time.Hour, t.TempDir())
+	srv, err := app.New(runtimeconfig.Config{
+		SocketPath:     socket,
+		DBPath:         db,
+		Cadences:       testCadences(50 * time.Millisecond),
+		JVMProbeBudget: runtimeconfig.Default().JVMProbeBudget,
+		Retention:      time.Hour,
+		GradleUserHome: t.TempDir(),
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -500,7 +543,14 @@ func TestHistoryEndpointSupportsPIDAndStartTimeFilters(t *testing.T) {
 	db := filepath.Join(t.TempDir(), "core.sqlite")
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	srv, err := api.NewServer(socket, db, time.Hour, time.Hour, t.TempDir())
+	srv, err := app.New(runtimeconfig.Config{
+		SocketPath:     socket,
+		DBPath:         db,
+		Cadences:       testCadences(time.Hour),
+		JVMProbeBudget: runtimeconfig.Default().JVMProbeBudget,
+		Retention:      time.Hour,
+		GradleUserHome: t.TempDir(),
+	})
 	if err != nil {
 		t.Fatal(err)
 	}

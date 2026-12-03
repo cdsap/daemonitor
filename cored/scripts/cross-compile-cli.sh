@@ -25,7 +25,7 @@ echo "==> Cross-compiling daemonitor-cli + daemonitor-cored into $OUT"
 cd "$GO_CORE"
 ldflags="-s -w"
 if [[ -n "${DAEMONITOR_VERSION:-}" ]]; then
-  ldflags+=" -X github.com/cdsap/daemonitor/cored/internal/api.Version=${DAEMONITOR_VERSION}"
+  ldflags+=" -X github.com/cdsap/daemonitor/cored/internal/buildinfo.Version=${DAEMONITOR_VERSION}"
 fi
 for spec in "${targets[@]}"; do
   IFS=/ read -r goos goarch suffix <<<"$spec"

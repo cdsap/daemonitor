@@ -40,6 +40,9 @@ if ! "$CLI" --help | grep -q "Commands:"; then
   exit 1
 fi
 
+cli_version="$("$CLI" --version)"
+[[ -n "$cli_version" ]]
+
 echo "==> Starting bundled cored (shared temp DB) — warm samples, then slow poll"
 "$CORED" -socket "$SOCK" -db "$DB" -interval 200ms -retention 1h &
 cored_pid=$!
@@ -65,6 +68,7 @@ fi
 
 health="$("$CLI" --socket "$SOCK" health --json --no-autostart)"
 echo "$health" | grep -q '"status": "ok"'
+echo "$health" | grep -Fq "\"version\": \"$cli_version\""
 if ! echo "$health" | grep -q '"db_path"'; then
   echo "e2e failed: health missing db_path: $health" >&2
   exit 1
