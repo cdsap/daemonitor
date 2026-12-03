@@ -25,6 +25,7 @@ import (
 	"github.com/cdsap/daemonitor/cored/internal/observe"
 	"github.com/cdsap/daemonitor/cored/internal/platform"
 	"github.com/cdsap/daemonitor/cored/internal/poll"
+	"github.com/cdsap/daemonitor/cored/internal/redaction"
 	"github.com/cdsap/daemonitor/cored/internal/sessions"
 	"github.com/cdsap/daemonitor/cored/internal/store"
 )
@@ -226,7 +227,7 @@ func (s *Server) handleSessions(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if req.CommandLine != "" {
-			req.CommandLine = poll.RedactCommandLine(req.CommandLine)
+			req.CommandLine = redaction.RedactCommandLine(req.CommandLine)
 		}
 		if req.HostID == "" {
 			req.HostID = platform.LocalHostID()

@@ -3,18 +3,19 @@ package poll
 import (
 	"context"
 	"os"
-	"regexp"
 	"runtime"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/cdsap/daemonitor/cored/internal/classification"
 	"github.com/cdsap/daemonitor/cored/internal/commandline"
 	"github.com/cdsap/daemonitor/cored/internal/heap"
 	"github.com/cdsap/daemonitor/cored/internal/model"
 	"github.com/cdsap/daemonitor/cored/internal/observe"
 	"github.com/cdsap/daemonitor/cored/internal/platform"
 	"github.com/cdsap/daemonitor/cored/internal/ptr"
+	"github.com/cdsap/daemonitor/cored/internal/redaction"
 	"github.com/shirou/gopsutil/v4/cpu"
 	"github.com/shirou/gopsutil/v4/process"
 )
@@ -26,33 +27,7 @@ type pendingJVM struct {
 	startMs int64
 }
 
-var (
-	gradleDaemon       = regexp.MustCompile(`org\.gradle\.launcher\.daemon\.bootstrap\.GradleDaemon|GradleDaemon`)
-	kotlinDaemon       = regexp.MustCompile(`org\.jetbrains\.kotlin\.daemon|KotlinCompileDaemon`)
-	kotlinToolchain    = regexp.MustCompile(`org\.jetbrains\.amper\.cli\.MainKt`)
-	gradleWorker       = regexp.MustCompile(`worker\.org\.gradle\.process\.internal\.worker\.GradleWorkerMain|org\.gradle\.process\.internal\.worker\.GradleWorkerMain`)
-	gradleTestExecutor = regexp.MustCompile(`Gradle Test Executor`)
-	gradleWorkerDaemon = regexp.MustCompile(`Gradle Worker Daemon`)
-	wrapper            = regexp.MustCompile(`org\.gradle\.wrapper\.GradleWrapperMain|gradle-wrapper\.jar|org\.gradle\.appname=gradlew|(^|[\s/])gradlew(\s|$)`)
-	javaBin            = regexp.MustCompile(`(^|[\s/])java(\s|$)`)
-	gradleRuntime      = regexp.MustCompile(`(-Dorg\.gradle\.|org\.gradle\.(launcher|process|tooling|internal|api|workers)\.|GradleWorkerMain)`)
-	// Bazel 9.x server argv: -jar …/A-server.jar plus --product_name=Bazel and/or --output_base=.
-	// Unix (/) and Windows (\) separators; optional closing quote on the jar token.
-	bazelServerJar = regexp.MustCompile(`(^|[\s/\\])A-server\.jar["']?(?:\s|$)`)
-	// Require end-of-token after Bazel so --product_name=Bazelisk does not match.
-	bazelServerMarker = regexp.MustCompile(`--product_name=Bazel(?:\s|$)|--output_base=`)
-	bazelWorkspaceDir = commandline.QuotedFlag("--workspace_directory")
-	// Test-action markers (Java/Kotlin/Go/iOS probes): BazelTestRunner / -Dbazel.test_suite= ;
-	// tools/test/test-setup.sh (also on process-wrapper argv). Native/iOS runfiles leaves use
-	// sandbox+.runfiles only when the parent is already BAZEL_TEST (see PromoteBazelNativeTest).
-	bazelTestRunner = regexp.MustCompile(`com\.google\.testing\.junit\.runner\.BazelTestRunner|-Dbazel\.test_suite=`)
-	bazelTestSetup  = regexp.MustCompile(`(^|[\s/\\])tools/test/test-setup\.sh(?:\s|$)`)
-	bazelSandbox    = regexp.MustCompile(`(^|[\s/\\])(?:darwin|linux|processwrapper)-sandbox(?:/|\\)|(^|[\s/\\])sandbox(?:/|\\)`)
-	bazelRunfiles   = regexp.MustCompile(`\.runfiles(?:/|\\)`)
-	// Persistent workers (JavaBuilder / Kotlin / Swift), not the test process.
-	bazelPersistentWorker = regexp.MustCompile(`--persistent_worker(?:\s|$)`)
-	bazelWorkerMarker     = regexp.MustCompile(`JavaBuilder_deploy\.jar|io\.bazel\.|rules_kotlin|rules_swift|_bazel_|external/rules_java`)
-)
+var bazelWorkspaceDir = commandline.QuotedFlag("--workspace_directory")
 
 type priorCPU struct {
 	userSeconds   float64
@@ -222,7 +197,7 @@ func (c *Collector) Snapshot(ctx context.Context) (model.Snapshot, error) {
 		}
 		parent, _ := p.PpidWithContext(ctx)
 		start, _ := p.CreateTimeWithContext(ctx)
-		nodes[pid] = processNode{parent: parent, start: start, kind: Classify(cmdline), cmd: cmdline}
+		nodes[pid] = processNode{parent: parent, start: start, kind: classification.Classify(cmdline), cmd: cmdline}
 		if c.BazelClientObserved != nil && cmdline != "" {
 			c.BazelClientObserved(ctx, p, cmdline, now)
 		}
@@ -251,7 +226,7 @@ func (c *Collector) Snapshot(ctx context.Context) (model.Snapshot, error) {
 		if !indexed || startMs != node.start || parentPID != node.parent {
 			continue
 		}
-		kind := Classify(cmdline)
+		kind := classification.Classify(cmdline)
 		node.cmd = cmdline
 		nodes[pid] = node
 		owner := bazelOwner(pid, nodes)
@@ -259,13 +234,13 @@ func (c *Collector) Snapshot(ctx context.Context) (model.Snapshot, error) {
 			owner = 0
 		}
 		if kind == "" && owner != 0 {
-			kind = PromoteBazelNativeTest(cmdline, bazelTestAncestor(pid, nodes))
+			kind = classification.PromoteBazelNativeTest(cmdline, bazelTestAncestor(pid, nodes))
 		}
 		hasXcodeAncestor := false
 		if owner == 0 {
 			hasXcodeAncestor = xcodeAnchorAncestor(pid, nodes)
 			if kind == "" && hasXcodeAncestor {
-				kind = ClassifyXcodeChild(cmdline)
+				kind = classification.ClassifyXcodeChild(cmdline)
 			}
 		}
 		if kind == "" {
@@ -279,10 +254,10 @@ func (c *Collector) Snapshot(ctx context.Context) (model.Snapshot, error) {
 		seenPIDs[pid] = struct{}{}
 
 		executable := ""
-		if NeedsExecutableForClassification(kind) {
+		if classification.NeedsExecutableForClassification(kind) {
 			executable, _ = p.ExeWithContext(ctx)
 		}
-		ownership := OwnershipInfo{
+		ownership := classification.OwnershipInfo{
 			BazelOwnerPID:    owner,
 			HasXcodeAncestor: hasXcodeAncestor,
 		}
@@ -292,7 +267,7 @@ func (c *Collector) Snapshot(ctx context.Context) (model.Snapshot, error) {
 				ownership.HasGradleAncestor = gradleAnchorAncestor(pid, nodes)
 			}
 		}
-		cls := ClassifyProcess(kind, cmdline, executable, ownership)
+		cls := classification.ClassifyProcess(kind, cmdline, executable, ownership)
 
 		platMetrics := platform.ProcessPlatformMetrics{}
 		if c.Platform != nil {
@@ -425,8 +400,8 @@ func (c *Collector) Snapshot(ctx context.Context) (model.Snapshot, error) {
 		case kind == "KOTLIN_TOOLCHAIN" && cwd != nil:
 			// Toolchain CLI has no --workspace_directory=; cwd is the project root.
 			project = cwd
-		case kind == TypeXcodeBuild:
-			project = ExtractXcodeProjectPath(cmdline, cwd)
+		case kind == classification.TypeXcodeBuild:
+			project = classification.ExtractXcodeProjectPath(cmdline, cwd)
 		}
 
 		var jvm JVMArgs
@@ -444,7 +419,7 @@ func (c *Collector) Snapshot(ctx context.Context) (model.Snapshot, error) {
 			Runtime:          cls.Runtime,
 			Toolchain:        cls.Toolchain,
 			Name:             name,
-			CommandLine:      RedactCommandLine(cmdline),
+			CommandLine:      redaction.RedactCommandLine(cmdline),
 			WorkingDirectory: cwd,
 			ProjectPath:      project,
 			BazelOutputBase:  bazelOutputBase,
@@ -479,7 +454,7 @@ func (c *Collector) Snapshot(ctx context.Context) (model.Snapshot, error) {
 			ResourceScope:              platMetrics.ResourceScope,
 			Resource:                   platMetrics.Resource,
 		})
-		if ShouldProbeLiveHeapForProcess(kind, cls.Runtime, executable) {
+		if classification.ShouldProbeLiveHeapForProcess(kind, cls.Runtime, executable) {
 			jvmJobs = append(jvmJobs, pendingJVM{idx: idx, proc: p, pid: pid, startMs: startMs})
 		}
 	}
@@ -708,65 +683,6 @@ func sameUID(ctx context.Context, proc *process.Process) bool {
 		return true
 	}
 	return int(uids[0]) == self
-}
-
-// Classify mirrors Kotlin GradleProcessClassifier, plus Bazel server / test / worker recognition.
-func Classify(commandLine string) string {
-	switch {
-	case gradleDaemon.MatchString(commandLine):
-		return "GRADLE_DAEMON"
-	case kotlinToolchain.MatchString(commandLine):
-		return "KOTLIN_TOOLCHAIN"
-	case bazelServerJar.MatchString(commandLine) && bazelServerMarker.MatchString(commandLine):
-		return "BAZEL_SERVER"
-	case isBazelTest(commandLine):
-		return "BAZEL_TEST"
-	case isBazelWorker(commandLine):
-		return "BAZEL_WORKER"
-	case kotlinDaemon.MatchString(commandLine):
-		return "KOTLIN_DAEMON"
-	case gradleWorker.MatchString(commandLine):
-		switch {
-		case gradleTestExecutor.MatchString(commandLine):
-			return "TEST_WORKER"
-		case gradleWorkerDaemon.MatchString(commandLine):
-			return "GRADLE_WORKER"
-		default:
-			return "UNKNOWN_GRADLE_WORKER"
-		}
-	case wrapper.MatchString(commandLine):
-		return "GRADLE_WRAPPER"
-	case javaBin.MatchString(commandLine) && gradleRuntime.MatchString(commandLine):
-		return "JAVA_GRADLE_RELATED"
-	default:
-		return ClassifyXcode(commandLine)
-	}
-}
-
-func isBazelTest(commandLine string) bool {
-	return bazelTestRunner.MatchString(commandLine) || bazelTestSetup.MatchString(commandLine)
-}
-
-// IsBazelNativeTestCandidate is the argv half of a native Bazel test leaf (sandbox +
-// .runfiles, not a persistent worker). Must be paired with a BAZEL_TEST parent.
-func IsBazelNativeTestCandidate(commandLine string) bool {
-	return !bazelPersistentWorker.MatchString(commandLine) &&
-		bazelSandbox.MatchString(commandLine) &&
-		bazelRunfiles.MatchString(commandLine)
-}
-
-// PromoteBazelNativeTest returns BAZEL_TEST when cmdline looks like a sandboxed
-// runfiles test binary and its parent is already classified as BAZEL_TEST
-// (typically tools/test/test-setup.sh). Argv alone is not enough.
-func PromoteBazelNativeTest(commandLine, parentKind string) string {
-	if parentKind == "BAZEL_TEST" && IsBazelNativeTestCandidate(commandLine) {
-		return "BAZEL_TEST"
-	}
-	return ""
-}
-
-func isBazelWorker(commandLine string) bool {
-	return bazelPersistentWorker.MatchString(commandLine) && bazelWorkerMarker.MatchString(commandLine)
 }
 
 // BazelWorkspaceDirectory returns --workspace_directory= from a Bazel server argv.

@@ -12,8 +12,9 @@ import (
 	"time"
 
 	"github.com/cdsap/daemonitor/cored/internal/bootstrap"
+	"github.com/cdsap/daemonitor/cored/internal/classification"
 	"github.com/cdsap/daemonitor/cored/internal/client"
-	"github.com/cdsap/daemonitor/cored/internal/poll"
+	"github.com/cdsap/daemonitor/cored/internal/redaction"
 	"github.com/cdsap/daemonitor/cored/internal/render"
 	"github.com/cdsap/daemonitor/cored/internal/sessions"
 	"github.com/shirou/gopsutil/v4/process"
@@ -53,7 +54,7 @@ func runObserve(ctx context.Context, opts Options, rest []string, stdout, stderr
 			cwdPtr = &cwd
 		}
 		if ecosystem == "xcode" {
-			if extracted := poll.ExtractXcodeProjectPath(rawCmdLine, cwdPtr); extracted != nil {
+			if extracted := classification.ExtractXcodeProjectPath(rawCmdLine, cwdPtr); extracted != nil {
 				projectPath = *extracted
 			}
 		} else {
@@ -84,7 +85,7 @@ func runObserve(ctx context.Context, opts Options, rest []string, stdout, stderr
 		Ecosystem:         ecosystem,
 		Mode:              "explicit",
 		RootProjectPath:   projectPath,
-		CommandLine:       poll.RedactCommandLine(rawCmdLine),
+		CommandLine:       redaction.RedactCommandLine(rawCmdLine),
 		AnchorPID:         childPID,
 		AnchorStartTimeMs: childStartMs,
 		StartedAtMs:       startedAtMs,

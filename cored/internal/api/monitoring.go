@@ -9,12 +9,13 @@ import (
 	"time"
 
 	"github.com/cdsap/daemonitor/cored/internal/builds"
+	"github.com/cdsap/daemonitor/cored/internal/classification"
 	"github.com/cdsap/daemonitor/cored/internal/logs"
 	"github.com/cdsap/daemonitor/cored/internal/model"
 	"github.com/cdsap/daemonitor/cored/internal/monitoring"
 	"github.com/cdsap/daemonitor/cored/internal/observe"
 	"github.com/cdsap/daemonitor/cored/internal/platform"
-	"github.com/cdsap/daemonitor/cored/internal/poll"
+	"github.com/cdsap/daemonitor/cored/internal/redaction"
 	"github.com/cdsap/daemonitor/cored/internal/sessions"
 	"github.com/cdsap/daemonitor/cored/internal/store"
 )
@@ -68,7 +69,7 @@ func (s *Server) desiredPollInterval() time.Duration {
 	s.mu.RLock()
 	hasXcodeBuild := false
 	for _, p := range s.last.Processes {
-		if p.Type == poll.TypeXcodeBuild {
+		if p.Type == classification.TypeXcodeBuild {
 			hasXcodeBuild = true
 			break
 		}
@@ -177,7 +178,7 @@ func (s *Server) syncPassiveXcodeSessions(snap model.Snapshot, hostID string) {
 	}
 	seenXcode := make(map[passiveXcodeKey]model.Process)
 	for _, p := range snap.Processes {
-		if p.Type == poll.TypeXcodeBuild {
+		if p.Type == classification.TypeXcodeBuild {
 			seenXcode[passiveXcodeKey{pid: p.PID, startMs: p.StartTimeMs}] = p
 		}
 	}
@@ -315,11 +316,11 @@ func (s *Server) persistXcodeBuildFromSession(anchorPID int32, summary sessions.
 
 func (s *Server) persistBazelBuildWithContext(b builds.Build, processes []model.Process, hostID string) {
 	if b.CommandLine != nil {
-		redacted := poll.RedactCommandLine(*b.CommandLine)
+		redacted := redaction.RedactCommandLine(*b.CommandLine)
 		b.CommandLine = &redacted
 	}
 	if b.LogSnippet != "" {
-		b.LogSnippet = poll.RedactLogLine(b.LogSnippet)
+		b.LogSnippet = redaction.RedactLogLine(b.LogSnippet)
 	}
 	if b.EndTimeMs != nil && *b.EndTimeMs >= b.StartTimeMs && s.Store != nil && b.DaemonPID > 0 {
 		resolvedHost, serverStartMs := hostID, int64(0)

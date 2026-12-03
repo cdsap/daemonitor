@@ -11,7 +11,7 @@ import (
 	"sync"
 
 	"github.com/cdsap/daemonitor/cored/internal/model"
-	"github.com/cdsap/daemonitor/cored/internal/poll"
+	"github.com/cdsap/daemonitor/cored/internal/redaction"
 )
 
 type bazelLogKey struct {
@@ -182,7 +182,7 @@ func (l *bazelLog) read() error {
 		if !discard && end <= defaultReadChunkBytes {
 			line := bytes.TrimSuffix(buf[:end], []byte{'\r'})
 			if len(line) > 0 {
-				nextTail.push(poll.RedactLogLine(string(line)))
+				nextTail.push(redaction.RedactLogLine(string(line)))
 			}
 		}
 		discard = false
