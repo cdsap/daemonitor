@@ -77,7 +77,7 @@ class DaemonitorMcpServer(
             "capabilities" to serverCapabilities(),
             "serverInfo" to serverInfo(),
             "instructions" to JsonString(
-                "Read-only access to Daemonitor's retained SQL build history and current Gradle-related processes.",
+                "Read-only access to Daemonitor's retained SQL build history and current build processes across Gradle, Bazel, Xcode, and Kotlin Toolchain.",
             ),
         )
 
@@ -103,7 +103,7 @@ class DaemonitorMcpServer(
     private fun tools(): JsonArray = jsonArray(
         tool(
             name = "daemonitor_builds_for_process",
-            description = "Find retained builds executed by a Gradle daemon PID or by process text.",
+            description = "Find retained builds executed by a build daemon/server PID or by process text.",
             properties = jsonObject(
                 "process" to jsonObject(
                     "type" to JsonString("string"),
@@ -132,9 +132,23 @@ class DaemonitorMcpServer(
         tool(
             name = "daemonitor_current_processes",
             description =
-                "Return the current Gradle-related processes visible to Daemonitor. " +
+                "Return the current build processes visible to Daemonitor across Gradle, Bazel, Xcode, and Kotlin Toolchain. " +
+                    "Supports optional filtering by build_system, runtime, and toolchain. " +
                     "Command lines are redacted with the same policy as stored samples and the UI.",
-            properties = jsonObject(),
+            properties = jsonObject(
+                "build_system" to jsonObject(
+                    "type" to JsonString("string"),
+                    "description" to JsonString("Optional build system filter: gradle, bazel, xcode, amper, or unknown."),
+                ),
+                "runtime" to jsonObject(
+                    "type" to JsonString("string"),
+                    "description" to JsonString("Optional runtime filter: jvm, native, or unknown."),
+                ),
+                "toolchain" to jsonObject(
+                    "type" to JsonString("string"),
+                    "description" to JsonString("Optional toolchain filter: java, kotlin, swift, clang, cpp, go, rust, or unknown."),
+                ),
+            ),
             required = JsonArray(emptyList()),
         ),
     )
@@ -177,7 +191,7 @@ class DaemonitorMcpServer(
         val payload = when (name) {
             "daemonitor_builds_for_process" -> buildsForProcess(arguments)
             "daemonitor_search_history" -> searchHistory(arguments)
-            "daemonitor_current_processes" -> currentProcesses()
+            "daemonitor_current_processes" -> currentProcesses(arguments)
             else -> throw McpError(-32602, "Unknown Daemonitor tool: $name")
         }
         return toolText(payload.stringify())
@@ -231,8 +245,24 @@ class DaemonitorMcpServer(
         )
     }
 
-    private fun currentProcesses(): JsonObject {
-        val processes = queries.currentProcesses()
+    private fun currentProcesses(arguments: JsonObject): JsonObject {
+        val bsFilter = arguments.string("build_system")?.takeIf { it.isNotBlank() }?.let { raw ->
+            io.github.cdsap.daemonitor.domain.model.BuildSystem.parse(raw)
+                ?: throw McpError(-32602, "Invalid build_system filter: $raw")
+        }
+        val rtFilter = arguments.string("runtime")?.takeIf { it.isNotBlank() }?.let { raw ->
+            io.github.cdsap.daemonitor.domain.model.ProcessRuntime.parse(raw)
+                ?: throw McpError(-32602, "Invalid runtime filter: $raw")
+        }
+        val tcFilter = arguments.string("toolchain")?.takeIf { it.isNotBlank() }?.let { raw ->
+            io.github.cdsap.daemonitor.domain.model.Toolchain.parse(raw)
+                ?: throw McpError(-32602, "Invalid toolchain filter: $raw")
+        }
+        val processes = queries.currentProcesses().filter { p ->
+            (bsFilter == null || p.buildSystem == bsFilter) &&
+                (rtFilter == null || p.runtime == rtFilter) &&
+                (tcFilter == null || p.toolchain == tcFilter)
+        }
         return jsonObject(
             "processes" to JsonArray(processes.map { it.toJson() }),
         )
@@ -369,6 +399,9 @@ class DaemonitorMcpServer(
             "pid" to JsonNumber(pid),
             "parentPid" to JsonNumber(parentPid),
             "processType" to JsonString(type.name),
+            "build_system" to JsonString(buildSystem.name),
+            "runtime" to JsonString(runtime.name),
+            "toolchain" to JsonString(toolchain.name),
             // Defense-in-depth: ProcessSource may return pre-redacted snapshots, but MCP
             // exposure must always apply Redactor before shipping argv to clients (issue #181).
             "commandLine" to JsonString(Redactor.redactCommandLine(commandLine)),

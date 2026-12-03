@@ -134,11 +134,17 @@ object VisualChartModel {
                 .sorted()
 
         val processSeries = orderedPids.flatMap { pid ->
-            val baseLabel = liveByPid[pid]?.chartLabel() ?: "PID $pid"
-            val hasHeapLimit = visible.any { pid in it.heapLimitByPid } ||
-                (useLiveValueFallbacks && liveByPid[pid]?.maxHeapMb != null)
-            val hasHeapUsed = visible.any { pid in it.heapUsedByPid } ||
-                (useLiveValueFallbacks && liveByPid[pid]?.liveHeap?.available == true)
+            val liveProc = liveByPid[pid]
+            val baseLabel = liveProc?.chartLabel() ?: "PID $pid"
+            val jvmEligible = liveProc?.isJvm != false
+            val hasHeapLimit = jvmEligible && (
+                visible.any { pid in it.heapLimitByPid } ||
+                    (useLiveValueFallbacks && liveProc?.maxHeapMb != null)
+                )
+            val hasHeapUsed = jvmEligible && (
+                visible.any { pid in it.heapUsedByPid } ||
+                    (useLiveValueFallbacks && liveProc?.liveHeap?.available == true)
+                )
             buildList {
                 add(
                     TimelineSeries(
@@ -169,6 +175,10 @@ object VisualChartModel {
                     )
                 }
                 extendedMetrics.forEach { (metric, label, value) ->
+                    val isJvmMetric = metric == TimelineMetric.METASPACE ||
+                        metric == TimelineMetric.YOUNG_GC ||
+                        metric == TimelineMetric.OLD_GC
+                    if (isJvmMetric && !jvmEligible) return@forEach
                     if (visible.any { value(it.extendedByPid[pid]) != null }) {
                         add(TimelineSeries(
                             id = extendedSeriesId(pid, metric),
@@ -182,21 +192,32 @@ object VisualChartModel {
             }
         }
 
-        val series = listOf(
-            TimelineSeries(id = TOTAL_SERIES_ID, label = "Total RSS", isTotal = true, metric = TimelineMetric.RSS),
-            TimelineSeries(
-                id = TOTAL_HEAP_USED_SERIES_ID,
-                label = "Total heap used",
-                isTotal = true,
-                metric = TimelineMetric.HEAP_USED,
-            ),
-            TimelineSeries(
-                id = TOTAL_HEAP_LIMIT_SERIES_ID,
-                label = "Total heap limit",
-                isTotal = true,
-                metric = TimelineMetric.HEAP_LIMIT,
-            ),
-        ) + processSeries
+        val includeHeapTotals = processes.isEmpty() ||
+            processes.any { it.isJvm } ||
+            visible.any { it.heapUsedByPid.isNotEmpty() || it.heapLimitByPid.isNotEmpty() }
+
+        val totalSeries = buildList {
+            add(TimelineSeries(id = TOTAL_SERIES_ID, label = "Total RSS", isTotal = true, metric = TimelineMetric.RSS))
+            if (includeHeapTotals) {
+                add(
+                    TimelineSeries(
+                        id = TOTAL_HEAP_USED_SERIES_ID,
+                        label = "Total heap used",
+                        isTotal = true,
+                        metric = TimelineMetric.HEAP_USED,
+                    ),
+                )
+                add(
+                    TimelineSeries(
+                        id = TOTAL_HEAP_LIMIT_SERIES_ID,
+                        label = "Total heap limit",
+                        isTotal = true,
+                        metric = TimelineMetric.HEAP_LIMIT,
+                    ),
+                )
+            }
+        }
+        val series = totalSeries + processSeries
 
         val points = visible.map { sample ->
             val values = linkedMapOf<String, Long>()

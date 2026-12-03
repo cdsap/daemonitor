@@ -25,6 +25,10 @@ func TestRenderCliDocsScreenshotShowsGradleAndBazelTable(t *testing.T) {
 		"maps-service",
 		"checkout-service",
 		"android-app",
+		"XCODE",
+		"Swift compiler",
+		"KOTLIN TOOLCHAIN (1)",
+		"Kotlin Toolchain",
 	} {
 		if !strings.Contains(body, want) {
 			t.Fatalf("docs screenshot missing %q:\n%s", want, body)

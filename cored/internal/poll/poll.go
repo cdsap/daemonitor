@@ -261,8 +261,12 @@ func (c *Collector) Snapshot(ctx context.Context) (model.Snapshot, error) {
 		if kind == "" && owner != 0 {
 			kind = PromoteBazelNativeTest(cmdline, bazelTestAncestor(pid, nodes))
 		}
-		if kind == "" && xcodeAnchorAncestor(pid, nodes) {
-			kind = ClassifyXcodeChild(cmdline)
+		hasXcodeAncestor := false
+		if owner == 0 {
+			hasXcodeAncestor = xcodeAnchorAncestor(pid, nodes)
+			if kind == "" && hasXcodeAncestor {
+				kind = ClassifyXcodeChild(cmdline)
+			}
 		}
 		if kind == "" {
 			if owner != 0 {
@@ -273,6 +277,22 @@ func (c *Collector) Snapshot(ctx context.Context) (model.Snapshot, error) {
 			continue
 		}
 		seenPIDs[pid] = struct{}{}
+
+		executable := ""
+		if NeedsExecutableForClassification(kind) {
+			executable, _ = p.ExeWithContext(ctx)
+		}
+		ownership := OwnershipInfo{
+			BazelOwnerPID:     owner,
+			HasXcodeAncestor:  hasXcodeAncestor,
+		}
+		if owner == 0 {
+			ownership.HasAmperAncestor = amperAnchorAncestor(pid, nodes)
+			if !ownership.HasAmperAncestor {
+				ownership.HasGradleAncestor = gradleAnchorAncestor(pid, nodes)
+			}
+		}
+		cls := ClassifyProcess(kind, cmdline, executable, ownership)
 
 		platMetrics := platform.ProcessPlatformMetrics{}
 		if c.Platform != nil {
@@ -410,7 +430,7 @@ func (c *Collector) Snapshot(ctx context.Context) (model.Snapshot, error) {
 		}
 
 		var jvm JVMArgs
-		if !IsXcodeType(kind) {
+		if cls.Runtime == model.RuntimeJVM {
 			jvm = ParseJVMArgs(cmdline)
 		}
 		idx := len(out)
@@ -420,6 +440,9 @@ func (c *Collector) Snapshot(ctx context.Context) (model.Snapshot, error) {
 			OwnerPID:         owner,
 			OwnerStartTimeMs: nodes[owner].start,
 			Type:             kind,
+			BuildSystem:      cls.BuildSystem,
+			Runtime:          cls.Runtime,
+			Toolchain:        cls.Toolchain,
 			Name:             name,
 			CommandLine:      RedactCommandLine(cmdline),
 			WorkingDirectory: cwd,
@@ -456,11 +479,7 @@ func (c *Collector) Snapshot(ctx context.Context) (model.Snapshot, error) {
 			ResourceScope:              platMetrics.ResourceScope,
 			Resource:                   platMetrics.Resource,
 		})
-		executable := ""
-		if kind == "BAZEL_WORKER" || kind == "BAZEL_TEST" {
-			executable, _ = p.ExeWithContext(ctx)
-		}
-		if ShouldProbeLiveHeap(kind, executable) {
+		if ShouldProbeLiveHeapForProcess(kind, cls.Runtime, executable) {
 			jvmJobs = append(jvmJobs, pendingJVM{idx: idx, proc: p, pid: pid, startMs: startMs})
 		}
 	}
@@ -617,14 +636,8 @@ func (c *Collector) applyJVMProbes(ctx context.Context, now int64, out []model.P
 // Bazel workers and tests include native binaries and wrappers, so those kinds
 // require a Java executable rather than just a Java marker in their arguments.
 func ShouldProbeLiveHeap(kind, executable string) bool {
-	switch kind {
-	case "BAZEL_TEST", "BAZEL_WORKER":
-		return commandline.ExecutableBase(executable) == "java"
-	case "GRADLE_DAEMON", "KOTLIN_DAEMON", "KOTLIN_TOOLCHAIN", "TEST_WORKER", "GRADLE_WORKER", "UNKNOWN_GRADLE_WORKER", "JAVA_GRADLE_RELATED", "BAZEL_SERVER":
-		return true
-	default:
-		return false
-	}
+	rt := ClassifyRuntime(kind, "", executable)
+	return ShouldProbeLiveHeapForProcess(kind, rt, executable)
 }
 
 type osMetrics struct {
@@ -710,8 +723,6 @@ func Classify(commandLine string) string {
 	switch {
 	case gradleDaemon.MatchString(commandLine):
 		return "GRADLE_DAEMON"
-	case kotlinDaemon.MatchString(commandLine):
-		return "KOTLIN_DAEMON"
 	case kotlinToolchain.MatchString(commandLine):
 		return "KOTLIN_TOOLCHAIN"
 	case bazelServerJar.MatchString(commandLine) && bazelServerMarker.MatchString(commandLine):
@@ -720,6 +731,8 @@ func Classify(commandLine string) string {
 		return "BAZEL_TEST"
 	case isBazelWorker(commandLine):
 		return "BAZEL_WORKER"
+	case kotlinDaemon.MatchString(commandLine):
+		return "KOTLIN_DAEMON"
 	case gradleWorker.MatchString(commandLine):
 		switch {
 		case gradleTestExecutor.MatchString(commandLine):

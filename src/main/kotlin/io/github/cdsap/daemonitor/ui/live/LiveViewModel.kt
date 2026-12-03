@@ -5,6 +5,7 @@ import io.github.cdsap.daemonitor.application.DaemonLog
 import io.github.cdsap.daemonitor.application.HostContext
 import io.github.cdsap.daemonitor.application.MetricCapability
 import io.github.cdsap.daemonitor.domain.model.GradleProcess
+import io.github.cdsap.daemonitor.domain.model.ProcessResourceAggregator
 import io.github.cdsap.daemonitor.domain.model.ProcessType
 import io.github.cdsap.daemonitor.domain.model.Build
 import kotlin.math.roundToLong
@@ -31,9 +32,10 @@ class LiveViewModel(
         this.daemonLogs = daemonLogs
         val current = _state.value
         val detail = nextDetail(current.detail, processes)
+        val aggregated = ProcessResourceAggregator.aggregate(processes)
         val sample = RssTimelineSample(
             atMs = clockMs(),
-            totalRssMb = processes.sumOf { it.rssMemoryMb },
+            totalRssMb = aggregated.totalRssMb,
             byPid = processes.associate { it.pid to it.rssMemoryMb },
             heapLimitByPid = processes.mapNotNull { process ->
                 process.maxHeapMb?.let { heapMb -> process.pid to heapMb }
@@ -178,9 +180,10 @@ class LiveViewModel(
 
     private fun summarize(processes: List<GradleProcess>): LiveSummary {
         val highest = processes.maxByOrNull { it.rssMemoryMb }
+        val aggregated = ProcessResourceAggregator.aggregate(processes)
         return LiveSummary(
-            activeProcessCount = processes.size,
-            totalRssMb = processes.sumOf { it.rssMemoryMb },
+            activeProcessCount = aggregated.processCount,
+            totalRssMb = aggregated.totalRssMb,
             highestMemoryPid = highest?.pid,
             activeProjectCount = processes.mapNotNull { it.projectPath }.distinct().size,
         )

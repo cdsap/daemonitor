@@ -19,16 +19,16 @@ const (
 
 // footerVariants are tried longest-first; the first that fits the width wins.
 var footerVariants = []string{
-	"↑/↓ or j/k select   v flat/grouped   h/l collapse/expand   E/C all   s sort   space pause   r refresh   enter details   x kill   X kill all   ? help   q quit",
-	"j/k move  v group  h/l fold  s sort  space pause  r refresh  enter details  x kill  ? help  q quit",
-	"j/k move  v group  s sort  enter details  x kill  ? help  q quit",
+	"↑/↓ or j/k select   v flat/grouped   h/l fold   z/Z section   s sort   space pause   r refresh   enter details   x kill   X kill all   ? help   q quit",
+	"j/k move  v group  z section  s sort  space pause  r refresh  enter details  x kill  ? help  q quit",
+	"j/k move  v group  z section  s sort  enter details  x kill  ? help  q quit",
 	"j/k move  enter details  ? help  q quit",
 	"? help  q quit",
 }
 
 var helpLines = []string{
 	"Move      ↑/↓ or j/k  ·  g/G first/last  ·  enter details  ·  esc back",
-	"View      v flat/grouped  ·  h/l collapse/expand group  ·  E/C expand/collapse all",
+	"View      v flat/grouped  ·  h/l collapse/expand group  ·  E/C expand/collapse all  ·  z/Z section",
 	"Sort      s next column  ·  S reverse direction",
 	"Refresh   space pause/resume  ·  r refresh now",
 	"Process   x kill selected  ·  X kill all listed (y confirms)",
@@ -58,14 +58,8 @@ func (m Model) renderTable() string {
 		status = "PAUSED"
 	}
 
-	totalRSS := int64(0)
-	for _, row := range m.displayRows {
-		if row.groupRoot {
-			totalRSS += row.process.RSSMemoryMB
-		} else if !row.child {
-			totalRSS += row.process.RSSMemoryMB
-		}
-	}
+	overallSummary := model.AggregateResources(m.processes)
+	totalRSS := overallSummary.TotalRSSMB
 
 	right := padLeft("Updated "+updated, min(20, m.width))
 	leftWidth := max(0, m.width-terminalansi.StringWidth(right))
@@ -105,38 +99,54 @@ func (m Model) renderTable() string {
 		if m.groupedView {
 			gutter += treeMarkerWidth
 		}
-		cols := columnsForProcesses(m.width, gutter, m.processes)
-		header := truncateWidth(strings.Repeat(" ", gutter)+headerLine(cols, m.sortField, m.sortOrder), m.width)
-		if !m.noColor {
-			header = headerStyle(m.noColor).Render(header)
+		sectionCols := make([]columnSet, len(m.sections))
+		for i, sec := range m.sections {
+			sectionCols[i] = columnsForSection(m.width, gutter, sec)
 		}
-		b.WriteString(header + "\n")
 		visible := m.tableRows()
+		selectedRowIdx := m.selectedIndex()
 		end := m.offset + visible
-		if end > len(m.displayRows) {
-			end = len(m.displayRows)
+		if end > len(m.visualLines) {
+			end = len(m.visualLines)
 		}
-		for i := m.offset; i < end; i++ {
-			entry := m.displayRows[i]
-			p := entry.process
-			prefix := rowPrefix
-			selected := int64(p.PID) == m.selectedPID
-			if selected {
-				prefix = "> "
+		for vlIdx := m.offset; vlIdx < end; vlIdx++ {
+			vl := m.visualLines[vlIdx]
+			sec := m.sections[vl.sectionIndex]
+			cols := sectionCols[vl.sectionIndex]
+			switch vl.kind {
+			case visualBlank:
+				b.WriteString("\n")
+			case visualSectionHeader:
+				b.WriteString(renderSectionHeader(sec, m.width, m.noColor) + "\n")
+			case visualColumnHeader:
+				secSort := effectiveSectionSortField(m.sortField, sec.buildSystem, sec.composition, sec.processes)
+				header := truncateWidth(strings.Repeat(" ", gutter)+headerLine(cols, secSort, m.sortOrder), m.width)
+				if !m.noColor {
+					header = headerStyle(m.noColor).Render(header)
+				}
+				b.WriteString(header + "\n")
+			case visualProcessRow:
+				entry := m.displayRows[vl.rowIndex]
+				p := entry.process
+				prefix := rowPrefix
+				selected := vl.rowIndex == selectedRowIdx
+				if selected {
+					prefix = "> "
+				}
+				if m.groupedView {
+					prefix += m.sectionTreeMarker(sec.rows, vl.localRowIndex)
+				}
+				rowCols, suffix := cols, ""
+				if entry.groupRoot {
+					suffix = groupSummary(entry.children, cols.width(colProject))
+					rowCols = cols.reserve(terminalansi.StringWidth(suffix))
+				}
+				row := truncateWidth(prefix+formatRowStyled(p, rowCols, now, m.noColor, selected)+suffix, m.width)
+				if selected && !m.noColor {
+					row = selectedStyle(m.noColor).Render(padRight(row, m.width))
+				}
+				b.WriteString(row + "\n")
 			}
-			if m.groupedView {
-				prefix += m.treeMarker(i)
-			}
-			rowCols, suffix := cols, ""
-			if entry.groupRoot {
-				suffix = groupSummary(entry.children, cols.width(colProject))
-				rowCols = cols.reserve(terminalansi.StringWidth(suffix))
-			}
-			row := truncateWidth(prefix+formatRowStyled(p, rowCols, now, m.noColor, selected)+suffix, m.width)
-			if selected && !m.noColor {
-				row = selectedStyle(m.noColor).Render(padRight(row, m.width))
-			}
-			b.WriteString(row + "\n")
 		}
 	}
 
@@ -229,6 +239,7 @@ type columnID int
 
 const (
 	colType columnID = iota
+	colRuntime
 	colGC
 	colPID
 	colRSS
@@ -271,8 +282,17 @@ var nativeColumnLayouts = [][]columnID{
 	{colType, colPID, colRSS, colCPU, colProject},
 }
 
-// mixedColumnLayouts include macOS physical footprint alongside JVM columns when both
-// JVM (Gradle/Kotlin/Bazel) and native (Xcode) processes are active together.
+// mixedSectionColumnLayouts prioritize common OS metrics plus RUNTIME for mixed-runtime
+// or unknown-runtime sections (such as Bazel with JVM + native workers) so inapplicable
+// JVM heap/GC columns do not clutter native rows.
+var mixedSectionColumnLayouts = [][]columnID{
+	{colType, colRuntime, colPID, colRSS, colThreads, colCPU, colUptime, colProject},
+	{colType, colRuntime, colPID, colRSS, colCPU, colProject},
+	{colType, colRuntime, colPID, colRSS},
+}
+
+// mixedColumnLayouts include macOS physical footprint alongside JVM columns for legacy
+// combined-table callers.
 var mixedColumnLayouts = [][]columnID{
 	{colType, colGC, colPID, colRSS, colFootprint, colThreads, colHeapPercent, colMetaspace, colHeapUsed, colHeapCmt, colXmx, colYoungGCTime, colFullGCTime, colConcurrentGCTime, colTotalGCTime, colCPU, colUptime, colProject},
 	{colType, colGC, colPID, colRSS, colFootprint, colXmx, colYoungGCTime, colFullGCTime, colConcurrentGCTime, colTotalGCTime, colCPU, colUptime, colProject},
@@ -296,26 +316,71 @@ func columnsFor(width, gutter int) columnSet {
 	return selectColumns(width, gutter, columnLayouts)
 }
 
+func columnsForSection(width, gutter int, sec processSection) columnSet {
+	if isJVMColumnSection(sec.buildSystem, sec.composition, sec.processes) {
+		return selectColumns(width, gutter, columnLayouts)
+	}
+	if sec.composition == model.RuntimeCompositionNativeOnly {
+		return selectColumns(width, gutter, nativeColumnLayouts)
+	}
+	return selectColumns(width, gutter, mixedSectionColumnLayouts)
+}
+
 func columnsForProcesses(width, gutter int, processes []model.Process) columnSet {
 	if len(processes) == 0 {
 		return selectColumns(width, gutter, columnLayouts)
 	}
-	hasJVM, hasNative := false, false
-	for _, p := range processes {
-		if render.IsJVMProcessType(p.Type) {
-			hasJVM = true
-		} else {
-			hasNative = true
-		}
-	}
-	switch {
-	case !hasJVM:
+	switch model.ClassifyRuntimeComposition(processes) {
+	case model.RuntimeCompositionNativeOnly:
 		return selectColumns(width, gutter, nativeColumnLayouts)
-	case hasNative:
-		return selectColumns(width, gutter, mixedColumnLayouts)
-	default:
+	case model.RuntimeCompositionJVMOnly:
 		return selectColumns(width, gutter, columnLayouts)
+	default:
+		return selectColumns(width, gutter, mixedSectionColumnLayouts)
 	}
+}
+
+func renderSectionHeader(sec processSection, width int, noColor bool) string {
+	chevron := "▼"
+	if sec.collapsed {
+		chevron = "▶"
+	}
+	leftText := fmt.Sprintf("%s %s (%d)", chevron, sec.title, sec.summary.ProcessCount)
+	rightText := render.RSSText(sec.summary.TotalRSSMB) + " RSS"
+	if sec.summary.TotalCPU != nil {
+		rightText = fmt.Sprintf("%s · %s CPU", rightText, render.CPUText(sec.summary.TotalCPU))
+	}
+	gap := width - terminalansi.StringWidth(leftText) - terminalansi.StringWidth(rightText)
+	var line string
+	if gap >= 2 {
+		line = leftText + strings.Repeat(" ", gap) + rightText
+	} else {
+		line = truncateWidth(leftText+"  "+rightText, width)
+	}
+	if !noColor {
+		return headerStyle(noColor).Render(line)
+	}
+	return line
+}
+
+func (m Model) sectionTreeMarker(rows []displayRow, idx int) string {
+	if idx < 0 || idx >= len(rows) {
+		return strings.Repeat(" ", treeMarkerWidth)
+	}
+	row := rows[idx]
+	if row.groupRoot {
+		if m.hierarchy.expanded[identity(row.process)] {
+			return "▼ "
+		}
+		return "▶ "
+	}
+	if row.child {
+		if idx+1 < len(rows) && rows[idx+1].child {
+			return "├ "
+		}
+		return "└ "
+	}
+	return "  "
 }
 
 func selectColumns(width, gutter int, layouts [][]columnID) columnSet {
@@ -428,6 +493,8 @@ func columnLabel(id columnID) string {
 	switch id {
 	case colType:
 		return "TYPE"
+	case colRuntime:
+		return "RUNTIME"
 	case colGC:
 		return "GC"
 	case colPID:
@@ -475,6 +542,8 @@ func columnWidth(id columnID) int {
 	switch id {
 	case colType:
 		return 16
+	case colRuntime:
+		return 7
 	case colGC:
 		return 8
 	case colPID:
@@ -501,7 +570,7 @@ func columnWidth(id columnID) int {
 }
 
 func rightAligned(id columnID) bool {
-	return id != colType && id != colGC && id != colProject
+	return id != colType && id != colRuntime && id != colGC && id != colProject
 }
 
 func padColumn(s string, id columnID, w int) string {
@@ -509,6 +578,30 @@ func padColumn(s string, id columnID, w int) string {
 		return padLeft(truncateWidth(s, w), w)
 	}
 	return padRight(truncateWidth(s, w), w)
+}
+
+// tableTypeLabelForProcess returns a concise, toolchain-aware label for the TYPE column.
+func tableTypeLabelForProcess(p model.Process) string {
+	tc := p.EffectiveToolchain()
+	switch p.Type {
+	case "BAZEL_WORKER":
+		switch tc {
+		case model.ToolchainKotlin:
+			return "Kotlin worker"
+		case model.ToolchainJava:
+			return "Java worker"
+		case model.ToolchainSwift:
+			return "Swift worker"
+		}
+	case "XCODE_COMPILER":
+		switch tc {
+		case model.ToolchainSwift:
+			return "Swift compiler"
+		case model.ToolchainClang:
+			return "Clang compiler"
+		}
+	}
+	return tableTypeLabel(p.Type)
 }
 
 // tableTypeLabel shortens type names that do not fit the TYPE column; the
@@ -536,7 +629,9 @@ func formatRowStyled(p model.Process, cols columnSet, nowMs int64, noColor, sele
 		var cell string
 		switch id {
 		case colType:
-			cell = tableTypeLabel(p.Type)
+			cell = tableTypeLabelForProcess(p)
+		case colRuntime:
+			cell = model.RuntimeDisplayName(p.EffectiveRuntime())
 		case colGC:
 			cell = render.GCText(p.GC)
 		case colPID:

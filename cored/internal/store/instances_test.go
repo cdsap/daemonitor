@@ -266,8 +266,8 @@ func TestSchemaVersionIncludesProcessInstances(t *testing.T) {
 	if err := db.QueryRow(`PRAGMA user_version`).Scan(&version); err != nil {
 		t.Fatal(err)
 	}
-	if version != 17 {
-		t.Fatalf("user_version=%d want 17", version)
+	if version != 18 {
+		t.Fatalf("user_version=%d want 18", version)
 	}
 	for _, table := range []string{"process_instances", "process_events", "process_samples", "process_command_lines", "builds", "build_observation_sessions", "build_session_process_links"} {
 		var name string

@@ -23,7 +23,13 @@ func RenderCliDocsScreenshot() string {
 	maps := "/workspace/samples/maps-service"
 	checkout := "/workspace/samples/checkout-service"
 	android := "/workspace/samples/android-app"
+	iosApp := "/workspace/samples/ios-app"
+	amperProj := "/workspace/samples/amper-cli"
 	wrapperXmx := int64(64)
+	footSvc := int64(405 * 1024 * 1024)
+	footSwift := int64(265 * 1024 * 1024)
+	cpuXcode, cpuAmper := 28.5, 14.2
+	xmxAmper, heapAmper := int64(1024), int64(230)
 
 	bazel := model.Process{
 		PID: 7102, Type: "BAZEL_SERVER", Name: "java", ProjectPath: &maps,
@@ -55,36 +61,68 @@ func RenderCliDocsScreenshot() string {
 				StartTimeMs: now.Add(-55 * time.Minute).UnixMilli(), SampledAtMs: now.UnixMilli(),
 			},
 			{
-				PID: 6188, ParentPID: 6120, Type: "KOTLIN_DAEMON", Name: "java", ProjectPath: &checkout,
+				PID: 6188, ParentPID: 6120, Type: "KOTLIN_DAEMON",
+				BuildSystem: model.BuildSystemGradle, Runtime: model.RuntimeJVM, Toolchain: model.ToolchainKotlin,
+				Name: "java", ProjectPath: &checkout,
 				RSSMemoryMB: 920, CPUPercent: &cpuK, HeapUsedMB: &heapK, HeapAvailable: true,
 				StartTimeMs: now.Add(-2 * time.Hour).UnixMilli(), SampledAtMs: now.UnixMilli(),
 			},
 			{
-				PID: 7120, ParentPID: 7102, Type: "BAZEL_WORKER", Name: "java", ProjectPath: &maps,
+				PID: 7120, ParentPID: 7102, Type: "BAZEL_WORKER",
+				BuildSystem: model.BuildSystemBazel, Runtime: model.RuntimeJVM,
+				Name: "java", ProjectPath: &maps,
 				RSSMemoryMB: 880, CPUPercent: &cpuW,
 				StartTimeMs: now.Add(-3 * time.Minute).UnixMilli(), SampledAtMs: now.UnixMilli(),
 			},
 			{
-				PID: 6201, ParentPID: 6120, Type: "GRADLE_WORKER", Name: "java", ProjectPath: &checkout,
+				PID: 6201, ParentPID: 6120, Type: "GRADLE_WORKER",
+				BuildSystem: model.BuildSystemGradle, Runtime: model.RuntimeJVM,
+				Name: "java", ProjectPath: &checkout,
 				RSSMemoryMB: 640, CPUPercent: &cpuW,
 				StartTimeMs: now.Add(-4 * time.Minute).UnixMilli(), SampledAtMs: now.UnixMilli(),
 			},
 			{
-				PID: 7134, ParentPID: 7102, Type: "BAZEL_TEST", Name: "java", ProjectPath: &maps,
+				PID: 7134, ParentPID: 7102, Type: "BAZEL_TEST",
+				BuildSystem: model.BuildSystemBazel, Runtime: model.RuntimeNative,
+				Name: "test-bin", ProjectPath: &maps,
 				RSSMemoryMB: 640, CPUPercent: &cpuT,
 				StartTimeMs: now.Add(-90 * time.Second).UnixMilli(), SampledAtMs: now.UnixMilli(),
 			},
 			{
-				PID: 6302, Type: "GRADLE_WRAPPER", Name: "java", ProjectPath: &android,
+				PID: 6302, Type: "GRADLE_WRAPPER",
+				BuildSystem: model.BuildSystemGradle, Runtime: model.RuntimeJVM,
+				Name: "java", ProjectPath: &android,
 				RSSMemoryMB: 180, CPUPercent: &cpuK, MaxHeapMB: &wrapperXmx,
 				StartTimeMs: now.Add(-45 * time.Second).UnixMilli(), SampledAtMs: now.UnixMilli(),
+			},
+			{
+				PID: 8102, Type: "XCODE_BUILD_SERVICE",
+				BuildSystem: model.BuildSystemXcode, Runtime: model.RuntimeNative,
+				Name: "SWBBuildService", ProjectPath: &iosApp,
+				RSSMemoryMB: 420, PhysicalFootprintBytes: &footSvc, CPUPercent: &cpuXcode,
+				StartTimeMs: now.Add(-14 * time.Minute).UnixMilli(), SampledAtMs: now.UnixMilli(),
+			},
+			{
+				PID: 8140, ParentPID: 8102, Type: "XCODE_COMPILER",
+				BuildSystem: model.BuildSystemXcode, Runtime: model.RuntimeNative, Toolchain: model.ToolchainSwift,
+				Name: "swift-frontend", ProjectPath: &iosApp,
+				RSSMemoryMB: 280, PhysicalFootprintBytes: &footSwift, CPUPercent: &cpuT,
+				StartTimeMs: now.Add(-32 * time.Second).UnixMilli(), SampledAtMs: now.UnixMilli(),
+			},
+			{
+				PID: 9204, Type: "KOTLIN_TOOLCHAIN",
+				BuildSystem: model.BuildSystemAmper, Runtime: model.RuntimeJVM, Toolchain: model.ToolchainKotlin,
+				Name: "java", ProjectPath: &amperProj,
+				RSSMemoryMB: 400, CPUPercent: &cpuAmper, MaxHeapMB: &xmxAmper, HeapUsedMB: &heapAmper,
+				HeapAvailable: true, GC: &gc,
+				StartTimeMs: now.Add(-2 * time.Minute).UnixMilli(), SampledAtMs: now.UnixMilli(),
 			},
 		},
 	})
 	m.connected = true
 	m.lastUpdated = now
 	m.sampledAt = now.UnixMilli()
-	m.width, m.height = 100, 22
+	m.width, m.height = 100, 32
 	m.detailsOpen = false
 	m.groupedView = false
 	m.selectedPID = int64(gradle.PID)

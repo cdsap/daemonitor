@@ -176,7 +176,7 @@ func detailTelemetry(m Model, p model.Process, width int) []string {
 			"",
 		)
 	}
-	isJVM := render.IsJVMProcessType(p.Type)
+	isJVM := p.IsJVM()
 	lines = append(lines,
 		"OS ACTIVITY",
 		detailField("Resource scope", resourceScopeText(p)),
@@ -422,7 +422,7 @@ func detailHeader(p model.Process, now int64, ended, stale bool, width int, noCo
 	}
 	// Ordered by importance: trailing segments are dropped first on narrow terminals.
 	segments := []string{
-		fmt.Sprintf("%s  ·  pid %d", render.TypeDisplay(p.Type), p.PID),
+		fmt.Sprintf("%s  ·  pid %d", render.ProcessDisplay(p), p.PID),
 		state,
 		"RSS " + render.RSSText(p.RSSMemoryMB),
 		"CPU " + render.CPUText(p.CPUPercent),
@@ -430,7 +430,7 @@ func detailHeader(p model.Process, now int64, ended, stale bool, width int, noCo
 	if project := render.ProjectName(p); project != "—" {
 		segments = append(segments, project)
 	}
-	if render.IsJVMProcessType(p.Type) {
+	if p.IsJVM() {
 		segments = append(segments, "GC "+render.GCText(p.GC))
 	} else if p.PhysicalFootprintBytes != nil {
 		segments = append(segments, "Footprint "+render.BytesCompactText(p.PhysicalFootprintBytes))
@@ -465,7 +465,14 @@ func detailTitle(kind string) string {
 func detailAttributes(m Model, p model.Process, width int, now int64) []string {
 	lines := []string{
 		"Identity",
-		detailField("Type", render.TypeDisplay(p.Type)),
+		detailField("Type", render.ProcessDisplay(p)),
+		detailField("Build system", model.BuildSystemDisplayName(p.EffectiveBuildSystem())),
+		detailField("Runtime", model.RuntimeDisplayName(p.EffectiveRuntime())),
+	}
+	if tc := p.EffectiveToolchain(); tc != model.ToolchainUnknown {
+		lines = append(lines, detailField("Toolchain", model.ToolchainDisplayName(tc)))
+	}
+	lines = append(lines,
 		detailField("PID", fmt.Sprintf("%d", p.PID)),
 		detailField("Name", render.TextOrNA(p.Name)),
 		detailField("Project", render.ProjectName(p)),
@@ -473,7 +480,7 @@ func detailAttributes(m Model, p model.Process, width int, now int64) []string {
 		detailField("Status", render.TextOrNA(p.Status)),
 		detailField("Start", formatStart(p.StartTimeMs)),
 		detailField("Uptime", render.Uptime(p.StartTimeMs, now)),
-	}
+	)
 	if p.Type == "BAZEL_SERVER" {
 		source, path := bazelLogMetadata(m)
 		lines = append(lines,
@@ -491,7 +498,7 @@ func detailAttributes(m Model, p model.Process, width int, now int64) []string {
 			detailField("Log path", render.TextOrNA(path)),
 		)
 	}
-	if render.IsJVMProcessType(p.Type) {
+	if p.IsJVM() {
 		lines = append(lines,
 			"",
 			"JVM / memory",
@@ -553,11 +560,11 @@ func detailAttributes(m Model, p model.Process, width int, now int64) []string {
 func detailResources(m Model, p model.Process, width int) []string {
 	memory := analysis.Analyze(m.detailHistory, p.PID, p.StartTimeMs)
 	heading := "MEMORY TREND / RSS / heap history"
-	if !render.IsJVMProcessType(p.Type) {
+	if !p.IsJVM() {
 		heading = "MEMORY TREND / RSS history"
 	}
 	lines := []string{heading, memoryTrendLine("RSS", memory.RSS, width)}
-	if render.IsJVMProcessType(p.Type) {
+	if p.IsJVM() {
 		if memory.Heap.Available {
 			lines = append(lines, memoryTrendLine("Heap", memory.Heap, width))
 		} else {

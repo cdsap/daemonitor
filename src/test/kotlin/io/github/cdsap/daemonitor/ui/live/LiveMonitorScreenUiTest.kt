@@ -483,7 +483,7 @@ class LiveMonitorScreenUiTest {
             commandLine = "java org.gradle.wrapper.GradleWrapperMain test",
             cpuPercent = null,
             liveHeap = LiveJvmHeap.unavailable(1_000L),
-        )
+        ).copy(runtime = io.github.cdsap.daemonitor.domain.model.ProcessRuntime.JVM)
         val idleDaemon = sampleProcess(
             pid = 100,
             cpuPercent = 0.0,
@@ -895,7 +895,7 @@ class LiveMonitorScreenUiTest {
             }
         }
 
-        onNodeWithText("PID").assertExists()
+        assertTrue(onAllNodesWithText("PID").fetchSemanticsNodes().isNotEmpty())
         // Peak tile and the matching table cell both show the PID.
         assertTrue(onAllNodesWithText("6227").fetchSemanticsNodes().size >= 2)
         onNodeWithText("PEAK MEMORY PID").assertExists()
@@ -972,7 +972,7 @@ class LiveMonitorScreenUiTest {
 
         onNodeWithText("▾", useUnmergedTree = true).assertExists()
         onNodeWithText("Gradle worker", useUnmergedTree = true).assertExists()
-        onNodeWithText("PID").assertExists()
+        assertTrue(onAllNodesWithText("PID").fetchSemanticsNodes().isNotEmpty())
     }
 
     @Test
@@ -994,7 +994,7 @@ class LiveMonitorScreenUiTest {
                 }
             }
             // Compact table at 1180dp keeps GCT (s) while reserving room for full PID/RSS/Type.
-            onNodeWithText("GCT (S)").assertExists()
+            assertTrue(onAllNodesWithText("GCT (S)").fetchSemanticsNodes().isNotEmpty())
             onNodeWithText("YGCT (S)").assertDoesNotExist()
             val pidBounds = onNodeWithText("50527").fetchSemanticsNode().boundsInRoot
             assertTrue(pidBounds.width >= 40f, "PID column too narrow at 1180dp: $pidBounds")
@@ -1011,11 +1011,59 @@ class LiveMonitorScreenUiTest {
                     LiveMonitorScreen(state, onSelect = {})
                 }
             }
-            onNodeWithText("YGCT (S)").assertExists()
-            onNodeWithText("FGCT (S)").assertExists()
-            onNodeWithText("CGCT (S)").assertExists()
-            onNodeWithText("GCT (S)").assertExists()
+            assertTrue(onAllNodesWithText("YGCT (S)").fetchSemanticsNodes().isNotEmpty())
+            assertTrue(onAllNodesWithText("FGCT (S)").fetchSemanticsNodes().isNotEmpty())
+            assertTrue(onAllNodesWithText("CGCT (S)").fetchSemanticsNodes().isNotEmpty())
+            assertTrue(onAllNodesWithText("GCT (S)").fetchSemanticsNodes().isNotEmpty())
         }
+    }
+
+    @Test
+    fun `multi-build-system sections render independently and collapse while preserving totals`() = runComposeUiTest {
+        mainClock.autoAdvance = false
+        val gradle = sampleProcess(pid = 10, type = ProcessType.GRADLE_DAEMON, rssMemoryMb = 900)
+        val bazelKotlin = sampleProcess(pid = 20, type = ProcessType.BAZEL_WORKER, rssMemoryMb = 500)
+            .copy(
+                buildSystem = io.github.cdsap.daemonitor.domain.model.BuildSystem.BAZEL,
+                runtime = io.github.cdsap.daemonitor.domain.model.ProcessRuntime.JVM,
+                toolchain = io.github.cdsap.daemonitor.domain.model.Toolchain.KOTLIN,
+            )
+        val bazelSwift = sampleProcess(pid = 21, type = ProcessType.BAZEL_WORKER, rssMemoryMb = 300)
+            .copy(
+                buildSystem = io.github.cdsap.daemonitor.domain.model.BuildSystem.BAZEL,
+                runtime = io.github.cdsap.daemonitor.domain.model.ProcessRuntime.NATIVE,
+                toolchain = io.github.cdsap.daemonitor.domain.model.Toolchain.SWIFT,
+            )
+        val xcode = sampleProcess(pid = 30, type = ProcessType.XCODE_BUILD_SERVICE, rssMemoryMb = 420)
+        val amper = sampleProcess(pid = 40, type = ProcessType.KOTLIN_TOOLCHAIN, rssMemoryMb = 350)
+        val state = LiveUiState(
+            processes = listOf(gradle, bazelKotlin, bazelSwift, xcode, amper),
+            isLoading = false,
+            isEmpty = false,
+        )
+
+        setContent {
+            WatcherTheme {
+                Box(Modifier.size(width = 1280.dp, height = 900.dp)) {
+                    LiveMonitorScreen(state, onSelect = {})
+                }
+            }
+        }
+
+        onNodeWithTag("build-system-section-gradle").assertExists()
+        onNodeWithTag("build-system-section-bazel").assertExists()
+        onNodeWithTag("build-system-section-xcode").assertExists()
+        onNodeWithTag("build-system-section-amper").assertExists()
+        onNodeWithText("Kotlin Toolchain (1)", substring = true).assertExists()
+        onNodeWithText("Bazel Kotlin worker", useUnmergedTree = true).assertExists()
+        onNodeWithText("Bazel Swift worker", useUnmergedTree = true).assertExists()
+
+        // Collapse Bazel section: rows hide, but header total (800 MB RSS) remains unchanged.
+        onNodeWithTag("build-system-section-bazel").performClick()
+        waitForIdle()
+        onNodeWithText("Bazel Kotlin worker", useUnmergedTree = true).assertDoesNotExist()
+        onNodeWithText("Bazel (2)", substring = true).assertExists()
+        onNodeWithText("800 MB RSS", substring = true).assertExists()
     }
 
     @Test

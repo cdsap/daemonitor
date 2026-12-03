@@ -1,5 +1,6 @@
 package io.github.cdsap.daemonitor.ui.live
 
+import androidx.compose.foundation.VerticalScrollbar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -19,7 +21,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.rememberScrollbarAdapter
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -42,7 +46,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -68,10 +74,12 @@ import io.github.cdsap.daemonitor.domain.displayLabel
 import io.github.cdsap.daemonitor.domain.displayProjectLabel
 import io.github.cdsap.daemonitor.domain.formatBytes
 import io.github.cdsap.daemonitor.domain.formatUptime
+import io.github.cdsap.daemonitor.domain.model.BuildSystem
 import io.github.cdsap.daemonitor.domain.model.GradleProcess
 import io.github.cdsap.daemonitor.domain.model.JvmMemoryPool
 import io.github.cdsap.daemonitor.domain.model.JvmRawValue
 import io.github.cdsap.daemonitor.domain.model.ProcessType
+import io.github.cdsap.daemonitor.domain.model.Toolchain
 import io.github.cdsap.daemonitor.application.DaemonLog
 import io.github.cdsap.daemonitor.application.HostContext
 import io.github.cdsap.daemonitor.application.MetricCapability
@@ -97,6 +105,7 @@ import io.github.cdsap.daemonitor.ui.common.Space
 import io.github.cdsap.daemonitor.ui.common.StatTile
 import io.github.cdsap.daemonitor.ui.common.TableHeader
 import io.github.cdsap.daemonitor.ui.common.cycleIndex
+import io.github.cdsap.daemonitor.ui.common.horizontalScrollbarStyle
 import io.github.cdsap.daemonitor.ui.common.DetailRow
 import io.github.cdsap.daemonitor.ui.common.DetailSection
 
@@ -104,17 +113,29 @@ private val WIDE_TABLE_MIN_WIDTH = 920.dp
 private val VIEW_MODE_OPTIONS = listOf("Flat" to false, "Grouped" to true)
 private val RECENT_BUILD_TIME_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm").withZone(ZoneId.systemDefault())
 
-private val NATIVE_COLS = listOf(
+private val MIXED_COLS = listOf(
     Col("Type", 2.25f),
+    Col("Runtime", 0.85f),
     Col("Project", 1.3f),
     Col("PID", 0.8f, end = true),
     Col("RSS", 0.95f, end = true),
-    Col("Footprint", 0.95f, end = true),
+    Col("CPU", 0.65f, end = true),
+    Col("Threads", 0.8f, end = true),
+    Col("Uptime", 0.95f, end = true),
+    Col("Flags", 1.15f),
+)
+
+private val NATIVE_COLS = listOf(
+    Col("Type", 2.25f),
+    Col("Project", 1.25f),
+    Col("PID", 0.8f, end = true),
+    Col("RSS", 0.95f, end = true),
+    Col("Footprint", 1.15f, end = true),
     Col("Disk R", 0.85f, end = true),
     Col("Disk W", 0.85f, end = true),
     Col("CPU", 0.65f, end = true),
     Col("Uptime", 0.95f, end = true),
-    Col("Flags", 1.15f),
+    Col("Flags", 1.0f),
 )
 
 private val COMPACT_COLS = listOf(
@@ -148,6 +169,7 @@ private val WIDE_COLS = listOf(
 @OptIn(ExperimentalMaterial3Api::class)
 fun LiveMonitorScreen(state: LiveUiState, onSelect: (Long) -> Unit) {
     var groupedView by remember { mutableStateOf(false) }
+    var collapsedSections by remember { mutableStateOf(emptySet<BuildSystem>()) }
     val selectedPid = when (val d = state.detail) {
         is DetailState.Selected -> d.process.pid
         is DetailState.Ended -> d.lastKnown.pid
@@ -167,21 +189,23 @@ fun LiveMonitorScreen(state: LiveUiState, onSelect: (Long) -> Unit) {
             EmptyState("No Gradle processes are running right now.", modifier = Modifier.weight(1f))
         } else {
             val concurrent = remember(state.processes) { Badges.concurrentSameProjectPids(state.processes) }
-            val displayRows = remember(state.processes, groupedView) {
-                if (groupedView) {
-                    groupedLiveProcessRows(state.processes)
-                } else {
-                    state.processes.map { LiveProcessRow(it) }
-                }
-            }
             val listFocus = remember { FocusRequester() }
+            val listState = rememberLazyListState()
+            val coroutineScope = rememberCoroutineScope()
+            var currentSelectableItems by remember { mutableStateOf<List<Pair<LiveProcessRow, Int>>>(emptyList()) }
             // Request once when the table appears — not on every poll, which would steal focus.
             LaunchedEffect(Unit) { listFocus.requestFocus() }
             fun moveSelection(delta: Int) {
-                val currentIndex = selectedPid?.let { pid -> displayRows.indexOfFirst { it.targetPid == pid } }
+                val items = currentSelectableItems
+                val currentIndex = selectedPid?.let { pid -> items.indexOfFirst { it.first.targetPid == pid } }
                     ?.takeIf { it >= 0 }
-                val next = cycleIndex(displayRows.size, currentIndex, delta) ?: return
-                onSelect(displayRows[next].targetPid)
+                val next = cycleIndex(items.size, currentIndex, delta) ?: return
+                val (row, lazyIndex) = items[next]
+                onSelect(row.targetPid)
+                val visible = listState.layoutInfo.visibleItemsInfo
+                if (visible.none { it.index == lazyIndex }) {
+                    coroutineScope.launch { listState.scrollToItem(lazyIndex) }
+                }
             }
             Row(modifier = Modifier.weight(1f).padding(Space.lg)) {
                 Surface(
@@ -205,34 +229,78 @@ fun LiveMonitorScreen(state: LiveUiState, onSelect: (Long) -> Unit) {
                                 }
                             },
                     ) {
-                        val nativeOnly = state.processes.isNotEmpty() &&
-                            state.processes.none { LiveMetricLabels.isJvmProcessType(it.type) }
-                        val showGcBreakdown = !nativeOnly && maxWidth >= WIDE_TABLE_MIN_WIDTH
-                        val cols = when {
-                            nativeOnly -> NATIVE_COLS
-                            showGcBreakdown -> WIDE_COLS
-                            else -> COMPACT_COLS
+                        val isWide = maxWidth >= WIDE_TABLE_MIN_WIDTH
+                        val sections = remember(state.processes, groupedView, collapsedSections, isWide) {
+                            buildProcessSections(
+                                processes = state.processes,
+                                groupedView = groupedView,
+                                collapsedSections = collapsedSections,
+                                isWide = isWide,
+                            )
                         }
-                        Column(modifier = Modifier.fillMaxSize()) {
-                            TableHeader(cols)
-                            LazyColumn(modifier = Modifier.fillMaxSize()) {
-                                items(displayRows, key = { it.targetPid }) { row ->
-                                    ProcessRow(
-                                        row,
-                                        cols,
-                                        nativeOnly,
-                                        showGcBreakdown,
-                                        row.targetPid == selectedPid,
-                                        row.process.pid in concurrent,
-                                        state::isPermissionDegraded,
-                                    ) { pid ->
-                                        onSelect(pid)
-                                        listFocus.requestFocus()
+                        val selectableItems = remember(sections) {
+                            buildList {
+                                var lazyIndex = 0
+                                for (section in sections) {
+                                    lazyIndex++ // section header
+                                    if (!section.collapsed) {
+                                        lazyIndex++ // column header
+                                        for (row in section.rows) {
+                                            add(row to lazyIndex)
+                                            lazyIndex++
+                                        }
                                     }
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                                 }
                             }
                         }
+                        currentSelectableItems = selectableItems
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier.fillMaxSize(),
+                        ) {
+                            sections.forEach { section ->
+                                val cols = colsForPolicy(section.columnPolicy)
+                                item(key = "section-${section.buildSystem.name}") {
+                                    BuildSystemSectionHeader(
+                                        section = section,
+                                        onToggle = {
+                                            collapsedSections = if (section.buildSystem in collapsedSections) {
+                                                collapsedSections - section.buildSystem
+                                            } else {
+                                                collapsedSections + section.buildSystem
+                                            }
+                                        },
+                                    )
+                                }
+                                if (!section.collapsed) {
+                                    item(key = "header-${section.buildSystem.name}") {
+                                        TableHeader(cols)
+                                    }
+                                    items(
+                                        section.rows,
+                                        key = { "proc-${section.buildSystem.name}-${it.targetPid}-${it.process.startTimeMs}" },
+                                    ) { row ->
+                                        ProcessRow(
+                                            row,
+                                            cols,
+                                            section.columnPolicy,
+                                            row.targetPid == selectedPid,
+                                            row.process.pid in concurrent,
+                                            state::isPermissionDegraded,
+                                        ) { pid ->
+                                            onSelect(pid)
+                                            listFocus.requestFocus()
+                                        }
+                                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                    }
+                                }
+                            }
+                        }
+                        VerticalScrollbar(
+                            adapter = rememberScrollbarAdapter(listState),
+                            modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight(),
+                            style = horizontalScrollbarStyle(),
+                        )
                     }
                 }
                 Spacer(Modifier.width(Space.lg))
@@ -309,12 +377,61 @@ private fun SummaryHeader(
     }
 }
 
+private fun colsForPolicy(policy: SectionColumnPolicy): List<Col> = when (policy) {
+    SectionColumnPolicy.JVM_WIDE -> WIDE_COLS
+    SectionColumnPolicy.JVM_COMPACT -> COMPACT_COLS
+    SectionColumnPolicy.NATIVE -> NATIVE_COLS
+    SectionColumnPolicy.MIXED -> MIXED_COLS
+}
+
+@Composable
+private fun BuildSystemSectionHeader(
+    section: BuildSystemSection,
+    onToggle: () -> Unit,
+) {
+    val cpuText = section.summary.totalCpuPercent?.let {
+        " · ${String.format(Locale.ROOT, "%.0f%%", it)} CPU"
+    }.orEmpty()
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
+            .clickable(onClick = onToggle)
+            .testTag("build-system-section-${section.buildSystem.name.lowercase()}")
+            .padding(horizontal = Space.md, vertical = Space.xs),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(Space.xs),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                if (section.collapsed) "▶" else "▼",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                "${section.title} (${section.summary.processCount})",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        }
+        Text(
+            "${section.summary.totalRssMb} MB RSS$cpuText",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+}
+
 @Composable
 private fun ProcessRow(
     row: LiveProcessRow,
     cols: List<Col>,
-    nativeOnly: Boolean,
-    showGcBreakdown: Boolean,
+    policy: SectionColumnPolicy,
     selected: Boolean,
     concurrent: Boolean,
     isDegraded: (GradleProcess) -> Boolean,
@@ -339,27 +456,38 @@ private fun ProcessRow(
                 }
                 if (row.depth > 0) Spacer(Modifier.width((row.depth * 4).dp))
                 ProcessTypeIcon(p.type, size = 16.dp)
-                Text(p.type.displayLabel(), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(p.displayLabel(), style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+        }
+        if (policy == SectionColumnPolicy.MIXED) {
+            Cell(p.runtime.displayName(), cols[colIndex++], muted = !p.isJvm)
         }
         val projectLabel = displayProjectLabel(p)
         Cell(projectLabel ?: "—", cols[colIndex++], muted = projectLabel == null)
         Cell(p.pid.toString(), cols[colIndex++])
         Cell("${p.rssMemoryMb} MB", cols[colIndex++])
-        if (nativeOnly) {
-            Cell(p.physicalFootprintBytes.metricBytesCompact(), cols[colIndex++], muted = p.physicalFootprintBytes == null)
-            Cell(p.diskReadBytes.metricBytesCompact(), cols[colIndex++], muted = p.diskReadBytes == null)
-            Cell(p.diskWriteBytes.metricBytesCompact(), cols[colIndex++], muted = p.diskWriteBytes == null)
-        } else {
-            Cell(LiveMetricLabels.liveHeapUsedCompact(p.liveHeap), cols[colIndex++], muted = p.liveHeap?.available != true)
-            if (showGcBreakdown) {
-                Cell(p.youngGcTimeSeconds.gcTimeCompact(), cols[colIndex++], muted = p.youngGcTimeSeconds == null)
-                Cell(p.fullGcTimeSeconds.gcTimeCompact(), cols[colIndex++], muted = p.fullGcTimeSeconds == null)
-                Cell(p.concurrentGcTimeSeconds.gcTimeCompact(), cols[colIndex++], muted = p.concurrentGcTimeSeconds == null)
+        when (policy) {
+            SectionColumnPolicy.NATIVE -> {
+                Cell(p.physicalFootprintBytes.metricBytesCompact(), cols[colIndex++], muted = p.physicalFootprintBytes == null)
+                Cell(p.diskReadBytes.metricBytesCompact(), cols[colIndex++], muted = p.diskReadBytes == null)
+                Cell(p.diskWriteBytes.metricBytesCompact(), cols[colIndex++], muted = p.diskWriteBytes == null)
+                Cell(LiveMetricLabels.cpuCompact(p.cpuPercent), cols[colIndex++], muted = p.cpuPercent == null)
             }
-            Cell(p.totalGcTimeSeconds.gcTimeCompact(), cols[colIndex++], muted = p.totalGcTimeSeconds == null)
+            SectionColumnPolicy.MIXED -> {
+                Cell(LiveMetricLabels.cpuCompact(p.cpuPercent), cols[colIndex++], muted = p.cpuPercent == null)
+                Cell(p.threadCount?.toString() ?: "—", cols[colIndex++], muted = p.threadCount == null)
+            }
+            SectionColumnPolicy.JVM_WIDE, SectionColumnPolicy.JVM_COMPACT -> {
+                Cell(LiveMetricLabels.liveHeapUsedCompact(p.liveHeap), cols[colIndex++], muted = p.liveHeap?.available != true)
+                if (policy == SectionColumnPolicy.JVM_WIDE) {
+                    Cell(p.youngGcTimeSeconds.gcTimeCompact(), cols[colIndex++], muted = p.youngGcTimeSeconds == null)
+                    Cell(p.fullGcTimeSeconds.gcTimeCompact(), cols[colIndex++], muted = p.fullGcTimeSeconds == null)
+                    Cell(p.concurrentGcTimeSeconds.gcTimeCompact(), cols[colIndex++], muted = p.concurrentGcTimeSeconds == null)
+                }
+                Cell(p.totalGcTimeSeconds.gcTimeCompact(), cols[colIndex++], muted = p.totalGcTimeSeconds == null)
+                Cell(LiveMetricLabels.cpuCompact(p.cpuPercent), cols[colIndex++], muted = p.cpuPercent == null)
+            }
         }
-        Cell(LiveMetricLabels.cpuCompact(p.cpuPercent), cols[colIndex++], muted = p.cpuPercent == null)
         val uptimeCol = cols[colIndex++]
         CellSlot(uptimeCol) {
             UptimeText(
@@ -457,8 +585,8 @@ private fun ProcessDetailInspector(
     daemonLog: DaemonLog?,
 ) {
     var selectedTab by remember(p.pid) { mutableStateOf(InspectorTab.OVERVIEW) }
-    val isJvm = LiveMetricLabels.isJvmProcessType(p.type)
-    val tabs = remember(p.type) {
+    val isJvm = p.isJvm
+    val tabs = remember(p.type, p.runtime) {
         InspectorTab.entries.filter {
             (it != InspectorTab.JVM || isJvm) &&
                 (it != InspectorTab.GRADLE || p.type == ProcessType.GRADLE_DAEMON) &&
@@ -470,7 +598,7 @@ private fun ProcessDetailInspector(
     Column(Modifier.fillMaxSize().testTag("process-detail-inspector")) {
         Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
             ProcessTypeIcon(p.type, size = 18.dp)
-            val titlePrefix = "PID ${p.pid} · ${p.type.displayLabel()} · "
+            val titlePrefix = "PID ${p.pid} · ${p.displayLabel()} · "
             if (ended) {
                 Text("$titlePrefix—", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall)
                 Text("● Process ended", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
@@ -536,6 +664,13 @@ private fun ProcessDetailInspector(
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).testTag("process-detail-scroll")) {
             when (activeTab) {
                 InspectorTab.OVERVIEW -> {
+                    DetailSection("Classification")
+                    DetailRow("Build system", p.buildSystem.displayName())
+                    DetailRow("Runtime", p.runtime.displayName())
+                    if (p.toolchain != Toolchain.UNKNOWN) {
+                        DetailRow("Toolchain", p.toolchain.displayName())
+                    }
+                    DetailRow("Process type", p.type.name)
                     DetailSection("Memory")
                     DetailRow("RSS", "${p.rssMemoryMb} MB")
                     DetailRow("Virtual memory", p.virtualMemoryMb.metric("MB"))
@@ -545,7 +680,7 @@ private fun ProcessDetailInspector(
                     DetailRow("Peak resident", p.peakResidentBytes.metricBytes())
                     DetailRow("Swap", p.swapMemoryMb.metric("MB"))
                     if (isJvm) {
-                        DetailRow("Heap used", LiveMetricLabels.liveHeapUsedDetail(p.liveHeap, p.type))
+                        DetailRow("Heap used", LiveMetricLabels.liveHeapUsedDetail(p))
                         DetailRow(
                             "Heap committed",
                             p.liveHeap?.takeIf { it.available }?.committedMb?.let { "$it MB" } ?: LiveMetricLabels.HEAP_UNAVAILABLE_DETAIL,
@@ -756,7 +891,7 @@ private fun ChildProcessRow(child: GradleProcess) {
             maxLines = 1,
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
         )
-        if (LiveMetricLabels.isJvmProcessType(child.type)) {
+        if (child.isJvm) {
             Text(
                 "Heap ${LiveMetricLabels.liveHeapUsedCompact(child.liveHeap)} · GC ${child.gc ?: "—"}",
                 style = MaterialTheme.typography.bodySmall,

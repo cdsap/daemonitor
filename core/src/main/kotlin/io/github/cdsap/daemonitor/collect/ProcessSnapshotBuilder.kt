@@ -4,6 +4,7 @@ import io.github.cdsap.daemonitor.domain.Redactor
 import io.github.cdsap.daemonitor.domain.model.GradleProcess
 import io.github.cdsap.daemonitor.domain.model.PriorSample
 import io.github.cdsap.daemonitor.domain.model.ProcessInfo
+import io.github.cdsap.daemonitor.domain.model.ProcessRuntime
 import io.github.cdsap.daemonitor.domain.model.ProcessType
 
 /**
@@ -24,12 +25,16 @@ object ProcessSnapshotBuilder {
         sampleWallClockMs: Long,
         logicalProcessorCount: Int,
         typeOverride: ProcessType? = null,
+        ownership: GradleProcessClassifier.OwnershipInfo = GradleProcessClassifier.OwnershipInfo(),
     ): GradleProcess? {
         val type = typeOverride ?: GradleProcessClassifier.classify(info.commandLine) ?: return null
-        val jvm = if (GradleProcessClassifier.isXcodeType(type)) {
-            io.github.cdsap.daemonitor.domain.model.JvmArgs()
-        } else {
+        val buildSystem = GradleProcessClassifier.classifyBuildSystem(type, info.commandLine, ownership)
+        val runtime = GradleProcessClassifier.classifyRuntime(type, info.commandLine)
+        val toolchain = GradleProcessClassifier.classifyToolchain(type, info.commandLine)
+        val jvm = if (runtime == ProcessRuntime.JVM) {
             JvmArgParser.parse(info.commandLine)
+        } else {
+            io.github.cdsap.daemonitor.domain.model.JvmArgs()
         }
         val cwd = info.workingDirectory.ifBlank { null }
 
@@ -37,6 +42,9 @@ object ProcessSnapshotBuilder {
             pid = info.pid,
             parentPid = info.parentPid,
             type = type,
+            buildSystem = buildSystem,
+            runtime = runtime,
+            toolchain = toolchain,
             commandLine = Redactor.redactCommandLine(info.commandLine),
             workingDirectory = cwd,
             // Wrapper cwd is the build directory. Bazel servers expose workspace via argv.

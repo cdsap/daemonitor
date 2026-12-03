@@ -854,6 +854,9 @@ func (s *Server) handleHistory(w http.ResponseWriter, r *http.Request) {
 		PID:         pid,
 		StartTimeMs: startTimeMs,
 		ProcessType: query.Get("type"),
+		BuildSystem: query.Get("build_system"),
+		Runtime:     query.Get("runtime"),
+		Toolchain:   query.Get("toolchain"),
 	})
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)

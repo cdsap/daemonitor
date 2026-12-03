@@ -84,7 +84,7 @@ class ProcessCollector internal constructor(
             if (snapshot != null) {
                 // Live heap is orthogonal to RSS / -Xmx; probe failures stay unavailable (not zero).
                 // Keep in sync with poll.ShouldProbeLiveHeap / LiveMetricLabels.isLiveHeapProbedType.
-                val liveHeap = if (LiveMetricLabels.isLiveHeapProbedType(snapshot.type)) {
+                val liveHeap = if (LiveMetricLabels.isLiveHeapProbed(snapshot)) {
                     heapUsageCollector.read(info.pid, info.startTimeMs, now)
                 } else {
                     LiveJvmHeap.unavailable(now)

@@ -71,7 +71,7 @@ object HeadlessTerminalRenderer {
 
         if (result.processes.isEmpty()) {
             appendLine("No Gradle-related processes are running.")
-        } else if (result.processes.none { LiveMetricLabels.isJvmProcessType(it.type) }) {
+        } else if (result.processes.none { it.isJvm }) {
             appendLine(ansi("TYPE             PID     RSS      FOOTPR    CPU   UPTIME   PROJECT", colorEnabled, BOLD))
             appendLine("──────────────────────────────────────────────────────────────────")
             result.processes
@@ -80,7 +80,7 @@ object HeadlessTerminalRenderer {
                     val footprint = process.physicalFootprintBytes?.let { "${it / (1024 * 1024)} MB" }
                         ?: LiveMetricLabels.HEAP_UNAVAILABLE_COMPACT
                     appendLine(
-                        "${process.type.displayLabel().padEnd(16)} " +
+                        "${process.displayLabel().padEnd(16)} " +
                             "${process.pid.toString().padStart(6)}  " +
                             "${ansi((process.rssMemoryMb.toString() + " MB").padStart(8), colorEnabled, YELLOW)}  " +
                             "${ansi(footprint.padStart(8), colorEnabled, CYAN)}  " +
@@ -97,7 +97,7 @@ object HeadlessTerminalRenderer {
                 .forEach { process ->
                     val live = process.liveHeap?.takeIf { it.available }
                     appendLine(
-                        "${process.type.displayLabel().padEnd(16)} " +
+                        "${process.displayLabel().padEnd(16)} " +
                             "${process.pid.toString().padStart(6)}  " +
                         "${ansi((process.rssMemoryMb.toString() + " MB").padStart(8), colorEnabled, YELLOW)}  " +
                             "${ansi(LiveMetricLabels.liveHeapUsedCompact(process.liveHeap).padStart(9), colorEnabled, GREEN)}  " +

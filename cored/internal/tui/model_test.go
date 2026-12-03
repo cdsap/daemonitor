@@ -649,7 +649,7 @@ func TestFormatRowIncludesExtendedColumns(t *testing.T) {
 
 func TestDetailsShowExtendedMetricsAndUnavailableValues(t *testing.T) {
 	threads, used, max := int64(12), int64(512), int64(1024)
-	p := model.Process{PID: 9, ThreadCount: &threads, HeapUsedMB: &used, HeapMaxMB: &max, MetaspaceUsedMB: &used}
+	p := model.Process{PID: 9, Type: "GRADLE_DAEMON", Runtime: model.RuntimeJVM, ThreadCount: &threads, HeapUsedMB: &used, HeapMaxMB: &max, MetaspaceUsedMB: &used}
 	m := NewModel(Config{Now: fixedNow, NoColor: true})
 	m.width, m.height, m.detailsOpen, m.detailProcess = 120, 80, true, &p
 	body := m.View().Content

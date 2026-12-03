@@ -953,8 +953,11 @@ func TestJVMCountersRoundTripAfterReopen(t *testing.T) {
 		Classes:            &model.ClassMetrics{LoadedClasses: &loaded, UnloadedClasses: &unloaded, LoadedClassesTotal: &total, ClassTimeSeconds: &classTime},
 		YoungGCTimeSeconds: &young, FullGCTimeSeconds: &full, ConcurrentGCTimeSeconds: &concurrent, TotalGCTimeSeconds: &gcTotal,
 	}
-	empty := model.Process{PID: 42, StartTimeMs: 200, SampledAtMs: sampled, Type: "GRADLE_DAEMON", Status: "R", JIT: &model.JITMetrics{}, Classes: &model.ClassMetrics{}}
-	unavailable := model.Process{PID: 43, StartTimeMs: 300, SampledAtMs: sampled, Type: "GRADLE_DAEMON", Status: "R"}
+	empty := model.Process{PID: 42, StartTimeMs: 200, SampledAtMs: sampled, Type: "GRADLE_DAEMON", BuildSystem: model.BuildSystemGradle, Runtime: model.RuntimeJVM, Toolchain: model.ToolchainUnknown, Status: "R", JIT: &model.JITMetrics{}, Classes: &model.ClassMetrics{}}
+	unavailable := model.Process{PID: 43, StartTimeMs: 300, SampledAtMs: sampled, Type: "GRADLE_DAEMON", BuildSystem: model.BuildSystemGradle, Runtime: model.RuntimeJVM, Toolchain: model.ToolchainUnknown, Status: "R"}
+	populated.BuildSystem = model.BuildSystemGradle
+	populated.Runtime = model.RuntimeJVM
+	populated.Toolchain = model.ToolchainUnknown
 	want := []model.Process{populated, empty, unavailable}
 	if err := s.InsertSnapshot(model.Snapshot{SampledAtMs: sampled, Processes: want}); err != nil {
 		t.Fatal(err)

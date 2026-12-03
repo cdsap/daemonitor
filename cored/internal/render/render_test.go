@@ -23,7 +23,7 @@ func TestWriteProcessesPlainKeepsColumnsAlignedForLongTypes(t *testing.T) {
 		},
 	})
 	lines := strings.Split(strings.TrimSpace(buf.String()), "\n")
-	header, short, long := lines[1], lines[2], lines[3]
+	header, short, long := lines[2], lines[3], lines[4]
 	pidEnd := strings.Index(header, "PID") + len("PID")
 	for _, row := range []string{short, long} {
 		if got := strings.Index(row, "424") + len("4242"); got != pidEnd {

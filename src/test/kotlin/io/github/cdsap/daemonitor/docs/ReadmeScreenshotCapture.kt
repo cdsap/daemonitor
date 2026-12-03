@@ -17,12 +17,15 @@ import androidx.compose.ui.test.runSkikoComposeUiTest
 import androidx.compose.ui.unit.Density
 import io.github.cdsap.daemonitor.BuildInfo
 import io.github.cdsap.daemonitor.domain.model.Build
+import io.github.cdsap.daemonitor.domain.model.BuildSystem
 import io.github.cdsap.daemonitor.domain.model.BuildTool
 import io.github.cdsap.daemonitor.domain.model.FinalStatus
 import io.github.cdsap.daemonitor.domain.model.GradleProcess
 import io.github.cdsap.daemonitor.domain.model.LiveJvmHeap
+import io.github.cdsap.daemonitor.domain.model.ProcessRuntime
 import io.github.cdsap.daemonitor.domain.model.ProcessType
 import io.github.cdsap.daemonitor.domain.model.Source
+import io.github.cdsap.daemonitor.domain.model.Toolchain
 import io.github.cdsap.daemonitor.ui.common.AppScaffold
 import io.github.cdsap.daemonitor.ui.common.WatcherTheme
 import io.github.cdsap.daemonitor.ui.history.HistoryScreen
@@ -150,9 +153,8 @@ internal object SampleUi {
         )
         val processes = listOf(
             daemon,
-            process(6204, ProcessType.GRADLE_WRAPPER, "checkout-service", 540, 190, 11.0, now - 4 * 60 * 1_000, "java org.gradle.wrapper.GradleWrapperMain test", automated = true),
             process(6218, ProcessType.GRADLE_WORKER, "checkout-service", 920, 480, 64.0, now - 75 * 1_000, "java -Xmx1024m GradleWorkerMain 'Test Executor 2'", parentPid = 6120),
-            process(6301, ProcessType.KOTLIN_DAEMON, "design-system", 710, 360, 18.0, now - 11 * 60 * 1_000, "java -Xmx1536m org.jetbrains.kotlin.daemon.KotlinCompileDaemon"),
+            process(6301, ProcessType.KOTLIN_DAEMON, "design-system", 710, 360, 18.0, now - 11 * 60 * 1_000, "java -Xmx1536m org.jetbrains.kotlin.daemon.KotlinCompileDaemon", buildSystem = BuildSystem.GRADLE),
             bazelServer,
             process(
                 7120,
@@ -162,8 +164,10 @@ internal object SampleUi {
                 420,
                 37.0,
                 now - 3 * 60 * 1_000,
-                "java -Xmx1536m com.google.devtools.build.buildjar.bazel.JavaBuilder --persistent_worker",
+                "java -Xmx1536m external/rules_kotlin/KotlinBuilder --persistent_worker",
                 parentPid = 7102,
+                runtime = ProcessRuntime.JVM,
+                toolchain = Toolchain.KOTLIN,
             ),
             process(
                 7134,
@@ -175,6 +179,52 @@ internal object SampleUi {
                 now - 90 * 1_000,
                 "bash tools/test/test-setup.sh MapRoutingTest",
                 parentPid = 7102,
+                runtime = ProcessRuntime.NATIVE,
+            ),
+            process(
+                8102,
+                ProcessType.XCODE_BUILD_SERVICE,
+                "ios-app",
+                420,
+                0,
+                28.0,
+                now - 14 * 60 * 1_000,
+                "/Applications/Xcode.app/Contents/SharedFrameworks/SwiftBuild.framework/PlugIns/SWBBuildService.bundle/Contents/MacOS/SWBBuildService",
+                buildSystem = BuildSystem.XCODE,
+                runtime = ProcessRuntime.NATIVE,
+                physicalFootprintBytes = 405L * 1024L * 1024L,
+                diskReadBytes = 148L * 1024L * 1024L,
+                diskWriteBytes = 64L * 1024L * 1024L,
+            ),
+            process(
+                8140,
+                ProcessType.XCODE_COMPILER,
+                "ios-app",
+                280,
+                0,
+                55.0,
+                now - 32 * 1_000,
+                "/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swift-frontend -c App.swift",
+                parentPid = 8102,
+                buildSystem = BuildSystem.XCODE,
+                runtime = ProcessRuntime.NATIVE,
+                toolchain = Toolchain.SWIFT,
+                physicalFootprintBytes = 265L * 1024L * 1024L,
+                diskReadBytes = 92L * 1024L * 1024L,
+                diskWriteBytes = 38L * 1024L * 1024L,
+            ),
+            process(
+                9204,
+                ProcessType.KOTLIN_TOOLCHAIN,
+                "amper-cli",
+                400,
+                230,
+                14.0,
+                now - 2 * 60 * 1_000,
+                "java -Xmx1024m org.jetbrains.amper.cli.MainKt build",
+                buildSystem = BuildSystem.AMPER,
+                runtime = ProcessRuntime.JVM,
+                toolchain = Toolchain.KOTLIN,
             ),
         )
         val endMs = 1_700_000_060_000L
@@ -312,35 +362,56 @@ internal object SampleUi {
         command: String,
         automated: Boolean = false,
         parentPid: Long = 1,
+        buildSystem: BuildSystem = BuildSystem.fallback(type),
+        runtime: ProcessRuntime = ProcessRuntime.fallback(type),
+        toolchain: Toolchain = Toolchain.fallback(type),
+        physicalFootprintBytes: Long? = null,
+        diskReadBytes: Long? = null,
+        diskWriteBytes: Long? = null,
     ): GradleProcess {
-        val maxHeap = when (type) {
-            ProcessType.GRADLE_DAEMON, ProcessType.BAZEL_SERVER -> 4096L
-            ProcessType.GRADLE_WORKER, ProcessType.BAZEL_WORKER -> 1024L
-            ProcessType.BAZEL_TEST -> 768L
-            else -> 1536L
+        val isJvm = runtime == ProcessRuntime.JVM
+        val maxHeap = if (!isJvm) {
+            null
+        } else {
+            when (type) {
+                ProcessType.GRADLE_DAEMON, ProcessType.BAZEL_SERVER -> 4096L
+                ProcessType.GRADLE_WORKER, ProcessType.BAZEL_WORKER, ProcessType.KOTLIN_TOOLCHAIN -> 1024L
+                ProcessType.BAZEL_TEST -> 768L
+                else -> 1536L
+            }
         }
         return GradleProcess(
             pid = pid,
             parentPid = parentPid,
             type = type,
+            buildSystem = buildSystem,
+            runtime = runtime,
+            toolchain = toolchain,
             commandLine = command,
             workingDirectory = "$SAFE_ROOT/$project",
             projectPath = "$SAFE_ROOT/$project",
             cpuPercent = cpu,
             rssMemoryMb = rss,
             maxHeapMb = maxHeap,
-            minHeapMb = 256,
-            gc = "G1",
+            minHeapMb = if (isJvm) 256 else null,
+            gc = if (isJvm) "G1" else null,
+            physicalFootprintBytes = physicalFootprintBytes,
+            diskReadBytes = diskReadBytes,
+            diskWriteBytes = diskWriteBytes,
             startTimeMs = startedAt,
             status = "RUNNING",
             automated = automated,
-            liveHeap = LiveJvmHeap(
-                usedMb = heapUsedMb,
-                committedMb = (heapUsedMb * 1.2).toLong(),
-                maxMb = maxHeap,
-                sampledAtMs = startedAt,
-                available = true,
-            ),
+            liveHeap = if (isJvm && heapUsedMb > 0 && maxHeap != null) {
+                LiveJvmHeap(
+                    usedMb = heapUsedMb,
+                    committedMb = (heapUsedMb * 1.2).toLong(),
+                    maxMb = maxHeap,
+                    sampledAtMs = startedAt,
+                    available = true,
+                )
+            } else {
+                null
+            },
         )
     }
 

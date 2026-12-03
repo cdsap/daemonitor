@@ -43,6 +43,9 @@ type Options struct {
 	Project            string
 	Status             string
 	Ecosystem          string
+	BuildSystem        string
+	Runtime            string
+	Toolchain          string
 	IncludeLogs        bool
 	IncludeProjectPath bool
 	Watch              bool
@@ -68,6 +71,9 @@ var flagsWithValue = map[string]bool{
 	"-project": true, "--project": true,
 	"-status": true, "--status": true,
 	"-ecosystem": true, "--ecosystem": true,
+	"-build-system": true, "--build-system": true,
+	"-runtime": true, "--runtime": true,
+	"-toolchain": true, "--toolchain": true,
 	"-include-logs": false, "--include-logs": false,
 	"-include-project-path": false, "--include-project-path": false,
 	"-until": true, "--until": true,
@@ -125,7 +131,10 @@ func ParseArgs(argv []string) (Options, error) {
 	fs.Int64Var(&opts.PID, "pid", 0, "Filter by process or daemon PID")
 	fs.StringVar(&opts.Project, "project", "", "Filter by project path or name")
 	fs.StringVar(&opts.Status, "status", "", "Filter builds by final status")
-	fs.StringVar(&opts.Ecosystem, "ecosystem", "", "Filter by ecosystem (xcode, gradle, bazel)")
+	fs.StringVar(&opts.Ecosystem, "ecosystem", "", "Filter by ecosystem (xcode, gradle, bazel, amper)")
+	fs.StringVar(&opts.BuildSystem, "build-system", "", "Filter by build system (gradle, bazel, xcode, amper, unknown)")
+	fs.StringVar(&opts.Runtime, "runtime", "", "Filter by process runtime (jvm, native, unknown)")
+	fs.StringVar(&opts.Toolchain, "toolchain", "", "Filter by toolchain (java, kotlin, swift, clang, cpp, go, rust, unknown)")
 	fs.BoolVar(&opts.IncludeLogs, "include-logs", false, "Include retained build log snippets")
 	fs.BoolVar(&opts.IncludeProjectPath, "include-project-path", false, "Include full project paths in exports")
 	fs.BoolVar(&opts.Watch, "watch", false, "Continuously refresh a non-interactive ps snapshot")
@@ -155,6 +164,27 @@ func ParseArgs(argv []string) (Options, error) {
 	}
 	if opts.Limit < 0 || opts.PID < 0 || opts.Since < 0 || opts.Since > maxQueryWindow || opts.Until < 0 || opts.FailOnRSS < 0 || opts.PollInterval <= 0 {
 		return opts, fmt.Errorf("limits, durations, and pid must be non-negative; --since must be at most 168h; poll interval must be positive")
+	}
+	if opts.BuildSystem != "" {
+		bs, ok := model.ParseBuildSystemFilter(opts.BuildSystem)
+		if !ok {
+			return opts, fmt.Errorf("invalid --build-system %q (want gradle, bazel, xcode, amper, or unknown)", opts.BuildSystem)
+		}
+		opts.BuildSystem = string(bs)
+	}
+	if opts.Runtime != "" {
+		rt, ok := model.ParseRuntimeFilter(opts.Runtime)
+		if !ok {
+			return opts, fmt.Errorf("invalid --runtime %q (want jvm, native, or unknown)", opts.Runtime)
+		}
+		opts.Runtime = string(rt)
+	}
+	if opts.Toolchain != "" {
+		tc, ok := model.ParseToolchainFilter(opts.Toolchain)
+		if !ok {
+			return opts, fmt.Errorf("invalid --toolchain %q (want java, kotlin, swift, clang, cpp, go, rust, or unknown)", opts.Toolchain)
+		}
+		opts.Toolchain = string(tc)
 	}
 	if len(fs.Args()) > 0 {
 		return opts, fmt.Errorf("unexpected arguments: %v", fs.Args())
@@ -337,7 +367,14 @@ func runOneShot(ctx context.Context, opts Options, cmd string, args []string, st
 		if limit == 0 {
 			limit = 200
 		}
-		hist, err := c.HistoryFiltered(ctx, client.HistoryQuery{SinceMs: sinceMs, Limit: limit, PID: opts.PID})
+		hist, err := c.HistoryFiltered(ctx, client.HistoryQuery{
+			SinceMs:     sinceMs,
+			Limit:       limit,
+			PID:         opts.PID,
+			BuildSystem: opts.BuildSystem,
+			Runtime:     opts.Runtime,
+			Toolchain:   opts.Toolchain,
+		})
 		if err != nil {
 			fmt.Fprintf(stderr, "daemonitor-cli: %v\n", err)
 			return 1
@@ -724,14 +761,23 @@ func historySince(opts Options) time.Time {
 }
 
 func filterProcesses(items []model.Process, opts Options) []model.Process {
-	out := items[:0]
+	out := make([]model.Process, 0, len(items))
 	needle := strings.ToLower(opts.Project)
 	eco := strings.ToLower(strings.TrimSpace(opts.Ecosystem))
 	for _, p := range items {
 		if opts.PID > 0 && int64(p.PID) != opts.PID {
 			continue
 		}
-		if eco != "" && !matchesProcessEcosystem(p.Type, eco) {
+		if eco != "" && !matchesProcessEcosystem(p, eco) {
+			continue
+		}
+		if opts.BuildSystem != "" && string(p.EffectiveBuildSystem()) != opts.BuildSystem {
+			continue
+		}
+		if opts.Runtime != "" && string(p.EffectiveRuntime()) != opts.Runtime {
+			continue
+		}
+		if opts.Toolchain != "" && string(p.EffectiveToolchain()) != opts.Toolchain {
 			continue
 		}
 		if needle != "" && !strings.Contains(strings.ToLower(render.ProjectName(p)), needle) && !strings.Contains(strings.ToLower(p.CommandLine), needle) {
@@ -742,17 +788,11 @@ func filterProcesses(items []model.Process, opts Options) []model.Process {
 	return out
 }
 
-func matchesProcessEcosystem(procType, eco string) bool {
-	switch eco {
-	case "xcode":
-		return strings.HasPrefix(procType, "XCODE_")
-	case "bazel":
-		return strings.HasPrefix(procType, "BAZEL_")
-	case "gradle":
-		return !strings.HasPrefix(procType, "XCODE_") && !strings.HasPrefix(procType, "BAZEL_")
-	default:
-		return true
+func matchesProcessEcosystem(p model.Process, eco string) bool {
+	if bs, ok := model.ParseBuildSystemFilter(eco); ok {
+		return p.EffectiveBuildSystem() == bs
 	}
+	return true
 }
 
 func filterLogs(items []logs.DaemonLog, opts Options) []logs.DaemonLog {

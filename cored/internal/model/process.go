@@ -17,8 +17,11 @@ type Process struct {
 	SubtreeCPUPercent          *float64 `json:"subtree_cpu_percent,omitempty"`
 	ActiveWorkerCount          int      `json:"active_worker_count"`
 	ActiveSandboxedActionCount int      `json:"active_sandboxed_action_count"`
-	Type                       string   `json:"type"`
-	Name                       string   `json:"name"`
+	Type                       string         `json:"type"`
+	BuildSystem                BuildSystem    `json:"build_system,omitempty"`
+	Runtime                    ProcessRuntime `json:"runtime,omitempty"`
+	Toolchain                  Toolchain      `json:"toolchain,omitempty"`
+	Name                       string         `json:"name"`
 	CommandLine                string   `json:"command_line"`
 	WorkingDirectory           *string  `json:"working_directory"`
 	ProjectPath                *string  `json:"project_path"`

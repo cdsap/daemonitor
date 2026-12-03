@@ -36,6 +36,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.github.cdsap.daemonitor.domain.LiveMetricLabels
 import io.github.cdsap.daemonitor.domain.displayLabel
+import io.github.cdsap.daemonitor.domain.formatBytes
+import io.github.cdsap.daemonitor.domain.model.BuildSystem
 import io.github.cdsap.daemonitor.domain.model.GradleProcess
 import io.github.cdsap.daemonitor.ui.common.EmptyState
 import io.github.cdsap.daemonitor.ui.common.Radius
@@ -140,12 +142,46 @@ private fun VisualDashboard(
     onSelectProcess: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val sampledPids = remember(samples) { samples.flatMap { it.byPid.keys }.toSet() }
-    val chartProcesses = remember(range, state.processes, sampledPids) {
-        if (range == VisualTimeRange.LIVE) {
+    var selectedBuildSystem by remember { mutableStateOf<BuildSystem?>(null) }
+    val activeBuildSystems = remember(state.processes) {
+        val present = state.processes.map { it.buildSystem }.toSet()
+        BuildSystem.DISPLAY_ORDER.filter { it in present }
+    }
+    LaunchedEffect(activeBuildSystems) {
+        if (selectedBuildSystem != null && selectedBuildSystem !in activeBuildSystems) {
+            selectedBuildSystem = null
+        }
+    }
+    val filteredProcesses = remember(state.processes, selectedBuildSystem) {
+        if (selectedBuildSystem == null) {
             state.processes
         } else {
-            state.processes.filter { it.pid in sampledPids }
+            state.processes.filter { it.buildSystem == selectedBuildSystem }
+        }
+    }
+    val filteredPids = remember(filteredProcesses) { filteredProcesses.map { it.pid }.toSet() }
+    val filteredSamples = remember(samples, selectedBuildSystem, filteredPids) {
+        if (selectedBuildSystem == null) {
+            samples
+        } else {
+            samples.map { sample ->
+                val byPid = sample.byPid.filterKeys { it in filteredPids }
+                sample.copy(
+                    totalRssMb = byPid.values.sum(),
+                    byPid = byPid,
+                    heapLimitByPid = sample.heapLimitByPid.filterKeys { it in filteredPids },
+                    heapUsedByPid = sample.heapUsedByPid.filterKeys { it in filteredPids },
+                    extendedByPid = sample.extendedByPid.filterKeys { it in filteredPids },
+                )
+            }
+        }
+    }
+    val sampledPids = remember(filteredSamples) { filteredSamples.flatMap { it.byPid.keys }.toSet() }
+    val chartProcesses = remember(range, filteredProcesses, sampledPids) {
+        if (range == VisualTimeRange.LIVE) {
+            filteredProcesses
+        } else {
+            filteredProcesses.filter { it.pid in sampledPids }
         }
     }
     val sortedChartProcesses = remember(chartProcesses) {
@@ -154,23 +190,23 @@ private fun VisualDashboard(
     val availablePids = remember(sampledPids, chartProcesses) {
         sampledPids + chartProcesses.map { it.pid }
     }
-    val defaultPid = remember(samples, state.processes) {
-        state.processes.maxByOrNull { it.rssMemoryMb }?.pid
-            ?: samples.firstOrNull()?.byPid?.keys?.firstOrNull()
+    val defaultPid = remember(filteredSamples, filteredProcesses) {
+        filteredProcesses.maxByOrNull { it.rssMemoryMb }?.pid
+            ?: filteredSamples.firstOrNull()?.byPid?.keys?.firstOrNull()
     }
     LaunchedEffect(availablePids, defaultPid) {
         if (selectedPid !in availablePids) defaultPid?.let(onSelectProcess)
     }
     var metricMode by remember { mutableStateOf(VisualMetricMode.MEMORY) }
-    val selected = remember(state.processes, selectedPid) {
-        state.processes.firstOrNull { it.pid == selectedPid }
+    val selected = remember(filteredProcesses, selectedPid) {
+        filteredProcesses.firstOrNull { it.pid == selectedPid }
     }
     val resolvedPid = selected?.pid ?: selectedPid ?: defaultPid
-    val windowEndMs = samples.lastOrNull()?.atMs
+    val windowEndMs = filteredSamples.lastOrNull()?.atMs
     val windowDurationMs = range.durationMs ?: VisualChartModel.DEFAULT_TIMELINE_WINDOW_MS
-    val fullChart = remember(samples, chartProcesses, windowEndMs, windowDurationMs, range) {
+    val fullChart = remember(filteredSamples, chartProcesses, windowEndMs, windowDurationMs, range) {
         VisualChartModel.timelineChart(
-            samples = samples,
+            samples = filteredSamples,
             processes = chartProcesses,
             windowEndMs = windowEndMs,
             windowDurationMs = windowDurationMs,
@@ -180,27 +216,27 @@ private fun VisualDashboard(
     val timelineChart = remember(fullChart, metricMode) {
         VisualChartModel.forMode(fullChart, metricMode)
     }
-    val selectedHeapUsed = remember(range, selected, selectedPid, samples) {
+    val selectedHeapUsed = remember(range, selected, selectedPid, filteredSamples) {
         if (range == VisualTimeRange.LIVE) {
-            selected?.let { LiveMetricLabels.liveHeapUsedDetail(it.liveHeap, it.type) }
+            selected?.let { LiveMetricLabels.liveHeapUsedDetail(it) }
         } else {
-            selectedPid?.let { pid -> samples.lastNotNullOrNull { it.heapUsedByPid[pid] } }?.let { "$it MB" }
+            selectedPid?.let { pid -> filteredSamples.lastNotNullOrNull { it.heapUsedByPid[pid] } }?.let { "$it MB" }
         } ?: LiveMetricLabels.HEAP_UNAVAILABLE_DETAIL
     }
-    val selectedHeapLimit = remember(range, selected, selectedPid, samples) {
+    val selectedHeapLimit = remember(range, selected, selectedPid, filteredSamples) {
         (if (range == VisualTimeRange.LIVE) {
             selected?.maxHeapMb
         } else {
-            selectedPid?.let { pid -> samples.lastNotNullOrNull { it.heapLimitByPid[pid] } }
+            selectedPid?.let { pid -> filteredSamples.lastNotNullOrNull { it.heapLimitByPid[pid] } }
         })?.let { "$it MB" } ?: LiveMetricLabels.HEAP_UNAVAILABLE_DETAIL
     }
-    val latestTotalRssMb = remember(samples, state.processes) {
-        samples.lastOrNull()?.totalRssMb ?: state.processes.sumOf { it.rssMemoryMb }
+    val latestTotalRssMb = remember(filteredSamples, filteredProcesses) {
+        filteredSamples.lastOrNull()?.totalRssMb ?: filteredProcesses.sumOf { it.rssMemoryMb }
     }
     val modes = VisualMetricMode.entries
-    val selectedRss = remember(selected, selectedPid, samples) {
+    val selectedRss = remember(selected, selectedPid, filteredSamples) {
         selected?.rssMemoryMb
-            ?: selectedPid?.let { pid -> samples.lastNotNullOrNull { it.byPid[pid] } }
+            ?: selectedPid?.let { pid -> filteredSamples.lastNotNullOrNull { it.byPid[pid] } }
     }
     val headline = when (metricMode) {
         VisualMetricMode.MEMORY ->
@@ -212,8 +248,13 @@ private fun VisualDashboard(
     val vitals = buildString {
         append("PID ${resolvedPid ?: "—"}")
         append(" · RSS ${selectedRss?.let { "$it MB" } ?: "—"}")
-        append(" · Heap $selectedHeapUsed")
-        append(" · Limit $selectedHeapLimit")
+        if (selected == null || selected.isJvm) {
+            append(" · Heap $selectedHeapUsed")
+            append(" · Limit $selectedHeapLimit")
+        } else {
+            val footprint = selected.physicalFootprintBytes?.let(::formatBytes) ?: "—"
+            append(" · Footprint $footprint")
+        }
     }
 
     Column(
@@ -222,6 +263,30 @@ private fun VisualDashboard(
             .testTag("visual-dashboard"),
         verticalArrangement = Arrangement.spacedBy(Space.sm),
     ) {
+        if (activeBuildSystems.size > 1) {
+            Row(
+                modifier = Modifier.fillMaxWidth().testTag("visual-build-system-filter"),
+                horizontalArrangement = Arrangement.spacedBy(Space.xs),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                FilterChip(
+                    selected = selectedBuildSystem == null,
+                    onClick = { selectedBuildSystem = null },
+                    label = { Text("All") },
+                    shape = RoundedCornerShape(Radius.sm),
+                    modifier = Modifier.testTag("visual-filter-all"),
+                )
+                activeBuildSystems.forEach { bs ->
+                    FilterChip(
+                        selected = selectedBuildSystem == bs,
+                        onClick = { selectedBuildSystem = bs },
+                        label = { Text(bs.displayName()) },
+                        shape = RoundedCornerShape(Radius.sm),
+                        modifier = Modifier.testTag("visual-filter-${bs.name.lowercase()}"),
+                    )
+                }
+            }
+        }
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,

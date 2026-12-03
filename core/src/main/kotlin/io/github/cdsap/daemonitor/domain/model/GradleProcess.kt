@@ -112,6 +112,9 @@ data class GradleProcess(
     val pid: Long,
     val parentPid: Long,
     val type: ProcessType,
+    val buildSystem: BuildSystem = BuildSystem.fallback(type),
+    val runtime: ProcessRuntime = ProcessRuntime.fallback(type),
+    val toolchain: Toolchain = Toolchain.fallback(type),
     val commandLine: String,
     val workingDirectory: String?,
     val projectPath: String?,
@@ -189,4 +192,6 @@ data class GradleProcess(
     /** Bazel `--output_base` and `--install_base` paths reported by `cored` for `BAZEL_SERVER`. */
     val bazelOutputBase: String? = null,
     val bazelInstallBase: String? = null,
-)
+) {
+    val isJvm: Boolean get() = runtime == ProcessRuntime.JVM
+}
