@@ -9,7 +9,6 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -17,6 +16,7 @@ import (
 
 	"github.com/cdsap/daemonitor/cored/internal/bazelprofile"
 	"github.com/cdsap/daemonitor/cored/internal/bep"
+	"github.com/cdsap/daemonitor/cored/internal/buildinfo"
 	"github.com/cdsap/daemonitor/cored/internal/builds"
 	"github.com/cdsap/daemonitor/cored/internal/heap"
 	"github.com/cdsap/daemonitor/cored/internal/ipc"
@@ -25,12 +25,10 @@ import (
 	"github.com/cdsap/daemonitor/cored/internal/observe"
 	"github.com/cdsap/daemonitor/cored/internal/platform"
 	"github.com/cdsap/daemonitor/cored/internal/poll"
+	"github.com/cdsap/daemonitor/cored/internal/runtimeconfig"
 	"github.com/cdsap/daemonitor/cored/internal/sessions"
 	"github.com/cdsap/daemonitor/cored/internal/store"
 )
-
-// Version is overridden by release builds with Go's -ldflags -X option.
-var Version = "1.4.0"
 
 // Server exposes a tiny HTTP API over local IPC (Unix socket or Windows named pipe).
 type Server struct {
@@ -75,65 +73,45 @@ const (
 	fastPollInterval       = time.Second
 )
 
-func NewServer(socketPath, dbPath string, interval, retention time.Duration, gradleUserHome string) (*Server, error) {
-	if interval <= 0 {
-		interval = observe.DefaultCadences().ProcessOS
-	}
-	st, err := store.Open(dbPath)
-	if err != nil {
+// Dependencies are supplied by the runtime composition root. The server owns
+// their lifetime after construction succeeds.
+type Dependencies struct {
+	Collector *poll.Collector
+	Logs      *logs.Watcher
+	BazelLogs *logs.BazelWatcher
+	BEP       *bep.Watcher
+	Profiles  *bazelprofile.Watcher
+	Store     *store.Store
+	Agg       *builds.Aggregator
+	Sessions  *sessions.BuildSessionRegistry
+}
+
+func NewServer(cfg runtimeconfig.Config, deps Dependencies) (*Server, error) {
+	if err := cfg.Validate(); err != nil {
 		return nil, err
 	}
-	collector := poll.NewCollector()
-	if interval > 0 {
-		collector.PollInterval = interval
-		collector.Cadences.ProcessOS = interval
+	if deps.Collector == nil || deps.Store == nil || deps.Logs == nil || deps.BazelLogs == nil || deps.BEP == nil || deps.Profiles == nil || deps.Agg == nil || deps.Sessions == nil {
+		return nil, fmt.Errorf("server dependencies must be nonnil")
 	}
-	bepWatcher := bep.NewWatcher()
-	bepWatcher.SkipProcessScan = true
-	collector.BazelClientObserved = bepWatcher.ObserveProcess
-	// Local/dev assist: absolute JSON BEP paths already emitted by the user,
-	// separated by the OS path-list separator (":" on Unix, ";" on Windows).
-	// Daemonitor never enables BEP itself. Example:
-	// DAEMONITOR_BEP_WATCH=/tmp/bep.json:/tmp/other.json
-	if raw := strings.TrimSpace(os.Getenv("DAEMONITOR_BEP_WATCH")); raw != "" {
-		sinks := make([]bep.Sink, 0)
-		for _, p := range filepath.SplitList(raw) {
-			p = strings.TrimSpace(p)
-			if p == "" || !filepath.IsAbs(p) {
-				continue
-			}
-			sinks = append(sinks, bep.Sink{Path: filepath.Clean(p), Format: bep.FormatJSON})
-		}
-		if len(sinks) > 0 {
-			bepWatcher.ExtraPaths = func() []bep.Sink { return sinks }
-		}
-	}
-	s := &Server{
-		SocketPath:   socketPath,
-		DBPath:       dbPath,
-		Collector:    collector,
-		Logs:         logs.NewWatcher(gradleUserHome),
-		BazelLogs:    logs.NewBazelWatcher(),
-		BEP:          bepWatcher,
-		Profiles:     bazelprofile.NewWatcher(),
-		Store:        st,
-		Sessions:     sessions.NewBuildSessionRegistry(st, st),
-		Retention:    retention,
-		interval:     interval,
-		baseInterval: interval,
-		hostInterval: collector.Cadences.Host,
+	return &Server{
+		SocketPath:   cfg.SocketPath,
+		DBPath:       cfg.DBPath,
+		Collector:    deps.Collector,
+		Logs:         deps.Logs,
+		BazelLogs:    deps.BazelLogs,
+		BEP:          deps.BEP,
+		Profiles:     deps.Profiles,
+		Store:        deps.Store,
+		Sessions:     deps.Sessions,
+		Agg:          deps.Agg,
+		Retention:    cfg.Retention,
+		interval:     cfg.Cadences.ProcessOS,
+		baseInterval: cfg.Cadences.ProcessOS,
+		hostInterval: cfg.Cadences.Host,
 		last:         model.Snapshot{Processes: []model.Process{}},
 		prevActive:   map[int64]struct{}{},
 		passiveXcode: map[passiveXcodeKey]string{},
-	}
-	s.Agg = builds.NewAggregator(
-		func(pid, startMs, endMs int64) []builds.Sample {
-			return st.SamplesAsBuildSamples(pid, startMs, endMs)
-		},
-		nil,
-		builds.DefaultLogSnippetLimit,
-	)
-	return s, nil
+	}, nil
 }
 
 func (s *Server) Run(ctx context.Context) error {
@@ -433,7 +411,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
 		PersistenceError:   persistenceError,
 		ProcessSampledAtMs: sampledAt,
 		Status:             "ok",
-		Version:            Version,
+		Version:            buildinfo.Version,
 		Socket:             s.SocketPath,
 		SampleCount:        n,
 		DBPath:             s.DBPath,

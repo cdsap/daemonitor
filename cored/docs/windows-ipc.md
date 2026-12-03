@@ -22,7 +22,7 @@ HTTP `/v1/*` routes are unchanged; only the listener/dialer differs. The `-socke
 
 - Shared interface: `cored/internal/ipc.Transport` (`Listen` / `Dial`)
 - Platform backends: `platform_unix.go` / `platform_windows.go`
-- Defaults: `store.DefaultSocketPath()`
+- Defaults: `paths.DefaultSocketPath()`
 
 Autostart (`bootstrap.Connect`) skips creating a filesystem parent directory when the
 endpoint is a named pipe; health still polls `/v1/health` over the same transport.

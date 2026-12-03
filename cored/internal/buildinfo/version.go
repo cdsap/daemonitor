@@ -1,0 +1,5 @@
+// Package buildinfo owns the release identity shared by the CLI and core.
+package buildinfo
+
+// Version is overridden by release builds with Go's -ldflags -X option.
+var Version = "1.4.0"

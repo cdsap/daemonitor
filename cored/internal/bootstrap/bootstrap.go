@@ -11,7 +11,7 @@ import (
 
 	"github.com/cdsap/daemonitor/cored/internal/client"
 	"github.com/cdsap/daemonitor/cored/internal/ipc"
-	"github.com/cdsap/daemonitor/cored/internal/store"
+	"github.com/cdsap/daemonitor/cored/internal/paths"
 )
 
 const defaultWaitHealthy = 5 * time.Second
@@ -38,11 +38,11 @@ type Result struct {
 func Connect(ctx context.Context, opts Options) (Result, error) {
 	socket := opts.Socket
 	if socket == "" {
-		socket = store.DefaultSocketPath()
+		socket = paths.DefaultSocketPath()
 	}
 	dbPath := opts.DBPath
 	if dbPath == "" {
-		dbPath = store.DefaultWatcherDBPath()
+		dbPath = paths.DefaultWatcherDBPath()
 	}
 	wait := opts.Wait
 	if wait <= 0 {

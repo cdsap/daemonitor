@@ -14,7 +14,7 @@ version = "1.4.0"
 
 val nativePackageVersion = "1.4.0"
 val nativeVersionLdflags =
-    "-s -w -X github.com/cdsap/daemonitor/cored/internal/api.Version=$nativePackageVersion"
+    "-s -w -X github.com/cdsap/daemonitor/cored/internal/buildinfo.Version=$nativePackageVersion"
 
 val distributionChannel = (findProperty("daemonitor.distribution") as String?)
     ?.trim()

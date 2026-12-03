@@ -1,7 +1,9 @@
-package store
+package paths
 
 import (
 	"path/filepath"
+	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/cdsap/daemonitor/cored/internal/ipc"
@@ -27,5 +29,34 @@ func TestDefaultSocketPathSelection(t *testing.T) {
 	linux := defaultSocketPath("linux", linuxSupport)
 	if filepath.Base(linux) != "daemonitor-core.sock" {
 		t.Fatalf("linux=%q", linux)
+	}
+}
+
+func TestDefaultWatcherDBPathEndsWithWatcherDB(t *testing.T) {
+	p := DefaultWatcherDBPath()
+	if filepath.Base(p) != "watcher.db" {
+		t.Fatalf("path=%q", p)
+	}
+	if filepath.Base(filepath.Dir(p)) != "Daemonitor" {
+		t.Fatalf("parent=%q", filepath.Dir(p))
+	}
+}
+
+func TestDefaultSocketPathBesideAppSupport(t *testing.T) {
+	sock := DefaultSocketPath()
+	if runtime.GOOS == "windows" {
+		if !ipc.IsNamedPipe(sock) {
+			t.Fatalf("sock=%q want named pipe", sock)
+		}
+		if !strings.Contains(sock, `daemonitor-core`) {
+			t.Fatalf("sock=%q", sock)
+		}
+		return
+	}
+	if filepath.Base(sock) != "daemonitor-core.sock" {
+		t.Fatalf("sock=%q", sock)
+	}
+	if filepath.Dir(sock) != DefaultAppSupportDir() {
+		t.Fatalf("dir=%q want %q", filepath.Dir(sock), DefaultAppSupportDir())
 	}
 }

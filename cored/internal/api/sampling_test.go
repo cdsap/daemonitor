@@ -8,13 +8,17 @@ import (
 	"time"
 
 	"github.com/cdsap/daemonitor/cored/internal/model"
+	"github.com/cdsap/daemonitor/cored/internal/poll"
+	"github.com/cdsap/daemonitor/cored/internal/store"
 )
 
 func TestSamplingReadinessAndEffectiveSettings(t *testing.T) {
-	s, err := NewServer("unused", filepath.Join(t.TempDir(), "sampling.db"), 350*time.Millisecond, time.Hour, t.TempDir())
+	st, err := store.Open(filepath.Join(t.TempDir(), "sampling.db"))
 	if err != nil {
 		t.Fatal(err)
 	}
+	s := &Server{Store: st, Collector: poll.NewCollector()}
+	s.Collector.Cadences.ProcessOS = 350 * time.Millisecond
 	defer s.Store.Close()
 	defer s.Collector.Close()
 	health := func() model.Health {

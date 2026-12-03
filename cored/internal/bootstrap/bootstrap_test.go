@@ -10,8 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cdsap/daemonitor/cored/internal/api"
+	"github.com/cdsap/daemonitor/cored/internal/app"
 	"github.com/cdsap/daemonitor/cored/internal/ipctest"
+	"github.com/cdsap/daemonitor/cored/internal/runtimeconfig"
 )
 
 func TestConnectAutostartDisabled(t *testing.T) {
@@ -72,7 +73,10 @@ func TestConnectToRunningServer(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	srv, err := api.NewServer(sock, db, 200*time.Millisecond, time.Hour, t.TempDir())
+	cfg := runtimeconfig.Default()
+	cfg.SocketPath, cfg.DBPath, cfg.GradleUserHome = sock, db, t.TempDir()
+	cfg.Cadences.ProcessOS, cfg.Retention = 200*time.Millisecond, time.Hour
+	srv, err := app.New(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -133,4 +137,58 @@ func TestConnectWrapsErrorsAndUsesCustomStderr(t *testing.T) {
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("expected wrapped context.Canceled, got %v", err)
 	}
+}
+
+func TestConnectAutostartsConfiguredRuntime(t *testing.T) {
+	cfg := runtimeconfig.Default()
+	cfg.SocketPath = ipctest.TempEndpoint(t, "auto")
+	cfg.DBPath = filepath.Join(t.TempDir(), "watcher.db")
+	cfg.GradleUserHome = t.TempDir()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan error, 1)
+	started := false
+	t.Cleanup(func() {
+		if !started {
+			return
+		}
+		cancel()
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Errorf("Run: %v", err)
+			}
+		case <-time.After(5 * time.Second):
+			t.Error("Run did not stop")
+		}
+	})
+	var stderr bytes.Buffer
+	res, err := Connect(ctx, Options{
+		Socket: cfg.SocketPath, DBPath: cfg.DBPath, Autostart: true, Wait: time.Second,
+		FindBinary: func() (string, error) { return "packaged-core", nil },
+		StartCore: func(binary, socket, db string) error {
+			if binary != "packaged-core" || socket != cfg.SocketPath || db != cfg.DBPath {
+				t.Fatalf("start args=%q %q %q", binary, socket, db)
+			}
+			srv, err := app.New(cfg)
+			if err != nil {
+				return err
+			}
+			started = true
+			go func() { done <- srv.Run(ctx) }()
+			return nil
+		},
+		Stderr: &stderr,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !res.Started || res.Socket != cfg.SocketPath {
+		t.Fatalf("result=%+v", res)
+	}
+	h, err := res.Client.Health(ctx)
+	if err != nil || h.DBPath != cfg.DBPath {
+		t.Fatalf("health=%+v err=%v", h, err)
+	}
+	res.Client.HTTP.CloseIdleConnections()
 }
