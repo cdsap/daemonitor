@@ -60,11 +60,8 @@ object LiveMetricLabels {
     fun isLiveHeapProbed(process: GradleProcess): Boolean =
         process.runtime == ProcessRuntime.JVM && isLiveHeapProbedType(process.type)
 
-    fun isJvmProcess(process: GradleProcess): Boolean =
-        process.runtime == ProcessRuntime.JVM
-
     fun isLiveHeapProbedType(type: ProcessType): Boolean = when (type) {
-        // Matches cored poll.ShouldProbeLiveHeap for Bazel + daemon JVMs. Gradle workers stay
+        // Matches cored poll.ShouldProbeLiveHeapForProcess for Bazel + daemon JVMs. Gradle workers stay
         // unprobed on the Desktop Attach path (issue #159) even though cored may probe them.
         ProcessType.GRADLE_DAEMON,
         ProcessType.KOTLIN_DAEMON,
@@ -74,15 +71,6 @@ object LiveMetricLabels {
         ProcessType.BAZEL_WORKER,
         -> true
         else -> false
-    }
-
-    fun isJvmProcessType(type: ProcessType): Boolean = when (type) {
-        ProcessType.XCODE_BUILD,
-        ProcessType.XCODE_BUILD_SERVICE,
-        ProcessType.XCODE_COMPILER,
-        ProcessType.XCODE_TOOL,
-        -> false
-        else -> true
     }
 
     private fun unprobedTypePhrase(type: ProcessType): String = when (type) {

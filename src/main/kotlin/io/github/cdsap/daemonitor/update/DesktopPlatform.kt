@@ -7,25 +7,6 @@ enum class DesktopPlatform(val metadataName: String) {
     UNKNOWN("unknown"),
     ;
 
-    val installerExtension: String
-        get() = when (this) {
-            MACOS -> "dmg"
-            WINDOWS -> "msi"
-            LINUX -> "deb"
-            UNKNOWN -> ""
-        }
-
-    val updatePackageExtension: String
-        get() = when (this) {
-            MACOS, WINDOWS -> "zip"
-            LINUX -> "tar.gz"
-            UNKNOWN -> ""
-        }
-
-    /** Legacy Phase 1 suffix without architecture. */
-    val legacyInstallerSuffix: String
-        get() = "-$metadataName.$installerExtension"
-
     companion object {
         fun current(osName: String = System.getProperty("os.name")): DesktopPlatform {
             val normalized = osName.lowercase()

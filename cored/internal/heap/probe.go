@@ -138,14 +138,6 @@ func NewProber() *Prober {
 	}
 }
 
-// LookPathWithJDKDir resolves a JDK tool before JAVA_HOME and PATH.
-func LookPathWithJDKDir(jdkDir, name string) (string, error) {
-	if path := findJDKTool(jdkDir, name); path != "" {
-		return path, nil
-	}
-	return LookPathWithJavaHome(name)
-}
-
 func (p *Prober) lookPath(ctx context.Context, pid int32, name string) (string, error) {
 	if p != nil && p.LookPath != nil {
 		return p.LookPath(name)

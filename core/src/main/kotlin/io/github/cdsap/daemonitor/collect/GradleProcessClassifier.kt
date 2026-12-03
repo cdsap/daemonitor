@@ -55,15 +55,6 @@ object GradleProcessClassifier {
         }
     }
 
-    fun isXcodeType(type: ProcessType): Boolean = when (type) {
-        ProcessType.XCODE_BUILD,
-        ProcessType.XCODE_BUILD_SERVICE,
-        ProcessType.XCODE_COMPILER,
-        ProcessType.XCODE_TOOL,
-        -> true
-        else -> false
-    }
-
     /**
      * Classifies an Xcode build-execution process from its command line (mirrors Go `ClassifyXcode`).
      * Excludes interactive `Xcode.app` GUI and unscoped generic compilers/tools.

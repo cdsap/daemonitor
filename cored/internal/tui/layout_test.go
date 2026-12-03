@@ -156,13 +156,13 @@ func TestColumnLayoutsFitTheirThresholds(t *testing.T) {
 			if grouped {
 				gutter += treeMarkerWidth
 			}
-			cols := columnsFor(w, gutter)
+			cols := selectColumns(w, gutter, columnLayouts)
 			if len(cols.ids) > 6 && gutter+cols.fixedWidth()+cols.projectWidth > w {
 				t.Fatalf("width %d grouped=%v: layout of %d columns overflows", w, grouped, len(cols.ids))
 			}
 		}
 	}
-	if n := len(columnsForWidth(170).ids); n != len(columnLayouts[0]) {
+	if n := len(selectColumns(170, len(rowPrefix), columnLayouts).ids); n != len(columnLayouts[0]) {
 		t.Fatalf("170 columns should show the full layout, got %d columns", n)
 	}
 }

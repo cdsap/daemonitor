@@ -1,7 +1,6 @@
 package bep
 
 import (
-	"bufio"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -14,41 +13,6 @@ import (
 // Match the JSON reader's event limit without pulling in Bazel's generated
 // protobuf graph. Unknown fields are skipped using the protobuf wire encoding.
 const maxBinaryEventSize = 8 * 1024 * 1024
-
-// ParseBinaryStream reads Bazel's varint-length-delimited BuildEvent stream,
-// retaining post-finished events such as buildMetrics through lastMessage/EOF.
-// EOF inside a frame is incomplete, rather than evidence of a build outcome.
-func ParseBinaryStream(r io.Reader) ([]builds.Build, error) {
-	reader := bufio.NewReader(r)
-	state := &partial{sourceFormat: string(FormatBinary)}
-	var closed []builds.Build
-	for {
-		size, err := binary.ReadUvarint(reader)
-		if errors.Is(err, io.EOF) {
-			return closed, nil
-		}
-		if err != nil {
-			return closed, err
-		}
-		if size > maxBinaryEventSize {
-			return closed, fmt.Errorf("BEP event exceeds %d bytes", maxBinaryEventSize)
-		}
-		event := make([]byte, int(size))
-		if _, err := io.ReadFull(reader, event); err != nil {
-			return closed, err
-		}
-		b, ok, err := applyBinaryEvent(state, event)
-		if err != nil {
-			return closed, err
-		}
-		if ok {
-			closed = coalesceBuilds(closed, b)
-		}
-		if state.lastMessage {
-			*state = partial{ambientEnvNames: state.ambientEnvNames, sourceFormat: string(FormatBinary)}
-		}
-	}
-}
 
 // ConsumeBinaryBytes retains incomplete length prefixes and payloads verbatim
 // until a later poll. Malformed payloads invalidate the current invocation, but

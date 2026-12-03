@@ -206,13 +206,13 @@ func TestSnapshotLoadedMessageUpdatesConnectionState(t *testing.T) {
 }
 
 func TestAdaptiveColumns(t *testing.T) {
-	if n := len(columnsForWidth(120).ids); n < 11 {
+	if n := len(selectColumns(120, len(rowPrefix), columnLayouts).ids); n < 11 {
 		t.Fatalf("wide columns=%d", n)
 	}
-	if n := len(columnsForWidth(90).ids); n != 8 {
+	if n := len(selectColumns(90, len(rowPrefix), columnLayouts).ids); n != 8 {
 		t.Fatalf("medium columns=%d", n)
 	}
-	if n := len(columnsForWidth(70).ids); n != 6 {
+	if n := len(selectColumns(70, len(rowPrefix), columnLayouts).ids); n != 6 {
 		t.Fatalf("narrow columns=%d", n)
 	}
 }
@@ -631,7 +631,7 @@ func TestFormatRowUsesLiveHeapValues(t *testing.T) {
 	used := int64(512)
 	committed := int64(1024)
 	p := model.Process{PID: 9, HeapUsedMB: &used, HeapCommittedMB: &committed}
-	row := formatRow(p, columnSet{ids: []columnID{colHeapUsed, colHeapCmt}}, fixedNow().UnixMilli())
+	row := formatRowStyled(p, columnSet{ids: []columnID{colHeapUsed, colHeapCmt}}, fixedNow().UnixMilli(), true, false)
 	if !strings.Contains(row, "512 MB") || !strings.Contains(row, "1 GB") {
 		t.Fatalf("row=%q missing live heap values", row)
 	}
@@ -639,7 +639,7 @@ func TestFormatRowUsesLiveHeapValues(t *testing.T) {
 
 func TestFormatRowIncludesExtendedColumns(t *testing.T) {
 	threads, used, max := int64(12), int64(512), int64(1024)
-	row := formatRow(model.Process{ThreadCount: &threads, HeapUsedMB: &used, HeapMaxMB: &max, MetaspaceUsedMB: &used}, columnSet{ids: []columnID{colThreads, colHeapPercent, colMetaspace}}, fixedNow().UnixMilli())
+	row := formatRowStyled(model.Process{ThreadCount: &threads, HeapUsedMB: &used, HeapMaxMB: &max, MetaspaceUsedMB: &used}, columnSet{ids: []columnID{colThreads, colHeapPercent, colMetaspace}}, fixedNow().UnixMilli(), true, false)
 	for _, want := range []string{"12", "50.0%", "512 MB"} {
 		if !strings.Contains(row, want) {
 			t.Fatalf("row=%q missing %q", row, want)
@@ -831,7 +831,7 @@ func TestDetailsShowNativeMemoryUnavailableAsNA(t *testing.T) {
 
 func TestFormatRowIncludesGarbageCollector(t *testing.T) {
 	gc := "G1"
-	row := formatRow(model.Process{GC: &gc}, columnSet{ids: []columnID{colGC}}, fixedNow().UnixMilli())
+	row := formatRowStyled(model.Process{GC: &gc}, columnSet{ids: []columnID{colGC}}, fixedNow().UnixMilli(), true, false)
 	if !strings.Contains(row, "G1") {
 		t.Fatalf("row=%q missing GC type", row)
 	}
@@ -839,11 +839,11 @@ func TestFormatRowIncludesGarbageCollector(t *testing.T) {
 
 func TestFormatRowIncludesGCTimeColumns(t *testing.T) {
 	young, total := 1.234, 7.035
-	row := formatRow(model.Process{YoungGCTimeSeconds: &young, TotalGCTimeSeconds: &total}, columnSet{ids: []columnID{colYoungGCTime, colTotalGCTime}}, fixedNow().UnixMilli())
+	row := formatRowStyled(model.Process{YoungGCTimeSeconds: &young, TotalGCTimeSeconds: &total}, columnSet{ids: []columnID{colYoungGCTime, colTotalGCTime}}, fixedNow().UnixMilli(), true, false)
 	if !strings.Contains(row, "1.234 s") || !strings.Contains(row, "7.035 s") {
 		t.Fatalf("row=%q missing GC times", row)
 	}
-	row = formatRow(model.Process{}, columnSet{ids: []columnID{colYoungGCTime, colTotalGCTime}}, fixedNow().UnixMilli())
+	row = formatRowStyled(model.Process{}, columnSet{ids: []columnID{colYoungGCTime, colTotalGCTime}}, fixedNow().UnixMilli(), true, false)
 	if !strings.Contains(row, "—") {
 		t.Fatalf("row=%q missing unavailable GC time", row)
 	}
@@ -851,7 +851,7 @@ func TestFormatRowIncludesGCTimeColumns(t *testing.T) {
 
 func TestFormatRowIncludesProcessSignals(t *testing.T) {
 	p := model.Process{PID: 9, RSSMemoryMB: render.MemoryCritMB, Automated: true}
-	row := formatRow(p, columnSet{ids: []columnID{colType, colPID, colRSS, colProject}}, fixedNow().UnixMilli())
+	row := formatRowStyled(p, columnSet{ids: []columnID{colType, colPID, colRSS, colProject}}, fixedNow().UnixMilli(), true, false)
 	if !strings.Contains(row, "CRIT MEM") || !strings.Contains(row, "AUTOMATED") {
 		t.Fatalf("row=%q missing process signals", row)
 	}
@@ -859,7 +859,7 @@ func TestFormatRowIncludesProcessSignals(t *testing.T) {
 
 func TestFormatRowKeepsTableColumnsAlignedWithMemorySignal(t *testing.T) {
 	cols := columnSet{ids: []columnID{colType, colPID, colRSS, colProject}}
-	row := formatRow(model.Process{PID: 9, Type: "GRADLE_DAEMON", RSSMemoryMB: render.MemoryWarnMB}, cols, fixedNow().UnixMilli())
+	row := formatRowStyled(model.Process{PID: 9, Type: "GRADLE_DAEMON", RSSMemoryMB: render.MemoryWarnMB}, cols, fixedNow().UnixMilli(), true, false)
 
 	if !strings.HasPrefix(row, "Gradle daemon") {
 		t.Fatalf("memory signal shifted table columns: row=%q", row)

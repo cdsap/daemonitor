@@ -12,14 +12,4 @@ class DesktopPlatformTest {
         assertEquals(DesktopPlatform.LINUX, DesktopPlatform.current("Linux"))
         assertEquals(DesktopPlatform.UNKNOWN, DesktopPlatform.current("Solaris"))
     }
-
-    @Test
-    fun `exposes installer and update package extensions`() {
-        assertEquals("dmg", DesktopPlatform.MACOS.installerExtension)
-        assertEquals("zip", DesktopPlatform.MACOS.updatePackageExtension)
-        assertEquals("msi", DesktopPlatform.WINDOWS.installerExtension)
-        assertEquals("zip", DesktopPlatform.WINDOWS.updatePackageExtension)
-        assertEquals("deb", DesktopPlatform.LINUX.installerExtension)
-        assertEquals("tar.gz", DesktopPlatform.LINUX.updatePackageExtension)
-    }
 }

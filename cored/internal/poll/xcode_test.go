@@ -134,7 +134,7 @@ func TestXcodeTypesNeverProbeJVMHeap(t *testing.T) {
 		poll.TypeXcodeCompiler,
 		poll.TypeXcodeTool,
 	} {
-		if poll.ShouldProbeLiveHeap(kind, "") {
+		if poll.ShouldProbeLiveHeapForProcess(kind, poll.ClassifyRuntime(kind, "", ""), "") {
 			t.Fatalf("%s must never trigger JVM heap probing", kind)
 		}
 	}
