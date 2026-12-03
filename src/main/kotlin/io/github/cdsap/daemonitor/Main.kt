@@ -39,11 +39,6 @@ import kotlinx.coroutines.withTimeoutOrNull
  * composition root, starts polling, and renders the tabbed UI. The Historical tab is wired in U8.
  */
 fun main(args: Array<String>) {
-    if (args.firstOrNull() == "--headless") {
-        val exitCode = HeadlessLauncher.run(args.drop(1).toTypedArray())
-        if (exitCode != 0) kotlin.system.exitProcess(exitCode)
-        return
-    }
     if (args.firstOrNull() == "--mcp") {
         DaemonitorMcpStdio.run()
         return
@@ -107,24 +102,13 @@ private fun launchDesktop(
             container = openedContainer
             service = createdService
         }
-        DaemonitorContent(
-            service = service,
-            onSwitchToHeadless = {
-                runCatching { HeadlessModeSwitcher.launch() }
-                    .onSuccess {
-                        shutdownDesktop()
-                        exitApplication()
-                    }
-                    .onFailure { it.printStackTrace() }
-            },
-        )
+        DaemonitorContent(service = service)
     }
 }
 
 @Composable
 internal fun DaemonitorContent(
     service: WatcherService?,
-    onSwitchToHeadless: () -> Unit = {},
 ) {
     if (service == null) {
         WatcherTheme {
@@ -143,7 +127,6 @@ internal fun DaemonitorContent(
         Surface(modifier = Modifier.fillMaxSize()) {
             val liveState by service.liveViewModel.state.collectAsState()
             AppScaffold(
-                onSwitchToHeadless = onSwitchToHeadless,
                 settingsNotificationCount = settingsState.updateNotificationCount,
                 mcpState = settingsState.mcpState,
                 liveContent = {

@@ -18,9 +18,9 @@ cored_pid=""
 rm -f "$SOCK" "$DB" "$CLI_ERR" "${DB}-wal" "${DB}-shm"
 
 echo "==> Building CLI installDist (embeds host-arch daemonitor-cored when go is available)"
-./gradlew :cli:installDist --no-daemon -q
+./gradlew stageNativeDaemonitorCli --no-daemon -q
 
-BIN="$REPO_ROOT/cli/build/install/daemonitor-cli/bin"
+BIN="$REPO_ROOT/build/native-cli-dist/bin"
 CORED="$BIN/daemonitor-cored"
 CLI="$BIN/daemonitor-cli"
 if [[ -x "$BIN/daemonitor-cored.exe" ]]; then

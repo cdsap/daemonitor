@@ -66,7 +66,7 @@ jobs:
         uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
 
       - name: Build and test CLI
-        run: ./gradlew :test --tests io.github.cdsap.daemonitor.ReleaseMetadataTest :cli:test buildDaemonitorGoCli --no-daemon --stacktrace
+        run: ./gradlew :test --tests io.github.cdsap.daemonitor.ReleaseMetadataTest :core-ipc:test buildDaemonitorGoCli --no-daemon --stacktrace
 
       - name: Stage CLI release archive(s)
         id: stage
@@ -259,9 +259,9 @@ jobs:
 
       - name: Smoke test packaged launcher
         run: |
-          output=$("${{ matrix.launcher }}" --headless --help)
+          output=$("${{ matrix.launcher }}" --help)
           printf '%s\n' "$output"
-          [[ "$output" == *"Usage: daemonitor --headless"* ]]
+          [[ "$output" == *"Usage: daemonitor [options]"* ]]
 
       - name: Verify bundled daemonitor-cored in app resources
         run: |

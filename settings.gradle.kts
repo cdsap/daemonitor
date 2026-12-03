@@ -1,6 +1,6 @@
 rootProject.name = "daemonitor"
 
-include(":core", ":cli", ":gradle-plugin")
+include(":core", ":core-ipc", ":gradle-plugin")
 
 pluginManagement {
     repositories {

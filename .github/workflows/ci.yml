@@ -68,7 +68,7 @@ jobs:
         uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4
 
       - name: Build CLI distribution
-        run: ./gradlew :cli:test :cli:distZip buildDaemonitorGoCli stageNativeDaemonitorCli --no-daemon --stacktrace
+        run: ./gradlew :core-ipc:test buildDaemonitorGoCli stageNativeDaemonitorCli --no-daemon --stacktrace
 
       - name: Package native Go CLI zip
         run: |
@@ -112,28 +112,6 @@ jobs:
           echo "- Archive: ${archive[0]}" >> "$GITHUB_STEP_SUMMARY"
           echo "- JDK required: no" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Verify Kotlin CLI archive excludes desktop runtime
-        run: |
-          archive=(cli/build/distributions/*.zip)
-          if (( ${#archive[@]} != 1 )); then
-            echo "Expected one CLI archive, found ${#archive[@]}" >&2
-            exit 1
-          fi
-          listing=$(unzip -l "${archive[0]}")
-          for forbidden in compose skiko swing; do
-            if grep -Eiq "$forbidden" <<< "$listing"; then
-              echo "Standalone CLI archive contains forbidden desktop runtime: $forbidden" >&2
-              exit 1
-            fi
-          done
-          if ! grep -E 'daemonitor-cored$' <<< "$listing"; then
-            echo "Standalone CLI archive missing daemonitor-cored binary" >&2
-            exit 1
-          fi
-          echo "### Kotlin CLI (fallback)" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Archive: ${archive[0]}" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Includes: daemonitor-cored (host arch)" >> "$GITHUB_STEP_SUMMARY"
-
       - name: Packaging shared-DB E2E smoke
         run: ./cored/scripts/packaging-shared-db-smoke.sh
 
@@ -143,7 +121,6 @@ jobs:
           name: daemonitor-cli-${{ github.sha }}
           path: |
             build/native-cli/daemonitor-cli-*.zip
-            cli/build/distributions/*.zip
           if-no-files-found: error
           retention-days: 14
 
@@ -211,9 +188,9 @@ jobs:
 
       - name: Smoke test packaged launcher
         run: |
-          output=$("${{ matrix.launcher }}" --headless --help)
+          output=$("${{ matrix.launcher }}" --help)
           printf '%s\n' "$output"
-          [[ "$output" == *"Usage: daemonitor --headless"* ]]
+          [[ "$output" == *"Usage: daemonitor [options]"* ]]
 
       - name: Verify bundled daemonitor-cored in app resources
         run: |

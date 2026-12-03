@@ -9,7 +9,7 @@ import io.github.cdsap.daemonitor.store.SettingsStore
 import java.io.PrintStream
 import java.nio.file.Path
 
-/** Parsed launch options shared by desktop UI and `--headless` mode. */
+/** Parsed launch options for the desktop application. */
 data class DesktopLaunchOptions(
     val help: Boolean = false,
     val databasePath: Path? = null,
@@ -51,7 +51,6 @@ data class DesktopLaunchOptions(
     companion object {
         val USAGE = """
             Usage: daemonitor [options]
-            Usage: daemonitor --headless [options]
 
             Options:
               -h, --help       Show this help.

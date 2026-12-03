@@ -51,7 +51,6 @@ fun AppScaffold(
     visualContent: @Composable () -> Unit = {},
     historyContent: @Composable () -> Unit,
     settingsContent: @Composable () -> Unit,
-    onSwitchToHeadless: () -> Unit = {},
     settingsNotificationCount: Int = 0,
     mcpState: McpUiState = McpUiState.Stopped,
     buildInfo: BuildInfo = BuildInfo.current,
@@ -62,7 +61,6 @@ fun AppScaffold(
             buildInfo = buildInfo,
             selectedTab = selectedTab,
             onSelectTab = { selectedTab = it },
-            onSwitchToHeadless = onSwitchToHeadless,
             settingsNotificationCount = settingsNotificationCount,
             mcpState = mcpState,
         )
@@ -85,7 +83,6 @@ private fun AppHeader(
     buildInfo: BuildInfo,
     selectedTab: Int,
     onSelectTab: (Int) -> Unit,
-    onSwitchToHeadless: () -> Unit,
     settingsNotificationCount: Int,
     mcpState: McpUiState,
 ) {
@@ -131,17 +128,6 @@ private fun AppHeader(
             }
             Spacer(modifier = Modifier.weight(1f))
             McpStatusIcon(mcpState)
-            IconButton(
-                onClick = onSwitchToHeadless,
-                modifier = Modifier.size(40.dp),
-            ) {
-                Icon(
-                    Icons.Filled.Terminal,
-                    contentDescription = "Switch to headless mode",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
             if (!compact) {
                 Spacer(modifier = Modifier.width(Space.xs))
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
