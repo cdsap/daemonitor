@@ -137,7 +137,7 @@ func TestConcurrentSameProjectBuildsSeparateByDerivedDataPath(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = reg.Open(sessions.BuildSessionOpenRequest{
+	sB, err := reg.Open(sessions.BuildSessionOpenRequest{
 		Ecosystem:       "xcode",
 		RootProjectPath: "/work/SharedApp",
 		CommandLine:     "xcodebuild -scheme App -derivedDataPath /tmp/dd-b build",
@@ -182,4 +182,20 @@ func TestConcurrentSameProjectBuildsSeparateByDerivedDataPath(t *testing.T) {
 	if _, leakedCompiler := byPID[602]; leakedCompiler {
 		t.Fatalf("build B compiler leaked into build A: %+v", byPID)
 	}
+	sumB, err := reg.Close(sB.SessionID, sessions.BuildSessionCloseRequest{EndedAtMs: 2500, Outcome: "success"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !sumB.ConcurrentOverlap {
+		t.Fatal("closed persisted sibling was lost from overlap policy")
+	}
+	for _, process := range sumB.Processes {
+		if process.PID == 601 {
+			t.Fatal("closed sibling compiler leaked into build B")
+		}
+		if process.PID == 500 && process.Association != sessions.AssociationAmbiguous {
+			t.Fatal("shared service lost ambiguous ownership")
+		}
+	}
+
 }

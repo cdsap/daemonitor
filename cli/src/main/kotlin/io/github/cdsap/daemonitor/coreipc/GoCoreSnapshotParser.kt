@@ -3,7 +3,7 @@ package io.github.cdsap.daemonitor.coreipc
 import io.github.cdsap.daemonitor.application.DaemonLog
 import io.github.cdsap.daemonitor.application.HostContext
 import io.github.cdsap.daemonitor.application.MetricCapability
-import io.github.cdsap.daemonitor.domain.model.BazelBuildTelemetryParser
+import io.github.cdsap.daemonitor.infrastructure.telemetry.BazelBuildTelemetryParser
 import io.github.cdsap.daemonitor.domain.model.Build
 import io.github.cdsap.daemonitor.domain.model.BuildTool
 import io.github.cdsap.daemonitor.domain.model.FinalStatus

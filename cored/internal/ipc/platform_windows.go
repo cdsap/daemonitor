@@ -43,3 +43,9 @@ func currentUserSID() (string, error) {
 	}
 	return user.User.Sid.String(), nil
 }
+
+// pipeSDDLForUserSID builds an SDDL that grants Generic All to one user SID only.
+// Protected DACL (D:P) blocks inherited ACEs — local-only, analogous to Unix 0600.
+func pipeSDDLForUserSID(sid string) string {
+	return fmt.Sprintf("D:P(A;;GA;;;%s)", sid)
+}

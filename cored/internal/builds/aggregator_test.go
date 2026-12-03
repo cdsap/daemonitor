@@ -21,8 +21,8 @@ func start(ts int64, dir string) logs.Event {
 	return logs.Event{Kind: logs.KindBuildStart, TimestampMs: ts, BuildID: "build-" + itoa(ts), CurrentDir: dir}
 }
 
-func busy(ts int64) logs.Event  { return logs.Event{Kind: logs.KindBusyMark, TimestampMs: ts} }
-func idle(ts int64) logs.Event  { return logs.Event{Kind: logs.KindIdleMark, TimestampMs: ts} }
+func busy(ts int64) logs.Event { return logs.Event{Kind: logs.KindBusyMark, TimestampMs: ts} }
+func idle(ts int64) logs.Event { return logs.Event{Kind: logs.KindIdleMark, TimestampMs: ts} }
 func outcome(ok bool, dur float64) logs.Event {
 	return logs.Event{Kind: logs.KindOutcome, Success: &ok, DurationSeconds: &dur}
 }

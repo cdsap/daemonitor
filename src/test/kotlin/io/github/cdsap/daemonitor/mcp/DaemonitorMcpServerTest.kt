@@ -344,6 +344,7 @@ class DaemonitorMcpServerTest {
         samples = database,
         processSource = ProcessSource { currentProcesses },
         history = database,
+                    bazelDetails = database,
     )
 
     private fun DaemonitorMcpServer.request(method: String, params: JsonObject = jsonObject()): JsonObject =

@@ -11,25 +11,25 @@ type Process struct {
 	ParentPID int32             `json:"parent_pid"`
 	// Owner identity bridges unclassified OS wrappers. Subtree totals include the
 	// server itself and all sampled descendants; own-process metrics stay intact.
-	OwnerPID                   int32    `json:"owner_pid,omitempty"`
-	OwnerStartTimeMs           int64    `json:"owner_start_time_ms,omitempty"`
-	SubtreeRSSMemoryMB         *int64   `json:"subtree_rss_memory_mb,omitempty"`
-	SubtreeCPUPercent          *float64 `json:"subtree_cpu_percent,omitempty"`
-	ActiveWorkerCount          int      `json:"active_worker_count"`
-	ActiveSandboxedActionCount int      `json:"active_sandboxed_action_count"`
+	OwnerPID                   int32          `json:"owner_pid,omitempty"`
+	OwnerStartTimeMs           int64          `json:"owner_start_time_ms,omitempty"`
+	SubtreeRSSMemoryMB         *int64         `json:"subtree_rss_memory_mb,omitempty"`
+	SubtreeCPUPercent          *float64       `json:"subtree_cpu_percent,omitempty"`
+	ActiveWorkerCount          int            `json:"active_worker_count"`
+	ActiveSandboxedActionCount int            `json:"active_sandboxed_action_count"`
 	Type                       string         `json:"type"`
 	BuildSystem                BuildSystem    `json:"build_system,omitempty"`
 	Runtime                    ProcessRuntime `json:"runtime,omitempty"`
 	Toolchain                  Toolchain      `json:"toolchain,omitempty"`
 	Name                       string         `json:"name"`
-	CommandLine                string   `json:"command_line"`
-	WorkingDirectory           *string  `json:"working_directory"`
-	ProjectPath                *string  `json:"project_path"`
-	BazelOutputBase            string   `json:"bazel_output_base,omitempty"`
-	BazelInstallBase           string   `json:"bazel_install_base,omitempty"`
-	RSSMemoryMB                int64    `json:"rss_memory_mb"`
-	VirtualMemoryMB            *int64   `json:"virtual_memory_mb"`
-	SwapMemoryMB               *int64   `json:"swap_memory_mb"`
+	CommandLine                string         `json:"command_line"`
+	WorkingDirectory           *string        `json:"working_directory"`
+	ProjectPath                *string        `json:"project_path"`
+	BazelOutputBase            string         `json:"bazel_output_base,omitempty"`
+	BazelInstallBase           string         `json:"bazel_install_base,omitempty"`
+	RSSMemoryMB                int64          `json:"rss_memory_mb"`
+	VirtualMemoryMB            *int64         `json:"virtual_memory_mb"`
+	SwapMemoryMB               *int64         `json:"swap_memory_mb"`
 	// Platform-faithful memory metrics. A nil value means the platform does not
 	// expose that measurement; it is never filled with a different metric.
 	ResidentBytes              *int64   `json:"resident_bytes"`
@@ -167,6 +167,9 @@ type History struct {
 
 // Health is the `/v1/health` response body.
 type Health struct {
+	PersistenceReady   bool   `json:"persistence_ready"`
+	LastPersistedAtMs  int64  `json:"last_persisted_at_ms,omitempty"`
+	PersistenceError   string `json:"persistence_error,omitempty"`
 	ProcessSampleReady bool   `json:"process_sample_ready"`
 	ProcessSampledAtMs int64  `json:"process_sampled_at_ms"`
 	Status             string `json:"status"`

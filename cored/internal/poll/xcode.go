@@ -12,16 +12,6 @@ const (
 	TypeXcodeTool         = "XCODE_TOOL"
 )
 
-// IsXcodeType reports whether kind is one of the native Xcode build process types.
-func IsXcodeType(kind string) bool {
-	switch kind {
-	case TypeXcodeBuild, TypeXcodeBuildService, TypeXcodeCompiler, TypeXcodeTool:
-		return true
-	default:
-		return false
-	}
-}
-
 // ClassifyXcode classifies an Xcode build-execution process from its command line.
 //
 // Interactive Xcode.app GUI processes are intentionally excluded so the IDE itself

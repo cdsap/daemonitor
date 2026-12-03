@@ -215,7 +215,11 @@ timestamp records the attempt, not a claim that every tool succeeded.
 least one slot per family). `/v1/health` status `ok` means IPC is serving;
 `process_sample_ready=false` and `process_sampled_at_ms=0` mean no OS scan has
 completed yet. A completed, valid empty scan has readiness true and a nonzero
-sample timestamp. Clients can inspect process rows separately for useful JVM
+sample timestamp. `persistence_ready` separately reports whether the latest
+sample was persisted without a reported write failure; `last_persisted_at_ms`
+tracks the most recent successful process-snapshot write. When persistence fails,
+`persistence_error` contains a stable operation name, while details remain in local
+daemon logs. Live process readiness does not imply that retained history is current. Clients can inspect process rows separately for useful JVM
 samples. The Linux JDK CI matrix runs `scripts/jvm-cadence-smoke.sh` with three
 live JVMs classified as Gradle daemon, Kotlin daemon and Gradle worker; the
 fixtures check live tools and repeated publication, not real build overhead.

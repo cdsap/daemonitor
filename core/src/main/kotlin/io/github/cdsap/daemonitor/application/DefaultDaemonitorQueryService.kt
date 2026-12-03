@@ -2,7 +2,6 @@ package io.github.cdsap.daemonitor.application
 
 import io.github.cdsap.daemonitor.domain.model.Build
 import io.github.cdsap.daemonitor.domain.model.GradleProcess
-import io.github.cdsap.daemonitor.persistence.BuildRepository
 import io.github.cdsap.daemonitor.persistence.HistoryRepository
 
 /**
@@ -10,14 +9,11 @@ import io.github.cdsap.daemonitor.persistence.HistoryRepository
  * Keeps MCP free of SQLite and OSHI collection details.
  */
 class DefaultDaemonitorQueryService(
-    private val builds: BuildRepository,
+    private val builds: BuildQuery,
     private val samples: ProcessSampleQuery,
     private val processSource: ProcessSource,
-    private val history: HistoryRepository = (builds as? HistoryRepository) ?: object : HistoryRepository {
-        override fun searchHistory(query: String, limit: Long): List<HistoryEntry> =
-            builds.search(query, limit).map(::BuildHistoryEntry)
-    },
-    private val bazelDetails: BazelBuildDetailsQuery? = builds as? BazelBuildDetailsQuery,
+    private val history: HistoryRepository = BuildOnlyHistory(builds),
+    private val bazelDetails: BazelBuildDetailsQuery? = null,
 ) : DaemonitorQueryService {
     override fun searchHistory(query: String, limit: Int): List<HistoryEntry> =
         history.searchHistory(query, limit.coerceQueryLimit())

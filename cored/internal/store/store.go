@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/cdsap/daemonitor/cored/internal/model"
 	_ "modernc.org/sqlite"
@@ -787,59 +786,6 @@ INSERT INTO process_samples(
 		}
 	}
 	return tx.Commit()
-}
-
-func (s *Store) PurgeOlderThan(retention time.Duration) (int64, error) {
-	cutoff := time.Now().Add(-retention).UnixMilli()
-	tx, err := s.db.Begin()
-	if err != nil {
-		return 0, err
-	}
-	defer func() { _ = tx.Rollback() }()
-	res, err := tx.Exec(`DELETE FROM process_samples WHERE timestamp < ?`, cutoff)
-	if err != nil {
-		return 0, err
-	}
-	n, err := res.RowsAffected()
-	if err != nil {
-		return 0, err
-	}
-	if _, err := tx.Exec(`DELETE FROM process_command_lines WHERE id NOT IN (SELECT command_line_id FROM process_samples WHERE command_line_id IS NOT NULL)`); err != nil {
-		return 0, err
-	}
-	ev, err := tx.Exec(`DELETE FROM process_events WHERE timestamp_ms < ?`, cutoff)
-	if err != nil {
-		return 0, err
-	}
-	evN, err := ev.RowsAffected()
-	if err != nil {
-		return 0, err
-	}
-	inst, err := tx.Exec(`DELETE FROM process_instances WHERE last_observed_ms < ?`, cutoff)
-	if err != nil {
-		return 0, err
-	}
-	instN, err := inst.RowsAffected()
-	if err != nil {
-		return 0, err
-	}
-	if _, err := tx.Exec(`DELETE FROM bazel_build_details WHERE build_id IN (SELECT build_id FROM builds WHERE start_time < ?)`, cutoff); err != nil {
-		return 0, err
-	}
-	buildsRes, err := tx.Exec(`DELETE FROM builds WHERE start_time < ?`, cutoff)
-	if err != nil {
-		return 0, err
-	}
-	buildsN, err := buildsRes.RowsAffected()
-	if err != nil {
-		return 0, err
-	}
-	if err := tx.Commit(); err != nil {
-		return 0, err
-	}
-	_, _ = s.db.Exec(`DELETE FROM build_session_process_links WHERE session_id IN (SELECT session_id FROM build_observation_sessions WHERE started_at_ms < ?)`, cutoff)
-	_, _ = s.db.Exec(`DELETE FROM build_observation_sessions WHERE started_at_ms < ?`, cutoff)
-	return n + evN + instN + buildsN, nil
 }
 
 // HistoryFilter narrows process_samples queries. Zero values leave a dimension unfiltered.

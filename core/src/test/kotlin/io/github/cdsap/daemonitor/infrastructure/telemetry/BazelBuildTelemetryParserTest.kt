@@ -1,4 +1,4 @@
-package io.github.cdsap.daemonitor.domain.model
+package io.github.cdsap.daemonitor.infrastructure.telemetry
 
 import kotlin.test.Test
 import kotlin.test.assertEquals

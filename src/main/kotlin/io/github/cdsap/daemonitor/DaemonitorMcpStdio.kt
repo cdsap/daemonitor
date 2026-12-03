@@ -28,6 +28,7 @@ object DaemonitorMcpStdio {
                     samples = samples,
                     processSource = processSource,
                     history = db,
+                    bazelDetails = db,
                 ),
             )
             McpMessageStream(input, output).serve(server)

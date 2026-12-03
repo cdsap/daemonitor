@@ -415,10 +415,8 @@ func runOneShot(ctx context.Context, opts Options, cmd string, args []string, st
 		}
 		return 0
 	case "logs":
-		pid := opts.PID
 		if len(args) > 0 {
-			var err error
-			pid, err = strconv.ParseInt(args[0], 10, 64)
+			pid, err := strconv.ParseInt(args[0], 10, 64)
 			if err != nil {
 				fmt.Fprintf(stderr, "daemonitor-cli: invalid pid %q\n", args[0])
 				return 2

@@ -995,14 +995,6 @@ func rssTrend(samples []model.Process, pid int32) string {
 	return trend + fmt.Sprintf("  %s–%s", render.RSSText(minValue), render.RSSText(maxValue))
 }
 
-func writeField(b *strings.Builder, label, value string) {
-	fmt.Fprintf(b, "  %-14s %s\n", label+":", value)
-}
-
-func writeDetailField(b *strings.Builder, width int, label, value string) {
-	writeField(b, label, truncateWidth(value, max(1, width-18)))
-}
-
 func formatStart(ms int64) string {
 	if ms <= 0 {
 		return "n/a"
