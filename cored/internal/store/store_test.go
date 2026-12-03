@@ -12,9 +12,9 @@ import (
 	"time"
 
 	"github.com/cdsap/daemonitor/cored/internal/builds"
+	"github.com/cdsap/daemonitor/cored/internal/classification"
 	"github.com/cdsap/daemonitor/cored/internal/ipc"
 	"github.com/cdsap/daemonitor/cored/internal/model"
-	"github.com/cdsap/daemonitor/cored/internal/poll"
 	"github.com/cdsap/daemonitor/cored/internal/store"
 	_ "modernc.org/sqlite"
 )
@@ -326,7 +326,7 @@ func TestOpenRestrictsDatabasePermissions(t *testing.T) {
 }
 
 func TestClassifyUsedByStoreRoundTrip(t *testing.T) {
-	if poll.Classify("java org.gradle.launcher.daemon.bootstrap.GradleDaemon") != "GRADLE_DAEMON" {
+	if classification.Classify("java org.gradle.launcher.daemon.bootstrap.GradleDaemon") != "GRADLE_DAEMON" {
 		t.Fatal("classifier regression")
 	}
 }

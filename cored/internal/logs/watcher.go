@@ -11,7 +11,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/cdsap/daemonitor/cored/internal/poll"
+	"github.com/cdsap/daemonitor/cored/internal/redaction"
 )
 
 const (
@@ -349,7 +349,7 @@ func (w *Watcher) readNewLines(path string) ([]string, error) {
 	}
 	redacted := make([]string, 0, len(lines))
 	for _, line := range lines {
-		redacted = append(redacted, poll.RedactLogLine(line))
+		redacted = append(redacted, redaction.RedactLogLine(line))
 	}
 	// Publish only after the read and its anchor belong to a stable file.
 	w.checkpoints[path] = logCheckpoint{info: info, anchorStart: anchorStart, anchor: sha256.Sum256(anchor)}

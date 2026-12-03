@@ -2,9 +2,10 @@ package poll
 
 import (
 	"context"
-	"strings"
 	"time"
 
+	"github.com/cdsap/daemonitor/cored/internal/classification"
+	"github.com/cdsap/daemonitor/cored/internal/commandline"
 	"github.com/cdsap/daemonitor/cored/internal/model"
 	"github.com/cdsap/daemonitor/cored/internal/ptr"
 	"github.com/shirou/gopsutil/v4/process"
@@ -99,7 +100,7 @@ func buildAnchorAncestor(pid int32, nodes map[int32]processNode, match func(kind
 		if match(parent.kind) {
 			return true
 		}
-		if parent.kind == "BAZEL_SERVER" || parent.kind == "KOTLIN_TOOLCHAIN" || IsXcodeAnchor(parent.kind) {
+		if parent.kind == "BAZEL_SERVER" || parent.kind == "KOTLIN_TOOLCHAIN" || classification.IsXcodeAnchor(parent.kind) {
 			return false
 		}
 		visited[parentPID] = true
@@ -168,23 +169,8 @@ func (c *Collector) bazelCPUUsage(key incarnationKey, current priorCPU) *float64
 	return percent
 }
 
-func commandExecutable(cmd string) string {
-	cmd = strings.TrimSpace(cmd)
-	var executable string
-	if len(cmd) > 0 && (cmd[0] == '"' || cmd[0] == '\'') {
-		if end := strings.IndexByte(cmd[1:], cmd[0]); end >= 0 {
-			executable = cmd[1 : end+1]
-		}
-	} else if fields := strings.Fields(cmd); len(fields) > 0 {
-		executable = fields[0]
-	}
-	executable = strings.ReplaceAll(executable, `\`, "/")
-	executable = executable[strings.LastIndex(executable, "/")+1:]
-	return strings.TrimSuffix(strings.ToLower(executable), ".exe")
-}
-
 func isBazelCompiler(cmd string) bool {
-	switch commandExecutable(cmd) {
+	switch commandline.CommandExecutable(cmd) {
 	case "clang", "clang++", "swiftc", "javac", "kotlinc", "rustc", "ld":
 		return true
 	}
@@ -200,7 +186,7 @@ func bazelSandboxAction(pid int32, nodes map[int32]processNode) int32 {
 		if !ok || node.kind == "BAZEL_SERVER" {
 			break
 		}
-		switch commandExecutable(node.cmd) {
+		switch commandline.CommandExecutable(node.cmd) {
 		case "sandbox-exec", "linux-sandbox", "process-wrapper":
 			action = pid
 		}

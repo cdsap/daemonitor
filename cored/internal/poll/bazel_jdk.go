@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/cdsap/daemonitor/cored/internal/classification"
 	"github.com/cdsap/daemonitor/cored/internal/heap"
 	"github.com/shirou/gopsutil/v4/process"
 )
@@ -29,7 +30,7 @@ func bazelTargetJDKDir(ctx context.Context, pid int32) string {
 }
 
 func bazelEmbeddedJDKDir(args []string) string {
-	if Classify(strings.Join(args, " ")) != "BAZEL_SERVER" {
+	if classification.Classify(strings.Join(args, " ")) != "BAZEL_SERVER" {
 		return ""
 	}
 	for _, arg := range args {
