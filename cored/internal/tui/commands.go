@@ -6,12 +6,12 @@ import (
 	"strings"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/cdsap/daemonitor/cored/internal/client"
 	"github.com/cdsap/daemonitor/cored/internal/logs"
 	"github.com/cdsap/daemonitor/cored/internal/model"
 	"github.com/cdsap/daemonitor/cored/internal/render"
 	"github.com/cdsap/daemonitor/cored/internal/telemetry"
-	tea "charm.land/bubbletea/v2"
 )
 
 type tickMsg time.Time
