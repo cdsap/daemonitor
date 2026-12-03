@@ -19,7 +19,6 @@ The Desktop binary attaches to `daemonitor-cored` by default (auto-starting the 
 
 | Flag | Effect |
 |---|---|
-| `--headless` | Launch the Kotlin headless terminal monitor instead of the GUI |
 | `--mcp` | Run the read-only MCP server over stdio |
 | `--db PATH` | Override the SQLite database path |
 | `--core-socket PATH` | Override the `daemonitor-cored` IPC socket path |
@@ -28,7 +27,6 @@ The Desktop binary attaches to `daemonitor-cored` by default (auto-starting the 
 In the Desktop header bar:
 
 - **MCP status icon**: Indicates whether the local MCP HTTP server is `Stopped`, `Starting`, `Running`, or `Failed`.
-- **Switch to headless mode**: Launches the headless terminal monitor and exits the GUI.
 - **`LOCAL` indicator**: Confirms process monitoring and storage stay local.
 - **Version indicator**: Displays `v<version> · <commit>`.
 

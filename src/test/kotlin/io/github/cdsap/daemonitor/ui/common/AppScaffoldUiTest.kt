@@ -83,26 +83,6 @@ class AppScaffoldUiTest {
     }
 
     @Test
-    fun `header exposes switch to headless action`() = runComposeUiTest {
-        var switchedToHeadless = false
-
-        setContent {
-            WatcherTheme {
-                AppScaffold(
-                    liveContent = { Text("Live") },
-                    historyContent = { Text("History") },
-                    settingsContent = { Text("Settings") },
-                    onSwitchToHeadless = { switchedToHeadless = true },
-                )
-            }
-        }
-
-        onNodeWithContentDescription("Switch to headless mode").performClick()
-
-        assertTrue(switchedToHeadless)
-    }
-
-    @Test
     fun `header shows mcp stopped status by default`() = runComposeUiTest {
         setContent {
             WatcherTheme {

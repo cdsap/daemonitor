@@ -95,4 +95,3 @@ Unavailable metrics are emitted as `null`, never fabricated as `0`.
 ## Other CLI binaries in the repository
 
 - **`daemonitor-corectl`** (`cored/cmd/daemonitor-corectl`): Low-level debug client supporting `health`, `processes` (`ps`), `history`, `logs`, `log-tail <pid>`, and `builds` (`JSON=1` for indented JSON).
-- **Desktop `--headless` / JVM CLI (`cli/`)**: Continuous ANSI dashboard launched via `Daemonitor --headless` (supports `--plain`/`--no-color`, `--collect-only`, `--db`, `--poll-interval`, `--retention`, `--core-socket`, `--jvm-collector`).

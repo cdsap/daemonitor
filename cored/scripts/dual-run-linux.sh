@@ -95,7 +95,7 @@ LOG="${TMPDIR:-/tmp}/daemonitor-dual-run-linux.log"
 echo "==> JVM vs Go honesty test"
 set +e
 DAEMONITOR_DUAL_RUN=1 DAEMONITOR_CORE_SOCKET="$SOCK" \
-  ./gradlew :cli:test --tests 'io.github.cdsap.daemonitor.coreipc.DualRunHonestyTest' 2>&1 \
+  ./gradlew :core-ipc:test --tests 'io.github.cdsap.daemonitor.coreipc.DualRunHonestyTest' 2>&1 \
   | tee "$LOG"
 status=${PIPESTATUS[0]}
 set -e

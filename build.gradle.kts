@@ -31,7 +31,7 @@ val isAppStoreDistribution = distributionChannel == "APP_STORE"
 
 dependencies {
     implementation(project(":core"))
-    implementation(project(":cli"))
+    implementation(project(":core-ipc"))
     implementation(compose.desktop.currentOs)
     implementation(compose.material3)
     implementation(compose.materialIconsExtended)
@@ -71,13 +71,6 @@ tasks.register<Test>("captureReadmeScreenshots") {
 tasks.register("printNativePackageVersion") {
     description = "Prints the native installer version for CI artifact naming"
     doLast { println(nativePackageVersion) }
-}
-
-tasks.register<JavaExec>("runHeadless") {
-    group = "application"
-    description = "Runs Daemonitor without the desktop UI"
-    mainClass.set("io.github.cdsap.daemonitor.DaemonitorHeadless")
-    classpath = sourceSets.main.get().runtimeClasspath
 }
 
 // --- daemonitor-cored (Go) host build; consumed by CLI dist + Compose app resources ---

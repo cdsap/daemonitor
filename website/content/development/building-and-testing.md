@@ -6,7 +6,7 @@
 |---|---|
 | `cored/` | Native Go monitoring core (`daemonitor-cored`), CLI & TUI (`daemonitor-cli`), and debug client (`daemonitor-corectl`) |
 | `core/` | Shared Kotlin domain models, process classifier, SQLite store, and JVM collector fallback |
-| `cli/` | Kotlin headless terminal UI (`--headless`) |
+| `core-ipc/` | Kotlin IPC client, snapshot parser, and `daemonitor-cored` bootstrap used by the Desktop app |
 | `src/` | Compose Multiplatform Desktop application and local MCP server |
 | `gradle-plugin/` | Experimental Gradle build-observation plugin (`0.1.0`, standalone project) |
 | `website/` | Zensical documentation website (isolated Python/`uv` workspace) |
