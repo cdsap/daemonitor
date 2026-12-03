@@ -283,8 +283,8 @@ func (c *Collector) Snapshot(ctx context.Context) (model.Snapshot, error) {
 			executable, _ = p.ExeWithContext(ctx)
 		}
 		ownership := OwnershipInfo{
-			BazelOwnerPID:     owner,
-			HasXcodeAncestor:  hasXcodeAncestor,
+			BazelOwnerPID:    owner,
+			HasXcodeAncestor: hasXcodeAncestor,
 		}
 		if owner == 0 {
 			ownership.HasAmperAncestor = amperAnchorAncestor(pid, nodes)
@@ -641,13 +641,13 @@ func ShouldProbeLiveHeap(kind, executable string) bool {
 }
 
 type osMetrics struct {
-	virtualMemoryMB, swapMemoryMB, threadCount             *int64
-	virtualBytes, swapBytes                                *int64
-	readBytes, writeBytes, diskReadBytes, diskWriteBytes   *int64
-	readOperations, writeOperations                        *int64
-	minorPageFaults, majorPageFaults                       *int64
-	voluntaryContextSwitches, involuntaryContextSwitches   *int64
-	openFileDescriptors                                    *int64
+	virtualMemoryMB, swapMemoryMB, threadCount           *int64
+	virtualBytes, swapBytes                              *int64
+	readBytes, writeBytes, diskReadBytes, diskWriteBytes *int64
+	readOperations, writeOperations                      *int64
+	minorPageFaults, majorPageFaults                     *int64
+	voluntaryContextSwitches, involuntaryContextSwitches *int64
+	openFileDescriptors                                  *int64
 }
 
 func osMetricsFromPlatform(pm platform.ProcessPlatformMetrics) osMetrics {

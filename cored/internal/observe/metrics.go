@@ -8,14 +8,14 @@ import (
 
 // Metrics tracks Daemonitor's own collection overhead (not target-build telemetry).
 type Metrics struct {
-	PollDurationMs     atomic.Int64
-	PollOverrunTotal   atomic.Int64
-	ProbeDurationMs    atomic.Int64
-	ProbeSuccessTotal  atomic.Int64
-	ProbeFailureTotal  atomic.Int64
-	ProbeTimeoutTotal  atomic.Int64
-	StorageWriteMs     atomic.Int64
-	StorageSizeBytes   atomic.Int64
+	PollDurationMs    atomic.Int64
+	PollOverrunTotal  atomic.Int64
+	ProbeDurationMs   atomic.Int64
+	ProbeSuccessTotal atomic.Int64
+	ProbeFailureTotal atomic.Int64
+	ProbeTimeoutTotal atomic.Int64
+	StorageWriteMs    atomic.Int64
+	StorageSizeBytes  atomic.Int64
 
 	mu            sync.Mutex
 	lastPollAtMs  int64

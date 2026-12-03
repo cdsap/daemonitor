@@ -650,23 +650,6 @@ func ProcessDisplay(p model.Process) string {
 	return TypeDisplay(p.Type)
 }
 
-// IsJVMProcess reports whether p executes on a JVM using its explicit runtime classification
-// (with conservative fallback for older snapshots).
-func IsJVMProcess(p model.Process) bool {
-	return p.IsJVM()
-}
-
-// IsJVMProcessType reports whether t represents a JVM process (as opposed to a native Xcode binary).
-// Prefer IsJVMProcess(p) whenever a full model.Process is available.
-func IsJVMProcessType(t string) bool {
-	switch t {
-	case "XCODE_BUILD", "XCODE_BUILD_SERVICE", "XCODE_COMPILER", "XCODE_TOOL":
-		return false
-	default:
-		return true
-	}
-}
-
 // HasAnyJVMProcess reports whether at least one process in the slice is JVM-backed.
 func HasAnyJVMProcess(processes []model.Process) bool {
 	for _, p := range processes {

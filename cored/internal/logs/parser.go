@@ -40,9 +40,9 @@ var (
 	envListRE     = regexp.MustCompile(`Configuring env variables: \[([^\]]*)\]`)
 	contextUIDRE  = regexp.MustCompile(`uid=([^,]+)`)
 	contextOptsRE = regexp.MustCompile(`daemonOpts=([^\]]*)`)
-	msDurRE  = regexp.MustCompile(`^(\d+)ms$`)
-	minDurRE = regexp.MustCompile(`(\d+)m(?:\s|$)`)
-	secDurRE = regexp.MustCompile(`(\d+(?:\.\d+)?)s`)
+	msDurRE       = regexp.MustCompile(`^(\d+)ms$`)
+	minDurRE      = regexp.MustCompile(`(\d+)m(?:\s|$)`)
+	secDurRE      = regexp.MustCompile(`(\d+(?:\.\d+)?)s`)
 )
 
 // ParseLines maps redacted daemon-log lines to build events (order preserved; skips noise).

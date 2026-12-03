@@ -158,20 +158,20 @@ type BuildSummary struct {
 
 // BuildRecord is one build row from the core API.
 type BuildRecord struct {
-	BuildID         string                `json:"build_id"`
-	DaemonPID       int64                 `json:"daemon_pid"`
-	StartTimeMs     int64                 `json:"start_time_ms"`
-	EndTimeMs       *int64                `json:"end_time_ms"`
-	FinalStatus     string                `json:"final_status"`
-	InferredSource  string                `json:"inferred_source"`
-	Tool            string                `json:"tool,omitempty"`
-	Agent           string                `json:"agent"`
-	AgentProvider   string                `json:"agent_provider"`
-	ProjectPath     string                `json:"project_path"`
-	DurationSeconds *float64              `json:"duration_seconds"`
-	PeakMemoryMB    *int64                `json:"peak_memory_mb,omitempty"`
-	AvgMemoryMB     *int64                `json:"avg_memory_mb,omitempty"`
-	PeakCPUPercent  *float64              `json:"peak_cpu_percent,omitempty"`
+	BuildID         string                    `json:"build_id"`
+	DaemonPID       int64                     `json:"daemon_pid"`
+	StartTimeMs     int64                     `json:"start_time_ms"`
+	EndTimeMs       *int64                    `json:"end_time_ms"`
+	FinalStatus     string                    `json:"final_status"`
+	InferredSource  string                    `json:"inferred_source"`
+	Tool            string                    `json:"tool,omitempty"`
+	Agent           string                    `json:"agent"`
+	AgentProvider   string                    `json:"agent_provider"`
+	ProjectPath     string                    `json:"project_path"`
+	DurationSeconds *float64                  `json:"duration_seconds"`
+	PeakMemoryMB    *int64                    `json:"peak_memory_mb,omitempty"`
+	AvgMemoryMB     *int64                    `json:"avg_memory_mb,omitempty"`
+	PeakCPUPercent  *float64                  `json:"peak_cpu_percent,omitempty"`
 	LogSnippet      string                    `json:"log_snippet,omitempty"`
 	BazelProfile    *builds.BazelProfile      `json:"bazel_profile,omitempty"`
 	BazelDetails    *builds.BazelBuildDetails `json:"bazel_details,omitempty"`

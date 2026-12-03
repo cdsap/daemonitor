@@ -194,24 +194,6 @@ func groupSummary(children, projectWidth int) string {
 	return ""
 }
 
-// treeMarker draws the grouped-view hierarchy gutter for display row i.
-func (m Model) treeMarker(i int) string {
-	entry := m.displayRows[i]
-	switch {
-	case entry.groupRoot:
-		if m.hierarchy.expanded[identity(entry.target)] {
-			return "▼ "
-		}
-		return "▶ "
-	case entry.child:
-		if i+1 < len(m.displayRows) && m.displayRows[i+1].child {
-			return "├ "
-		}
-		return "└ "
-	}
-	return "  "
-}
-
 func (m Model) killStatusLine() string {
 	if m.killing {
 		return truncateWidth("Sending termination signal…", m.width)
@@ -291,15 +273,6 @@ var mixedSectionColumnLayouts = [][]columnID{
 	{colType, colRuntime, colPID, colRSS},
 }
 
-// mixedColumnLayouts include macOS physical footprint alongside JVM columns for legacy
-// combined-table callers.
-var mixedColumnLayouts = [][]columnID{
-	{colType, colGC, colPID, colRSS, colFootprint, colThreads, colHeapPercent, colMetaspace, colHeapUsed, colHeapCmt, colXmx, colYoungGCTime, colFullGCTime, colConcurrentGCTime, colTotalGCTime, colCPU, colUptime, colProject},
-	{colType, colGC, colPID, colRSS, colFootprint, colXmx, colYoungGCTime, colFullGCTime, colConcurrentGCTime, colTotalGCTime, colCPU, colUptime, colProject},
-	{colType, colGC, colPID, colRSS, colFootprint, colXmx, colCPU, colUptime, colProject},
-	{colType, colGC, colPID, colRSS, colCPU, colProject},
-}
-
 type columnSet struct {
 	ids []columnID
 	// projectWidth is the PROJECT cell width; zero means defaultProjectCols.
@@ -324,20 +297,6 @@ func columnsForSection(width, gutter int, sec processSection) columnSet {
 		return selectColumns(width, gutter, nativeColumnLayouts)
 	}
 	return selectColumns(width, gutter, mixedSectionColumnLayouts)
-}
-
-func columnsForProcesses(width, gutter int, processes []model.Process) columnSet {
-	if len(processes) == 0 {
-		return selectColumns(width, gutter, columnLayouts)
-	}
-	switch model.ClassifyRuntimeComposition(processes) {
-	case model.RuntimeCompositionNativeOnly:
-		return selectColumns(width, gutter, nativeColumnLayouts)
-	case model.RuntimeCompositionJVMOnly:
-		return selectColumns(width, gutter, columnLayouts)
-	default:
-		return selectColumns(width, gutter, mixedSectionColumnLayouts)
-	}
 }
 
 func renderSectionHeader(sec processSection, width int, noColor bool) string {

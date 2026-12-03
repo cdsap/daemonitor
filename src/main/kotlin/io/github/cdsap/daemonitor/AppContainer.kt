@@ -94,6 +94,7 @@ class AppContainer(
                 samples = samples,
                 processSource = ProcessSource { currentProcessesProvider() },
                 history = database,
+                    bazelDetails = database,
             ),
         )
     }

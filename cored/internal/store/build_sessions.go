@@ -286,3 +286,25 @@ func marshalBuildSummaryJSON(v any) string {
 	}
 	return string(b)
 }
+
+// OverlappingBuildSessions reads only the metadata needed for association policy.
+// Closed session summaries stay in storage rather than accumulating in the registry.
+func (s *Store) OverlappingBuildSessions(startMs, endMs int64) ([]sessions.BuildSession, error) {
+	rows, err := s.db.Query(`SELECT session_id, ecosystem, COALESCE(command_line,''), started_at_ms, ended_at_ms
+        FROM build_observation_sessions WHERE started_at_ms <= ? AND (ended_at_ms IS NULL OR ended_at_ms >= ?)`, endMs, startMs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []sessions.BuildSession
+	for rows.Next() {
+		var item sessions.BuildSession
+		var ended sql.NullInt64
+		if err := rows.Scan(&item.SessionID, &item.Ecosystem, &item.CommandLine, &item.StartedAtMs, &ended); err != nil {
+			return nil, err
+		}
+		item.Closed, item.EndedAtMs = ended.Valid, ended.Int64
+		out = append(out, item)
+	}
+	return out, rows.Err()
+}

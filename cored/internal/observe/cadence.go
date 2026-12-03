@@ -5,12 +5,12 @@ import "time"
 // Cadences are provisional default intervals for independent collectors.
 // They are configuration defaults, not validated performance targets.
 type Cadences struct {
-	ProcessOS      time.Duration
-	Host           time.Duration
-	JVMHeapGC      time.Duration
+	ProcessOS       time.Duration
+	Host            time.Duration
+	JVMHeapGC       time.Duration
 	JVMJITCodeCache time.Duration
-	LinuxPSS       time.Duration
-	ContainerJob   time.Duration
+	LinuxPSS        time.Duration
+	ContainerJob    time.Duration
 }
 
 // DefaultCadences matches the telemetry expansion spec's suggested starting points.

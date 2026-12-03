@@ -14,6 +14,35 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  quality:
+    name: Source quality
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: cored/go.mod
+          cache-dependency-path: cored/go.sum
+      - name: Check domain dependencies
+        run: python3 scripts/check-domain-boundaries.py
+      - name: Check Go formatting
+        working-directory: cored
+        run: |
+          unformatted=$(gofmt -l cmd internal)
+          if [[ -n "$unformatted" ]]; then
+            printf '%s\n' "$unformatted"
+            exit 1
+          fi
+      - name: Vet Go packages
+        working-directory: cored
+        run: go vet ./...
+      - name: Staticcheck
+        working-directory: cored
+        run: go run honnef.co/go/tools/cmd/staticcheck@v0.7.0 ./...
+      - name: Check stateful packages for races
+        working-directory: cored
+        run: go test -race ./internal/monitoring ./internal/sessions ./internal/api ./internal/store -count=1 -timeout=120s
+
   cli-package:
     name: Package standalone CLI
     runs-on: ubuntu-latest

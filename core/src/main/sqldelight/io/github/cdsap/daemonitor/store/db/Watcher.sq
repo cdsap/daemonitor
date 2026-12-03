@@ -411,3 +411,14 @@ SELECT id, command_line FROM process_command_lines WHERE id IN ?;
 purgeUnusedProcessCommandLines:
 DELETE FROM process_command_lines
 WHERE id NOT IN (SELECT command_line_id FROM process_samples WHERE command_line_id IS NOT NULL);
+
+purgeObservationSessionSummariesOlderThan:
+DELETE FROM observation_session_process_summaries
+WHERE session_name IN (SELECT name FROM observation_sessions WHERE closed_at_ms < :cutoff);
+
+purgeObservationSessionProcessesOlderThan:
+DELETE FROM observation_session_processes
+WHERE session_name IN (SELECT name FROM observation_sessions WHERE closed_at_ms < :cutoff);
+
+purgeObservationSessionsOlderThan:
+DELETE FROM observation_sessions WHERE closed_at_ms < :cutoff;

@@ -109,17 +109,17 @@ type Model struct {
 	selectedPID       int64
 	selectedStartMs   int64
 	offset            int
-	sortField   SortField
-	sortOrder   SortOrder
-	paused      bool
-	loading     bool
-	inFlight    bool
-	connected   bool
-	detailsOpen bool
-	helpOpen    bool
-	lastUpdated time.Time
-	lastError   string
-	sampledAt   int64
+	sortField         SortField
+	sortOrder         SortOrder
+	paused            bool
+	loading           bool
+	inFlight          bool
+	connected         bool
+	detailsOpen       bool
+	helpOpen          bool
+	lastUpdated       time.Time
+	lastError         string
+	sampledAt         int64
 
 	detailProcess              *model.Process
 	detailLog                  *logs.DaemonLog
