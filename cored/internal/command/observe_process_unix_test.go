@@ -16,6 +16,7 @@ import (
 )
 
 func configureSharedObserveTestChild(cmd *exec.Cmd) {
+	// A separate group establishes shared ownership without attracting JVM probes.
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 }
 

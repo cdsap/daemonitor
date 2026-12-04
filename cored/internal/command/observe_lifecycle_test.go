@@ -228,7 +228,8 @@ func TestObserveTreeChild(t *testing.T) {
 		}
 		exe, _ := os.Executable()
 		child := exec.Command(exe, "-test.run=^TestObserveTreeChild$", "--", "--observe-tree", "sleep")
-		shared := exec.Command(exe, "-test.run=^TestObserveTreeChild$", "--", "--observe-tree", "sleep", "GradleDaemon")
+		// Each platform supplies its own evidence that this process is shared.
+		shared := exec.Command(exe, "-test.run=^TestObserveTreeChild$", "--", "--observe-tree", "sleep")
 		configureSharedObserveTestChild(shared)
 		child.Stdout, child.Stderr = os.Stdout, os.Stderr
 		shared.Stdout, shared.Stderr = os.Stdout, os.Stderr
