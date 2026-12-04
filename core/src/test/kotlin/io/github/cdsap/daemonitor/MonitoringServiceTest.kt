@@ -3,6 +3,11 @@ package io.github.cdsap.daemonitor
 import io.github.cdsap.daemonitor.application.PollMonitoring
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -15,6 +20,53 @@ import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class MonitoringServiceTest {
+    @Test
+    fun `repeated start keeps one owner and stop joins its cleanup before restart`() = runTest {
+        val service = MonitoringService(
+            pollAction = { PollMonitoring.PollResult(emptyList(), emptyList(), false) },
+            ioDispatcher = UnconfinedTestDispatcher(testScheduler),
+        )
+        val cleanupEntered = CompletableDeferred<Unit>()
+        val releaseCleanup = CompletableDeferred<Unit>()
+        var starts = 0
+        var cleanedUp = false
+        val tick: suspend () -> Unit = {
+            starts++
+            try {
+                awaitCancellation()
+            } finally {
+                withContext(NonCancellable) {
+                    cleanupEntered.complete(Unit)
+                    releaseCleanup.await()
+                    cleanedUp = true
+                }
+            }
+        }
+        try {
+            service.start(backgroundScope, tick)
+            service.start(backgroundScope, tick)
+            assertEquals(1, starts, "repeated start must not replace in-flight work")
+            val stopping = launch { service.stop() }
+            cleanupEntered.await()
+            service.start(backgroundScope, tick)
+            runCurrent()
+            assertEquals(1, starts, "start during teardown must not create another owner")
+            assertFalse(stopping.isCompleted)
+            stopping.cancel()
+            runCurrent()
+            assertFalse(stopping.isCompleted, "cancelled shutdown must still join borrowed-resource users")
+            releaseCleanup.complete(Unit)
+            stopping.join()
+            assertTrue(cleanedUp)
+            assertEquals(null, service.boundScope)
+            service.start(backgroundScope) { starts++; awaitCancellation() }
+            assertEquals(2, starts, "restart after joined stop must work")
+        } finally {
+            releaseCleanup.complete(Unit)
+            service.stop()
+        }
+    }
+
     @Test
     fun `poll returns the poll action result`() = runTest {
         val expected = PollMonitoring.PollResult(emptyList(), emptyList(), buildsChanged = true)

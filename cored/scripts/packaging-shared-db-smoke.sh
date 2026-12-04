@@ -12,6 +12,11 @@ WORKDIR="${RUNNER_TEMP:-${TMPDIR:-$(pwd)/.packaging-e2e-tmp}}"
 mkdir -p "$WORKDIR"
 WORKDIR="$(cd "$WORKDIR" && pwd)"
 SOCK="$WORKDIR/daemonitor-packaging-e2e.sock"
+# Unix socket limits apply to the supplied path, even in a deeply nested worktree.
+# Both binaries run from REPO_ROOT, so a workdir inside it can use a short relative path.
+if [[ "$WORKDIR" == "$REPO_ROOT/"* ]]; then
+  SOCK="${WORKDIR#"$REPO_ROOT/"}/daemonitor-packaging-e2e.sock"
+fi
 DB="$WORKDIR/daemonitor-packaging-e2e.sqlite"
 CLI_ERR="$WORKDIR/cli-stderr.txt"
 cored_pid=""

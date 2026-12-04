@@ -8,11 +8,13 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * Owns the desktop monitoring poll loop lifecycle.
@@ -32,7 +34,9 @@ class MonitoringService(
         private set
 
     fun start(parent: CoroutineScope, tick: suspend () -> Unit) {
-        serviceJob?.cancel()
+        // Keep one owner, including while stop is joining cancelled work. Restart only
+        // after stop returns so cleanup cannot overlap another poll or resource close.
+        if (serviceJob != null) return
         val job = SupervisorJob(parent.coroutineContext[Job])
         serviceJob = job
         val scope = CoroutineScope(parent.coroutineContext + job)
@@ -46,10 +50,15 @@ class MonitoringService(
     }
 
     suspend fun stop() {
-        val job = serviceJob
-        serviceJob = null
-        boundScope = null
-        job?.cancelAndJoin()
+        val job = serviceJob ?: return
+        // Cancellation of the shutdown caller must not abandon work using borrowed resources.
+        withContext(NonCancellable) {
+            job.cancelAndJoin()
+            if (serviceJob === job) {
+                serviceJob = null
+                boundScope = null
+            }
+        }
     }
 
     suspend fun poll(): PollMonitoring.PollResult = pollAction()

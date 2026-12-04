@@ -11,6 +11,14 @@ import kotlin.test.assertTrue
 
 class DesktopLaunchOptionsTest {
     @Test
+    fun `retired headless option remains rejected`() {
+        val error = ByteArrayOutputStream()
+        assertNull(DesktopLaunchOptions.parse(arrayOf("--headless"), PrintStream(error)))
+        assertTrue(error.toString().contains("Unknown option: --headless"))
+        assertTrue(!DesktopLaunchOptions.USAGE.contains("--headless"))
+    }
+
+    @Test
     fun `parses core socket and db paths`() {
         val options = DesktopLaunchOptions.parse(
             arrayOf("--core-socket", "/tmp/cored.sock", "--db", "/tmp/watcher.db"),

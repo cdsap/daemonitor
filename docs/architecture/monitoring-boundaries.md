@@ -90,4 +90,11 @@ platform-selected imports. Test imports are excluded from the production graph
 so integration tests can compose real adapters. The Kotlin check remains
 `python3 scripts/check-domain-boundaries.py`. Windows-only ACL code stays in the Windows adapter rather than being removed as unused on Unix.
 
-The next structural changes are a shared Go/Kotlin behavior-fixture corpus for classification/attribution/redaction, shared headless polling policy, extraction of remaining ecosystem ingestion policies, and a Kotlin formatter/static-analysis baseline. Keep those changes separate from persistence behavior and UI restructuring. These boundaries do not require separate services, event sourcing, or a domain aggregate for every metrics DTO.
+The shared Go/Kotlin behavior fixtures live under `core/src/test/resources/compatibility`
+and are consumed by both languages. Desktop retains `--jvm-collector`; the JVM CLI
+and headless entrypoints were retired by #729/#730 and must remain absent.
+Remaining structural work includes extraction of ecosystem ingestion policies,
+lighter Kotlin dependency boundaries, and a Kotlin formatter/static-analysis
+baseline. Those are separate from the release correctness patch. These boundaries
+do not require separate services, event sourcing, or a domain aggregate for every
+metrics DTO. See [the 1.4.1 verification record](../verification/1.4.1-architecture-upgrade.md).
