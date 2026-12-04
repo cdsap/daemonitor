@@ -15,6 +15,21 @@ spec.loader.exec_module(benchmark)
 
 
 class BenchmarkTest(unittest.TestCase):
+    def test_mode_selection_keeps_comparisons_default_and_allows_one_soak(self):
+        self.assertEqual(benchmark.selected_modes({}), ["off", "cli"])
+        desktop = ["desktop", "--core-socket", "{socket}"]
+        self.assertEqual(benchmark.selected_modes(dict(desktop=desktop)),
+                         ["off", "cli", "desktop"])
+        self.assertEqual(benchmark.selected_modes(dict(desktop=desktop, modes=["desktop"])),
+                         ["desktop"])
+        self.assertEqual(benchmark.selected_modes(dict(modes=["cli"])), ["cli"])
+
+    def test_invalid_or_unconfigured_modes_are_rejected(self):
+        for modes in ([], "cli", ["cli", "cli"], ["unknown"], ["desktop"], [None], [{}]):
+            with self.subTest(modes=modes):
+                with self.assertRaises(ValueError):
+                    benchmark.selected_modes(dict(modes=modes))
+
     def test_bounded_statistics_preserve_missing_and_measured_zero(self):
         self.assertIsNone(benchmark.stats([]))
         self.assertEqual(benchmark.stats([0])["p95"], 0)

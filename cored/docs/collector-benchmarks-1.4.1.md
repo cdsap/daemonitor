@@ -102,9 +102,16 @@ named after workers are not substitutes for real compilation.
 | Bazel | `bazel build --jobs=8 //:target`; pinned fixture, Bazel version/output base and cache policy | Not run |
 | Native macOS Xcode | `xcodebuild -project Fixture.xcodeproj -scheme Fixture -derivedDataPath /tmp/dm-derived build`; record SDK, destination and derived-data policy | Not run |
 | High process count | Repeat a real fixture with fixed parallel worker counts; record total and classified process counts, churn and concurrency | Not run |
-| Eight-hour soak | Continuous representative build loop, lasting at least 28,800 measured seconds in each mode | Not run |
+| Eight-hour soak | One continuous monitored representative build loop, lasting at least 28,800 measured seconds | Not run |
 
-For the soak, run a versioned workload driver that repeats the same build mix
+Run the matched off/CLI/Desktop workload matrix separately. For the soak,
+select one monitored mode with `"modes": ["desktop"]` (or `["cli"]` for a
+CLI-only collector soak), and set `"repetitions": 1`. Omitting `modes` preserves
+the full comparison default; empty, duplicate, unknown and unconfigured modes
+are rejected. A single-mode soak does not supply the separate paired comparison
+matrix and does not create an overhead budget.
+
+Run a versioned workload driver that repeats the same build mix
 until eight hours of monotonic time have elapsed, propagates any failed child
 exit and records individual build durations. Use its argv as `command`, set
 `timeout_seconds` above the expected duration, and use a shorter `warmup_command`
