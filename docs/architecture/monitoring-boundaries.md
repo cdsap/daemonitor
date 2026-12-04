@@ -79,19 +79,6 @@ Domain values and policies do not import JSON, SQLite, OS collectors, presentati
 
 Query consumers use the read-only `BuildQuery` port. Composition roots explicitly provide mixed-history and Bazel detail readers. `BuildOnlyHistory` is a named reduced-history adapter; capability selection must not depend on casting an arbitrary build reader to unrelated interfaces.
 
-## Quality checks and remaining work
-
-CI checks Go formatting, vet, pinned Staticcheck, stateful-package races, and Kotlin domain imports alongside the existing test/package matrix. The source-quality job also runs
-`cd cored && go test ./internal/architecture -count=1`. That check follows all
-production import paths for Darwin, Linux and Windows on amd64 and arm64 with
-CGO disabled, matching release builds. It reports the path to a forbidden import.
-Its regression tests use temporary Go modules with actual allowed, forbidden and
-platform-selected imports. Test imports are excluded from the production graph
-so integration tests can compose real adapters. The Kotlin check remains
-`python3 scripts/check-domain-boundaries.py`. Windows-only ACL code stays in the Windows adapter rather than being removed as unused on Unix.
-
-Potential structural follow-ups include a shared Go/Kotlin behavior-fixture corpus for classification/attribution/redaction, extraction of remaining ecosystem ingestion policies, and a Kotlin formatter/static-analysis baseline. Keep broad extractions separate from the 1.4.1 correctness and release-evidence work. These boundaries do not require separate services, event sourcing, or a domain aggregate for every metrics DTO.
-
 ## Current launchers and historical migration plans
 
 Native `daemonitor-cli` (CLI/TUI) and Desktop are the supported launchers. Desktop
@@ -106,3 +93,16 @@ describe historical migration context, not supported entrypoints.
 See the [1.4.1 evidence ledger](../release/1.4.1-evidence.md) for release-specific
 verification gaps. Architecture descriptions and existing fixtures do not prove
 package readiness or an actual 1.4.0 database upgrade.
+
+## Quality checks and remaining work
+
+CI checks Go formatting, vet, pinned Staticcheck, stateful-package races, and Kotlin domain imports alongside the existing test/package matrix. The source-quality job also runs
+`cd cored && go test ./internal/architecture -count=1`. That check follows all
+production import paths for Darwin, Linux and Windows on amd64 and arm64 with
+CGO disabled, matching release builds. It reports the path to a forbidden import.
+Its regression tests use temporary Go modules with actual allowed, forbidden and
+platform-selected imports. Test imports are excluded from the production graph
+so integration tests can compose real adapters. The Kotlin check remains
+`python3 scripts/check-domain-boundaries.py`. Windows-only ACL code stays in the Windows adapter rather than being removed as unused on Unix.
+
+The next structural changes are a shared Go/Kotlin behavior-fixture corpus for classification/attribution/redaction, shared headless polling policy, extraction of remaining ecosystem ingestion policies, and a Kotlin formatter/static-analysis baseline. Keep those changes separate from persistence behavior and UI restructuring. These boundaries do not require separate services, event sourcing, or a domain aggregate for every metrics DTO.
