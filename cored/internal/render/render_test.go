@@ -489,3 +489,16 @@ func TestWriteProcessesDetailedPlainOmitsJVMFieldsForXcode(t *testing.T) {
 		}
 	}
 }
+
+func TestXcodeProjectLabelsRequireProjectEvidence(t *testing.T) {
+	for _, kind := range []string{"XCODE_BUILD_SERVICE", "XCODE_COMPILER", "XCODE_TOOL"} {
+		p := model.Process{Type: kind, WorkingDirectory: strPtr("/Applications/Xcode.app/Contents/MacOS")}
+		if got := ProjectName(p); got != "—" {
+			t.Errorf("%s label=%q", kind, got)
+		}
+		p.ProjectPath = strPtr("/work/App.xcodeproj")
+		if got := ProjectName(p); got != "App.xcodeproj" {
+			t.Errorf("explicit project label=%q", got)
+		}
+	}
+}

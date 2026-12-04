@@ -402,7 +402,13 @@ func (c *Collector) Snapshot(ctx context.Context) (model.Snapshot, error) {
 			// Toolchain CLI has no --workspace_directory=; cwd is the project root.
 			project = cwd
 		case kind == classification.TypeXcodeBuild:
-			project = classification.ExtractXcodeProjectPath(cmdline, cwd)
+			// The OS command string may have lost quotes around paths with spaces.
+			// Preserve actual argv boundaries when available.
+			projectCommand := cmdline
+			if argv, err := p.CmdlineSliceWithContext(ctx); err == nil {
+				projectCommand = commandline.FormatArgs(argv)
+			}
+			project = classification.ExtractXcodeProjectPath(projectCommand, cwd)
 		}
 
 		var jvm JVMArgs

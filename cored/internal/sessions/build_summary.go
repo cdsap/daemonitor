@@ -1,9 +1,11 @@
 package sessions
 
 import (
+	"path"
 	"sort"
 	"strings"
 
+	"github.com/cdsap/daemonitor/cored/internal/commandline"
 	"github.com/cdsap/daemonitor/cored/internal/model"
 )
 
@@ -84,8 +86,22 @@ func summarizeBuildSession(s *BuildSession, endedAtMs int64, req BuildSessionClo
 
 	derivedDataPath := extractFlagValue(s.CommandLine, "-derivedDataPath")
 
+	derivedDataShared := false
+	for _, other := range neighbors {
+		if other.SessionID != s.SessionID && hasOverlappingSession(s, endedAtMs, []*BuildSession{other}) &&
+			extractFlagValue(other.CommandLine, "-derivedDataPath") == derivedDataPath {
+			derivedDataShared = true
+			break
+		}
+	}
+
 	matchesProject := func(p model.Process) bool {
 		if derivedDataPath != "" {
+			// Shared paths, and relative paths without the invocation cwd,
+			// cannot identify one invocation.
+			if derivedDataShared || !path.IsAbs(derivedDataPath) {
+				return false
+			}
 			return containsObservationPath(p.CommandLine, derivedDataPath)
 		}
 		if concurrentOverlap {
@@ -370,7 +386,7 @@ func otherDerivedDataPaths(target *BuildSession, endedAtMs int64, selfDD string,
 			continue
 		}
 		dd := extractFlagValue(other.CommandLine, "-derivedDataPath")
-		if dd != "" && dd != selfDD {
+		if path.IsAbs(dd) && dd != selfDD {
 			out = append(out, dd)
 		}
 	}
@@ -378,21 +394,12 @@ func otherDerivedDataPaths(target *BuildSession, endedAtMs int64, selfDD string,
 }
 
 func extractFlagValue(cmdLine, flagName string) string {
-	tokens := strings.Fields(cmdLine)
-	for i := 0; i < len(tokens)-1; i++ {
-		if tokens[i] == flagName {
-			val := strings.Trim(tokens[i+1], `"'`)
-			if val != "" && !strings.HasPrefix(val, "-") {
-				return val
-			}
-		}
-	}
-	return ""
+	return commandline.SpaceFlagValue(cmdLine, flagName)
 }
 
 func matchesAnyPath(cmdLine string, paths []string) bool {
 	for _, p := range paths {
-		if p != "" && strings.Contains(cmdLine, p) {
+		if p != "" && containsObservationPath(cmdLine, p) {
 			return true
 		}
 	}

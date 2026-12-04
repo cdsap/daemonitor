@@ -85,4 +85,11 @@ class XcodeClassifierTest {
         assertTrue(redacted.contains("SIGNING_KEY=***"))
         assertTrue(redacted.contains("DEVELOPMENT_TEAM=TEAM123"))
     }
+
+    @Test
+    fun `quoted project paths retain spaces`() {
+        for (cmd in listOf("xcodebuild -workspace \"App Workspace.xcworkspace\" build", "xcodebuild -project 'App Workspace.xcworkspace' build")) {
+            assertEquals("/work/My App/App Workspace.xcworkspace", GradleProcessClassifier.extractXcodeProjectPath(cmd, "/work/My App"))
+        }
+    }
 }

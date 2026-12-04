@@ -98,4 +98,25 @@ class LiveProcessGroupingTest {
         assertEquals(false, hiddenOnly.isGroupRoot)
         assertEquals(500L, hiddenOnly.process.rssMemoryMb)
     }
+
+    @Test
+    fun `xcodebuild roots preserve targets without adopting shared or orphan processes`() {
+        val a = process(700, 1, ProcessType.XCODE_BUILD)
+        val b = process(710, 1, ProcessType.XCODE_BUILD)
+        val child = process(701, a.pid, ProcessType.XCODE_COMPILER, rss = 20)
+        val shared = process(720, 1, ProcessType.XCODE_BUILD_SERVICE)
+        val orphan = process(721, 1, ProcessType.XCODE_COMPILER)
+        val rows = groupedLiveProcessRows(listOf(a, b, child, shared, orphan))
+        assertEquals(listOf(700L, 701L, 710L, 720L, 721L), rows.map { it.targetPid })
+        assertEquals(1, rows.first().groupChildCount)
+        assertEquals(120L, rows.first().process.rssMemoryMb)
+        assertEquals(child, rows[1].process)
+        assertEquals(a.startTimeMs, rows.first().process.startTimeMs)
+        val reparented = groupedLiveProcessRows(listOf(a, b, child.copy(parentPid = 1), shared, orphan))
+        assertEquals(true, reparented.none { it.isGroupRoot || it.depth > 0 })
+        val unknown = groupedLiveProcessRows(listOf(a, child.copy(startTimeMs = 0)))
+        assertEquals(true, unknown.none { it.isGroupRoot || it.depth > 0 })
+        val reused = groupedLiveProcessRows(listOf(a.copy(startTimeMs = 702), child))
+        assertEquals(true, reused.none { it.isGroupRoot || it.depth > 0 })
+    }
 }

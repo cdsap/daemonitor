@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/cdsap/daemonitor/cored/internal/client"
+	"github.com/cdsap/daemonitor/cored/internal/commandline"
 	"github.com/cdsap/daemonitor/cored/internal/sessions"
 )
 
@@ -381,5 +382,39 @@ func TestObserveSummaryFormatsAndFile(t *testing.T) {
 				t.Fatalf("JSONL summary=%q", &diag)
 			}
 		})
+	}
+}
+
+func TestObserveXcodePathsPreserveArgvAndRedaction(t *testing.T) {
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var opened sessions.BuildSessionOpenRequest
+	var closed sessions.BuildSessionCloseRequest
+	c := observeTestClient(t, false, false, nil, &opened, &closed)
+	project := filepath.Join(t.TempDir(), "My App.xcodeproj")
+	dd := filepath.Join(t.TempDir(), "Derived Data")
+	args := []string{exe, "-test.run=^TestObserveChild$", "--", "--observe-child", "0", "-project", project, "-derivedDataPath", dd, "API_TOKEN=synthetic value", "-authenticationKeyID", "synthetic key value"}
+	var out, diag bytes.Buffer
+	if code := runObservedCommand(context.Background(), c, Options{Ecosystem: "xcode", CommandArgs: args}, nil, &out, &diag); code != 0 {
+		t.Fatalf("exit=%d", code)
+	}
+	if opened.RootProjectPath != project || commandline.SpaceFlagValue(opened.CommandLine, "-derivedDataPath") != dd {
+		t.Fatal("Xcode path metadata lost argv boundaries")
+	}
+	if strings.Contains(opened.CommandLine, "synthetic") || strings.Contains(opened.CommandLine, "value") {
+		t.Fatal("Xcode metadata leaked a synthetic credential")
+	}
+	var payload []json.RawMessage
+	if err := json.Unmarshal(out.Bytes(), &payload); err != nil {
+		t.Fatal(err)
+	}
+	var childArgs []string
+	if err := json.Unmarshal(payload[1], &childArgs); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(childArgs, "|") != strings.Join(args[5:], "|") {
+		t.Fatal("metadata quoting changed executed argv")
 	}
 }

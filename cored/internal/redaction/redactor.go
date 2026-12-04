@@ -11,8 +11,8 @@ var (
 	denyMulti = []string{"password", "secret", "token", "credential", "apikey", "authenticationkey"}
 	keyWord   = regexp.MustCompile(`(^|[^a-z])key([^a-z]|$)`)
 	// -Pkey=value | -Dkey=value | --key=value
-	propFlag        = regexp.MustCompile(`^(--|-[PD])([^=\s]+)=(.*)$`)
-	envAssignment   = regexp.MustCompile(`^([A-Za-z_][A-Za-z0-9_]*)=(.*)$`)
+	propFlag        = regexp.MustCompile(`(?s)^(--|-[PD])([^=\s]+)=(.*)$`)
+	envAssignment   = regexp.MustCompile(`(?s)^([A-Za-z_][A-Za-z0-9_]*)=(.*)$`)
 	authCredentials = regexp.MustCompile(`(?i)\b(Bearer|Basic)([\t ]+)\S+`)
 	// scheme://user:pass@host
 	urlCreds      = regexp.MustCompile(`([a-zA-Z][a-zA-Z0-9+.\-]*://)([^/@\s:]+):([^/@\s]+)@`)
@@ -27,6 +27,13 @@ func RedactCommandLine(commandLine string) string {
 		return commandLine
 	}
 	parts := wsSplit.Split(trimmed, -1)
+	return strings.Join(RedactArgs(parts), " ")
+}
+
+// RedactArgs masks whole argument values before quoting can hide sensitive keys
+// or split a value containing spaces. The caller's argv remains unchanged.
+func RedactArgs(args []string) []string {
+	parts := append([]string(nil), args...)
 	maskNext := false
 	for i, part := range parts {
 		if maskNext {
@@ -39,7 +46,7 @@ func RedactCommandLine(commandLine string) string {
 			maskNext = true
 		}
 	}
-	return strings.Join(parts, " ")
+	return parts
 }
 
 // isSensitiveOption covers the common argv form where the secret is the next

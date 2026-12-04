@@ -85,19 +85,33 @@ object GradleProcessClassifier {
     }
 
     fun extractXcodeProjectPath(commandLine: String, cwd: String?): String? {
-        val tokens = commandLine.trim().split(Regex("""\s+"""))
-        for (i in 0 until tokens.size - 1) {
-            if (tokens[i] in setOf("-workspace", "-project", "-package-path")) {
-                val candidate = tokens[i + 1].trim('"', '\'')
-                if (candidate.isEmpty() || candidate.startsWith("-")) continue
-                return if (!candidate.startsWith("/") && !cwd.isNullOrBlank()) {
-                    joinPosixPath(cwd, candidate)
-                } else {
-                    candidate
-                }
-            }
+        for (flag in listOf("-workspace", "-project", "-package-path")) {
+            val candidate = xcodeFlagValue(commandLine, flag) ?: continue
+            return if (!candidate.startsWith("/") && !cwd.isNullOrBlank()) joinPosixPath(cwd, candidate) else candidate
         }
         return cwd
+    }
+
+    private fun xcodeFlagValue(command: String, flag: String): String? {
+        val tokens = mutableListOf<String>()
+        val token = StringBuilder()
+        var quote: Char? = null
+        var active = false
+        var escaped = false
+        for (ch in command) {
+            when {
+                escaped -> { token.append(ch); escaped = false }
+                ch == '\\' && quote != '\'' -> { escaped = true; active = true }
+                quote != null -> if (ch == quote) quote = null else token.append(ch)
+                ch == '\'' || ch == '"' -> { quote = ch; active = true }
+                ch in " \t\r\n" -> if (active) { tokens += token.toString(); token.clear(); active = false }
+                else -> { token.append(ch); active = true }
+            }
+        }
+        if (quote != null || escaped) return null
+        if (active) tokens += token.toString()
+        val index = tokens.indexOf(flag)
+        return tokens.getOrNull(index + 1)?.takeIf { index >= 0 && it.isNotEmpty() && !it.startsWith("-") }
     }
 
     private fun joinPosixPath(base: String, relative: String): String {

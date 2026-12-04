@@ -2,6 +2,7 @@ package tui
 
 import (
 	"sort"
+	"strings"
 
 	"github.com/cdsap/daemonitor/cored/internal/model"
 )
@@ -57,6 +58,9 @@ func (h *processHierarchy) observe(processes []model.Process) {
 	}
 	for _, p := range processes {
 		if parent, ok := byPID[p.ParentPID]; ok && p.PID != p.ParentPID {
+			if strings.HasPrefix(p.Type, "XCODE_") && (parent.start <= 0 || p.StartTimeMs <= 0) {
+				continue
+			}
 			if parent.start > 0 && p.StartTimeMs > 0 && parent.start > p.StartTimeMs {
 				continue
 			}
@@ -68,6 +72,13 @@ func (h *processHierarchy) observe(processes []model.Process) {
 		} else if owner, ok := bazelRoots[p.OwnerPID]; ok && p.PID != p.OwnerPID &&
 			p.OwnerStartTimeMs > 0 && owner.start == p.OwnerStartTimeMs && p.StartTimeMs >= owner.start {
 			current[identity(p)] = owner
+		}
+	}
+	// Xcode services can be shared or reparented between concurrent builds.
+	// Match Desktop's current-snapshot grouping instead of retaining an old owner.
+	for _, p := range processes {
+		if strings.HasPrefix(p.Type, "XCODE_") {
+			delete(h.parents, identity(p))
 		}
 	}
 	for child, parent := range current {
@@ -213,7 +224,7 @@ func (h *processHierarchy) setExpanded(id processIdentity, expanded bool) {
 
 func isHierarchyRootType(kind string) bool {
 	switch kind {
-	case "GRADLE_DAEMON", "BAZEL_SERVER", "XCODE_BUILD_SERVICE":
+	case "GRADLE_DAEMON", "BAZEL_SERVER", "XCODE_BUILD_SERVICE", "XCODE_BUILD":
 		return true
 	default:
 		return false

@@ -3,6 +3,8 @@ package classification
 import (
 	"path"
 	"strings"
+
+	"github.com/cdsap/daemonitor/cored/internal/commandline"
 )
 
 const (
@@ -93,19 +95,15 @@ func IsXcodeAnchor(kind string) bool {
 // ExtractXcodeProjectPath derives a project/workspace path from xcodebuild argv
 // (-workspace, -project, -package-path), falling back to cwd.
 func ExtractXcodeProjectPath(commandLine string, cwd *string) *string {
-	tokens := strings.Fields(commandLine)
-	for i := 0; i < len(tokens)-1; i++ {
-		switch tokens[i] {
-		case "-workspace", "-project", "-package-path":
-			candidate := strings.Trim(tokens[i+1], `"'`)
-			if candidate == "" || strings.HasPrefix(candidate, "-") {
-				continue
-			}
-			if !strings.HasPrefix(candidate, "/") && cwd != nil && *cwd != "" {
-				candidate = path.Clean(path.Join(*cwd, candidate))
-			}
-			return &candidate
+	for _, flag := range []string{"-workspace", "-project", "-package-path"} {
+		candidate := commandline.SpaceFlagValue(commandLine, flag)
+		if candidate == "" {
+			continue
 		}
+		if !strings.HasPrefix(candidate, "/") && cwd != nil && *cwd != "" {
+			candidate = path.Clean(path.Join(*cwd, candidate))
+		}
+		return &candidate
 	}
 	return cwd
 }
