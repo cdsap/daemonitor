@@ -282,7 +282,7 @@ internal object SampleUi {
                 toolchain = Toolchain.KOTLIN,
             ),
         )
-        val endMs = 1_700_000_060_000L
+        val endMs = now
         fun sample(offsetMs: Long, rssByPid: Map<Long, Long>, cpuByPid: Map<Long, Long>) = RssTimelineSample(
             atMs = endMs + offsetMs,
             totalRssMb = rssByPid.values.sum(),
