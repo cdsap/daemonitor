@@ -12,6 +12,8 @@ enum class TimelineMetric {
     THREADS,
     READ_BYTES,
     WRITE_BYTES,
+    DISK_READ_BYTES,
+    DISK_WRITE_BYTES,
     PAGE_FAULTS,
     CONTEXT_SWITCHES,
     OPEN_FILES,
@@ -20,6 +22,11 @@ enum class TimelineMetric {
     OLD_GC,
     CPU,
 }
+
+private val ioMetrics = setOf(
+    TimelineMetric.READ_BYTES, TimelineMetric.WRITE_BYTES,
+    TimelineMetric.DISK_READ_BYTES, TimelineMetric.DISK_WRITE_BYTES,
+)
 
 /** First-class Visual modes — curated series per family, not legend archaeology. */
 enum class VisualMetricMode(
@@ -54,9 +61,9 @@ enum class VisualMetricMode(
     IO(
         label = "I/O",
         chartTitle = "I/O",
-        hint = "Per-process read and write byte totals from the live window.",
-        axisUnit = "B",
-        metrics = setOf(TimelineMetric.READ_BYTES, TimelineMetric.WRITE_BYTES),
+        hint = "Per-process disk and logical I/O rates, labelled separately. Gaps need a new counter baseline.",
+        axisUnit = "B/s",
+        metrics = ioMetrics,
         includeTotals = false,
     ),
     GC(
@@ -98,8 +105,8 @@ data class RssTimelineChartData(
     val series: List<TimelineSeries>,
     val points: List<RssTimelinePoint>,
 ) {
-    fun value(point: RssTimelinePoint, series: TimelineSeries): Long =
-        point.valuesBySeriesId[series.id] ?: 0L
+    fun value(point: RssTimelinePoint, series: TimelineSeries): Long? =
+        point.valuesBySeriesId[series.id]
 }
 
 object VisualChartModel {
@@ -219,7 +226,8 @@ object VisualChartModel {
         }
         val series = totalSeries + processSeries
 
-        val points = visible.map { sample ->
+        val points = visible.mapIndexed { index, sample ->
+            val previous = visible.getOrNull(index - 1)
             val values = linkedMapOf<String, Long>()
             values[TOTAL_SERIES_ID] = sample.totalRssMb
             values[TOTAL_HEAP_USED_SERIES_ID] = sample.heapUsedByPid.values.sum()
@@ -232,13 +240,13 @@ object VisualChartModel {
                         ?: liveByPid[pid]?.liveHeap?.takeIf { useLiveValueFallbacks && it.available }?.usedMb
                     TimelineMetric.HEAP_LIMIT -> sample.heapLimitByPid[pid]
                         ?: liveByPid[pid]?.maxHeapMb?.takeIf { useLiveValueFallbacks }
+                    in ioMetrics -> counterRate(item.metric, pid, previous, sample)
                     else -> extendedValue(item.metric, sample.extendedByPid[pid])
                 }
-                // CPU (and other optional extended metrics) omit missing samples instead of
-                // inventing zeros; RSS always has a value for live PIDs in the poll window.
+                // CPU and I/O omit unavailable samples instead of inventing zeros.
                 if (raw != null) {
                     values[item.id] = raw
-                } else if (item.metric != TimelineMetric.CPU) {
+                } else if (item.metric != TimelineMetric.CPU && item.metric !in ioMetrics) {
                     values[item.id] = 0L
                 }
             }
@@ -270,8 +278,10 @@ object VisualChartModel {
 
     private val extendedMetrics = listOf(
         Triple(TimelineMetric.THREADS, "Threads", { p: ProcessMetricSample? -> p?.threadCount }),
-        Triple(TimelineMetric.READ_BYTES, "Read", { p: ProcessMetricSample? -> p?.readBytes }),
-        Triple(TimelineMetric.WRITE_BYTES, "Write", { p: ProcessMetricSample? -> p?.writeBytes }),
+        Triple(TimelineMetric.READ_BYTES, "Logical read", { p: ProcessMetricSample? -> p?.readBytes }),
+        Triple(TimelineMetric.WRITE_BYTES, "Logical write", { p: ProcessMetricSample? -> p?.writeBytes }),
+        Triple(TimelineMetric.DISK_READ_BYTES, "Disk read", { p: ProcessMetricSample? -> p?.diskReadBytes }),
+        Triple(TimelineMetric.DISK_WRITE_BYTES, "Disk write", { p: ProcessMetricSample? -> p?.diskWriteBytes }),
         Triple(TimelineMetric.PAGE_FAULTS, "Page faults", { p: ProcessMetricSample? -> p?.pageFaults }),
         Triple(TimelineMetric.CONTEXT_SWITCHES, "Context switches", { p: ProcessMetricSample? -> p?.contextSwitches }),
         Triple(TimelineMetric.OPEN_FILES, "Open files", { p: ProcessMetricSample? -> p?.openFileDescriptors }),
@@ -285,6 +295,8 @@ object VisualChartModel {
         TimelineMetric.THREADS -> sample?.threadCount
         TimelineMetric.READ_BYTES -> sample?.readBytes
         TimelineMetric.WRITE_BYTES -> sample?.writeBytes
+        TimelineMetric.DISK_READ_BYTES -> sample?.diskReadBytes
+        TimelineMetric.DISK_WRITE_BYTES -> sample?.diskWriteBytes
         TimelineMetric.PAGE_FAULTS -> sample?.pageFaults
         TimelineMetric.CONTEXT_SWITCHES -> sample?.contextSwitches
         TimelineMetric.OPEN_FILES -> sample?.openFileDescriptors
@@ -293,6 +305,25 @@ object VisualChartModel {
         TimelineMetric.OLD_GC -> sample?.oldGcCount
         TimelineMetric.CPU -> sample?.cpuPercent
         else -> null
+    }
+
+    /** Adjacent observations only: never bridge unavailable samples or process lifetimes. */
+    private fun counterRate(
+        metric: TimelineMetric,
+        pid: Long,
+        previous: RssTimelineSample?,
+        current: RssTimelineSample,
+    ): Long? {
+        previous ?: return null
+        val elapsedMs = current.atMs - previous.atMs
+        if (elapsedMs <= 0) return null
+        val before = previous.extendedByPid[pid] ?: return null
+        val after = current.extendedByPid[pid] ?: return null
+        if (after.startTimeMs <= 0 || after.startTimeMs != before.startTimeMs) return null
+        val old = extendedValue(metric, before) ?: return null
+        val new = extendedValue(metric, after) ?: return null
+        if (old < 0 || new < old) return null
+        return ((new - old).toDouble() * 1_000 / elapsedMs).toLong()
     }
 
     private fun GradleProcess.chartLabel(): String {

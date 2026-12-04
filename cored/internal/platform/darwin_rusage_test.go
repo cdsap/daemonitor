@@ -4,9 +4,13 @@ package platform
 
 import (
 	"context"
+	"crypto/rand"
+	"io"
 	"os"
 	"testing"
 	"unsafe"
+
+	"golang.org/x/sys/unix"
 
 	"github.com/cdsap/daemonitor/cored/internal/telemetry"
 )
@@ -46,6 +50,51 @@ func TestDarwinCollectProcessPopulatesRusageMetricsWithoutCGO(t *testing.T) {
 	}
 	if metrics.DiskWriteBytesTotal.Availability != telemetry.Available || metrics.DiskWriteBytesTotal.Value == nil {
 		t.Fatalf("DiskWriteBytesTotal = %+v, want Available", metrics.DiskWriteBytesTotal)
+	}
+}
+
+// Exercise storage I/O rather than accepting gopsutil's unsupported logical zeros.
+func TestDarwinDiskCountersWithRealIO(t *testing.T) {
+	file, err := os.CreateTemp(t.TempDir(), "disk-io")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	if _, err := unix.FcntlInt(file.Fd(), unix.F_NOCACHE, 1); err != nil {
+		t.Fatal(err)
+	}
+	collect := func() telemetry.ProcessPlatformMetrics {
+		return New().CollectProcess(context.Background(), telemetry.ProcessIdentity{PID: int32(os.Getpid())})
+	}
+	before := collect()
+	block := make([]byte, 8*1024*1024)
+	if _, err := rand.Read(block); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := file.Write(block); err != nil {
+		t.Fatal(err)
+	}
+	if err := file.Sync(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := file.Seek(0, 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.Copy(io.Discard, file); err != nil {
+		t.Fatal(err)
+	}
+	after := collect()
+	for name, pair := range map[string][2]telemetry.IntMetric{
+		"read":  {before.DiskReadBytesTotal, after.DiskReadBytesTotal},
+		"write": {before.DiskWriteBytesTotal, after.DiskWriteBytesTotal},
+	} {
+		if pair[0].Value == nil || pair[1].Value == nil || *pair[1].Value <= *pair[0].Value {
+			t.Fatalf("disk %s did not increase: %+v -> %+v", name, pair[0], pair[1])
+		}
+		t.Logf("disk %s delta = %d bytes", name, *pair[1].Value-*pair[0].Value)
+	}
+	if after.LogicalReadBytesTotal.Value != nil || after.LogicalWriteBytesTotal.Value != nil {
+		t.Fatal("unsupported logical counters must remain unavailable")
 	}
 }
 
