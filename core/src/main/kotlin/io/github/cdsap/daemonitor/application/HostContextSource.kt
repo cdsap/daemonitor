@@ -1,5 +1,7 @@
 package io.github.cdsap.daemonitor.application
 
+import io.github.cdsap.daemonitor.domain.model.PlatformMetric
+
 /** Optional host-wide data supplied by the active collector. */
 interface HostContextSource {
     fun host(): HostContext
@@ -12,6 +14,9 @@ data class HostContext(
     val cpuPercent: Double?,
     val memoryUsedBytes: Long?,
     val memoryTotalBytes: Long?,
+    val scope: String? = null,
+    val memoryPressure: PlatformMetric<String> = PlatformMetric(),
+    val thermalState: PlatformMetric<String> = PlatformMetric(),
 )
 
 data class MetricCapability(val name: String, val availability: String)

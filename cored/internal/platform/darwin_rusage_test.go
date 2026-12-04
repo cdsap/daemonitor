@@ -79,6 +79,13 @@ func TestDarwinCollectHostPopulatesPressureThermalAndSwapWithoutCGO(t *testing.T
 	if host.ThermalState.Availability != telemetry.Available || host.ThermalState.Value == nil || *host.ThermalState.Value == "" {
 		t.Fatalf("ThermalState = %+v, want Available non-empty", host.ThermalState)
 	}
+	t.Logf("host scope=%s pressure=%s source=%s observed=%d thermal=%s source=%s observed=%d",
+		host.Scope, *host.MemoryPressureLevel.Value, host.MemoryPressureLevel.Source, host.MemoryPressureLevel.SampledAtMs,
+		*host.ThermalState.Value, host.ThermalState.Source, host.ThermalState.SampledAtMs)
+	if host.Scope != telemetry.ScopeHost || host.MemoryPressureLevel.SampledAtMs <= 0 || host.ThermalState.SampledAtMs <= 0 {
+		t.Fatalf("missing host scope or observation times: %+v", host)
+	}
+
 	if host.SwapTotalBytes.Availability != telemetry.Available || host.SwapTotalBytes.Value == nil {
 		t.Fatalf("SwapTotalBytes = %+v, want Available", host.SwapTotalBytes)
 	}
