@@ -35,45 +35,58 @@ func summarizeBuildSession(s *BuildSession, endedAtMs int64, req BuildSessionClo
 	anchorPID := s.AnchorPID
 	anchorStart := s.AnchorStartTimeMs
 
-	// Build parent map across all observed samples so descendant walks work.
-	parentByPID := make(map[int32]int32, len(rawSamples))
+	// Ancestry is evidence only within one sampling tick. PID-only edges from
+	// different times can connect unrelated process incarnations after PID reuse.
+	byTickPID := make(map[int64]map[int32]model.Process)
 	xcodeBuilds := make(map[procIncarnation]struct{})
 	for _, sample := range rawSamples {
-		if sample.ParentPID > 0 && sample.ParentPID != sample.PID {
-			parentByPID[sample.PID] = sample.ParentPID
+		if byTickPID[sample.SampledAtMs] == nil {
+			byTickPID[sample.SampledAtMs] = make(map[int32]model.Process)
 		}
+		byTickPID[sample.SampledAtMs][sample.PID] = sample
 		if sample.Type == "XCODE_BUILD" {
 			xcodeBuilds[procIncarnation{pid: sample.PID, startMs: sample.StartTimeMs}] = struct{}{}
 		}
+	}
+	isAnchor := func(p model.Process) bool {
+		return anchorPID > 0 && anchorStart > 0 && p.PID == anchorPID && p.StartTimeMs == anchorStart
 	}
 	concurrentOverlap := sessionOverlap
 	if strings.EqualFold(s.Ecosystem, "xcode") && len(xcodeBuilds) > 1 {
 		concurrentOverlap = true
 	}
 
-	descendsFromAnchor := func(pid int32) bool {
-		if anchorPID <= 0 {
-			return false
+	// Return both positive ancestry evidence and a known conflicting anchor.
+	// Project-path evidence must not override a verified PID reuse.
+	anchorRelation := func(p model.Process) (descendant, conflict bool) {
+		if anchorStart <= 0 || p.StartTimeMs <= 0 {
+			return false, false
 		}
-		cur := pid
+		tick := byTickPID[p.SampledAtMs]
 		for depth := 0; depth < 8; depth++ {
-			ppid, ok := parentByPID[cur]
-			if !ok || ppid <= 1 || ppid == cur {
-				return false
+			parent, ok := tick[p.ParentPID]
+			if !ok || parent.PID == p.PID || parent.StartTimeMs <= 0 || parent.StartTimeMs > p.StartTimeMs {
+				return false, false
 			}
-			if ppid == anchorPID {
-				return true
+			if parent.PID == anchorPID && !isAnchor(parent) {
+				return false, true
 			}
-			cur = ppid
+			if sharedObservationProcess(parent.Type) {
+				return false, false
+			}
+			if isAnchor(parent) {
+				return true, false
+			}
+			p = parent
 		}
-		return false
+		return false, false
 	}
 
 	derivedDataPath := extractFlagValue(s.CommandLine, "-derivedDataPath")
 
 	matchesProject := func(p model.Process) bool {
 		if derivedDataPath != "" {
-			return strings.Contains(p.CommandLine, derivedDataPath)
+			return containsObservationPath(p.CommandLine, derivedDataPath)
 		}
 		if concurrentOverlap {
 			// When two concurrent builds share the same project directory without
@@ -84,13 +97,13 @@ func summarizeBuildSession(s *BuildSession, endedAtMs int64, req BuildSessionClo
 		if root == "" {
 			return false
 		}
-		if p.ProjectPath != nil && strings.Contains(*p.ProjectPath, root) {
+		if p.ProjectPath != nil && observationPathWithin(*p.ProjectPath, root) {
 			return true
 		}
-		if p.WorkingDirectory != nil && strings.Contains(*p.WorkingDirectory, root) {
+		if p.WorkingDirectory != nil && observationPathWithin(*p.WorkingDirectory, root) {
 			return true
 		}
-		return strings.Contains(p.CommandLine, root)
+		return containsObservationPath(p.CommandLine, root)
 	}
 
 	// Collect other active same-ecosystem sessions' derivedDataPaths so compiler jobs
@@ -102,16 +115,16 @@ func summarizeBuildSession(s *BuildSession, endedAtMs int64, req BuildSessionClo
 	incarnationOrder := make([]procIncarnation, 0, 16)
 	filteredSamples := make([]model.Process, 0, len(rawSamples))
 	for _, sample := range rawSamples {
-		isAnchor := anchorPID > 0 && sample.PID == anchorPID && (anchorStart == 0 || sample.StartTimeMs == 0 || sample.StartTimeMs == anchorStart)
+		anchor := isAnchor(sample)
 		// Never merge a different xcodebuild anchor invocation into this session.
-		if strings.EqualFold(s.Ecosystem, "xcode") && sample.Type == "XCODE_BUILD" && anchorPID > 0 && !isAnchor {
+		if strings.EqualFold(s.Ecosystem, "xcode") && sample.Type == "XCODE_BUILD" && anchorPID > 0 && !anchor {
 			continue
 		}
-		if !isAnchor && matchesAnyPath(sample.CommandLine, otherDerivedData) {
+		if !anchor && matchesAnyPath(sample.CommandLine, otherDerivedData) {
 			continue
 		}
-		isDesc := descendsFromAnchor(sample.PID)
-		if !isAnchor && !isDesc && !matchesEcosystem(s.Ecosystem, sample.Type) {
+		isDesc, _ := anchorRelation(sample)
+		if !anchor && !isDesc && !matchesEcosystem(s.Ecosystem, sample.Type) {
 			continue
 		}
 		filteredSamples = append(filteredSamples, sample)
@@ -134,8 +147,21 @@ func summarizeBuildSession(s *BuildSession, endedAtMs int64, req BuildSessionClo
 		firstSample := samples[0]
 		lastSample := samples[len(samples)-1]
 
-		isAnchor := anchorPID > 0 && key.pid == anchorPID && (anchorStart == 0 || key.startMs == 0 || key.startMs == anchorStart)
-		confirmed := isAnchor || descendsFromAnchor(key.pid) || matchesProject(firstSample)
+		anchor := isAnchor(firstSample)
+		confirmed := anchor
+		conflictingIdentity := key.pid == anchorPID && !anchor
+		shared := sharedObservationProcess(firstSample.Type)
+		for _, sample := range samples {
+			descendant, conflict := anchorRelation(sample)
+			conflictingIdentity = conflictingIdentity || conflict
+			confirmed = confirmed || (descendant && !shared)
+		}
+		// Missing/conflicting identity and shared services cannot be promoted
+		// merely because they mention this project in their command line.
+		if !conflictingIdentity && key.startMs > 0 && !shared {
+			confirmed = confirmed || matchesProject(firstSample)
+		}
+
 		assoc := AssociationInferred
 		notes := ""
 		switch {
@@ -448,4 +474,44 @@ func computeIncarnationCounterDelta(samples []model.Process, sessionStartMs int6
 		return &d
 	}
 	return nil
+}
+
+// Shared services can serve several invocations; their ancestry and project path
+// alone cannot establish exclusive ownership by an observation.
+func sharedObservationProcess(kind string) bool {
+	switch kind {
+	case "GRADLE_DAEMON", "KOTLIN_DAEMON", "BAZEL_SERVER", "XCODE_BUILD_SERVICE":
+		return true
+	default:
+		return false
+	}
+}
+
+func observationPathWithin(value, root string) bool {
+	value = strings.ReplaceAll(value, `\`, "/")
+	root = strings.TrimRight(strings.ReplaceAll(root, `\`, "/"), "/")
+	return value == root || strings.HasPrefix(value, root+"/")
+}
+
+func containsObservationPath(value, root string) bool {
+	value = strings.ReplaceAll(value, `\`, "/")
+	root = strings.TrimRight(strings.ReplaceAll(root, `\`, "/"), "/")
+	if root == "" {
+		return false
+	}
+	for offset := 0; offset < len(value); {
+		index := strings.Index(value[offset:], root)
+		if index < 0 {
+			return false
+		}
+		index += offset
+		end := index + len(root)
+		before := index == 0 || strings.ContainsRune(" \t\r\n\"'=", rune(value[index-1]))
+		after := end == len(value) || strings.ContainsRune("/ \t\r\n\"'", rune(value[end]))
+		if before && after {
+			return true
+		}
+		offset = index + 1
+	}
+	return false
 }

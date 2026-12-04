@@ -3,6 +3,7 @@ package sessions
 import (
 	"errors"
 	"fmt"
+	"sync"
 	"testing"
 
 	"github.com/cdsap/daemonitor/cored/internal/model"
@@ -73,5 +74,41 @@ func TestSessionSummaryReadFailureDoesNotBecomeAnEmptySuccess(t *testing.T) {
 	summary, err := reg.Close("build", BuildSessionCloseRequest{EndedAtMs: 2000})
 	if !errors.Is(err, readErr) || summary != nil || reg.ActiveCount() != 1 {
 		t.Fatalf("read failure reported as closed: %+v %v", summary, err)
+	}
+}
+
+func TestConcurrentSessionCloseAndDuplicateResults(t *testing.T) {
+	reg := NewBuildSessionRegistry(nil, nil)
+	const count = 12
+	var ready, done sync.WaitGroup
+	ready.Add(count)
+	done.Add(count)
+	release := make(chan struct{})
+	for i := 0; i < count; i++ {
+		go func(i int) {
+			defer done.Done()
+			id := fmt.Sprintf("parallel-%d", i)
+			_, err := reg.Open(BuildSessionOpenRequest{SessionID: id, Ecosystem: "gradle", StartedAtMs: 1000})
+			if err != nil {
+				t.Error(err)
+			}
+			ready.Done()
+			<-release
+			summary, err := reg.Close(id, BuildSessionCloseRequest{EndedAtMs: 2000, Outcome: "success"})
+			if err != nil || summary == nil || !summary.ConcurrentOverlap {
+				t.Errorf("close %s: %+v %v", id, summary, err)
+				return
+			}
+			previous, err := reg.Close(id, BuildSessionCloseRequest{EndedAtMs: 3000, Outcome: "failed"})
+			if !errors.Is(err, ErrBuildSessionAlreadyClosed) || previous == nil || previous.EndedAtMs != 2000 || previous.Outcome != "success" {
+				t.Errorf("duplicate %s: %+v %v", id, previous, err)
+			}
+		}(i)
+	}
+	ready.Wait()
+	close(release)
+	done.Wait()
+	if reg.ActiveCount() != 0 {
+		t.Fatal("sessions remain active")
 	}
 }

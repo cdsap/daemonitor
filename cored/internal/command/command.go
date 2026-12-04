@@ -219,6 +219,9 @@ Commands:
   observe -- CMD   Run CMD inside a persisted observation session and print summary
   sessions [id]    List persisted build observation sessions or show one session
 
+Observe exit codes: child status normally; 125 for observer failure after child success;
+130 for cancellation. Observer errors include observer_failed and child_exit_code on stderr.
+
 Options:
   --socket PATH            Use an explicit core IPC endpoint (Unix socket or Windows named pipe)
   --poll-interval DURATION TUI refresh interval (default 2s)
@@ -232,7 +235,7 @@ Options:
   --pid PID                Filter by process or daemon PID
   --project TEXT           Filter by project path or name
   --status TEXT            Filter builds by final status
-  --ecosystem NAME         Filter by build ecosystem (xcode, gradle, bazel)
+  --ecosystem NAME         Filter by build ecosystem (xcode, gradle, bazel, amper)
   --include-logs           Include retained build log snippets
   --include-project-path   Include full project paths in exports (default: basename only)
   --watch                  Continuously refresh non-interactive ps output
