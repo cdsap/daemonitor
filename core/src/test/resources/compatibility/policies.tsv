@@ -1,0 +1,16 @@
+# policy<TAB>input<TAB>ancestry (source only; comma separated)<TAB>expected
+classification	java org.gradle.launcher.daemon.bootstrap.GradleDaemon 8.14.3	-	GRADLE_DAEMON
+classification	/bin/sh /project/gradlew build	-	GRADLE_WRAPPER
+classification	java org.jetbrains.kotlin.daemon.KotlinCompileDaemon	-	KOTLIN_DAEMON
+classification	java org.jetbrains.amper.cli.MainKt build	-	KOTLIN_TOOLCHAIN
+classification	java worker.org.gradle.process.internal.worker.GradleWorkerMain 'Gradle Test Executor 3'	-	TEST_WORKER
+classification	java -jar /cache/A-server.jar --product_name=Bazel --output_base=/cache	-	BAZEL_SERVER
+redaction	gradlew publish -Dtoken=example-value -PsafeFlag=ok	-	gradlew publish -Dtoken=*** -PsafeFlag=ok
+redaction	java --action_env=GITHUB_TOKEN=example-value --info	-	java --action_env=GITHUB_TOKEN=*** --info
+redaction	curl https://user:example-value@repo.example.com/path	-	curl https://***:***@repo.example.com/path
+redaction	java -Dmonkey.count=5 -Dkeystore.path=/x	-	java -Dmonkey.count=5 -Dkeystore.path=/x
+source	VSCODE_PID,TERM_PROGRAM	bash	IDE
+source	TERM_SESSION_ID	idea	TERMINAL
+source	PATH	bash,idea	IDE
+source	PATH	zsh	TERMINAL
+source	PATH	unrecognized	UNKNOWN
