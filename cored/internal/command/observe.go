@@ -1,6 +1,7 @@
 package command
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -20,6 +21,9 @@ import (
 	"github.com/shirou/gopsutil/v4/process"
 )
 
+// observeFailureExitCode is used only when the child succeeded (or never ran).
+const observeFailureExitCode = 125
+
 func runObserve(ctx context.Context, opts Options, rest []string, stdout, stderr io.Writer) int {
 	cmdArgs := opts.CommandArgs
 	if len(cmdArgs) == 0 {
@@ -33,13 +37,23 @@ func runObserve(ctx context.Context, opts Options, rest []string, stdout, stderr
 	res, err := bootstrap.Connect(ctx, bootstrap.Options{
 		Socket:    opts.Socket,
 		Autostart: !opts.NoAutostart,
-		Stderr:    os.Stderr,
+		Stderr:    stderr,
 	})
 	if err != nil {
-		fmt.Fprintln(stderr, err.Error())
-		return 1
+		fmt.Fprintf(stderr, "daemonitor-cli: observer_failed child_exit_code=unavailable: %v\n", err)
+		if ctx.Err() != nil {
+			return 130
+		}
+		return observeFailureExitCode
 	}
-	c := res.Client
+	return runObservedCommand(ctx, res.Client, opts, rest, stdout, stderr)
+}
+
+func runObservedCommand(ctx context.Context, c *client.Client, opts Options, rest []string, stdout, stderr io.Writer) int {
+	cmdArgs := opts.CommandArgs
+	if len(cmdArgs) == 0 {
+		cmdArgs = rest
+	}
 
 	cwd, _ := os.Getwd()
 	rawCmdLine := strings.Join(cmdArgs, " ")
@@ -66,10 +80,18 @@ func runObserve(ctx context.Context, opts Options, rest []string, stdout, stderr
 	cmd.Stdin = os.Stdin
 	cmd.Stdout = stdout
 	cmd.Stderr = stderr
+	cmd.WaitDelay = 2 * time.Second
+	bindProcess, releaseProcess := configureObservedCommand(cmd)
+	defer releaseProcess()
 
 	startedAtMs := time.Now().UnixMilli()
-	if err := cmd.Start(); err != nil {
+	startErr := cmd.Start()
+	bindProcess()
+	if err := startErr; err != nil {
 		fmt.Fprintf(stderr, "daemonitor-cli: start %q: %v\n", cmdArgs[0], err)
+		if ctx.Err() != nil {
+			return 130
+		}
 		return 127
 	}
 
@@ -90,26 +112,29 @@ func runObserve(ctx context.Context, opts Options, rest []string, stdout, stderr
 		AnchorStartTimeMs: childStartMs,
 		StartedAtMs:       startedAtMs,
 	})
-	if openErr != nil {
-		fmt.Fprintf(stderr, "daemonitor-cli: warning: could not open observation session: %v\n", openErr)
+	if openErr == nil && opened.SessionID == "" {
+		openErr = errors.New("empty observation session ID")
 	}
-
+	var observerErr error
+	if openErr != nil {
+		observerErr = fmt.Errorf("open session: %w", openErr)
+	}
 	waitErr := cmd.Wait()
 	endedAtMs := time.Now().UnixMilli()
 
 	exitCode := 0
 	outcome := "success"
-	if waitErr != nil {
+	if cmd.ProcessState != nil {
+		exitCode = observedExitCode(cmd.ProcessState)
+	}
+	if ctx.Err() != nil {
+		outcome, exitCode = "interrupted", 130
+	} else if exitCode != 0 {
 		outcome = "failed"
-		var exitErr *exec.ExitError
-		if errors.As(waitErr, &exitErr) {
-			exitCode = exitErr.ExitCode()
-		} else if errors.Is(ctx.Err(), context.Canceled) {
-			outcome = "interrupted"
-			exitCode = 130
-		} else {
-			exitCode = 1
-		}
+	} else if waitErr != nil {
+		// Copying the child's output and waiting for inherited pipes can fail
+		// independently of the child's exit status.
+		observerErr = errors.Join(observerErr, fmt.Errorf("wait/output: %w", waitErr))
 	}
 
 	if openErr == nil && opened.SessionID != "" {
@@ -120,35 +145,57 @@ func runObserve(ctx context.Context, opts Options, rest []string, stdout, stderr
 			Outcome:   outcome,
 		})
 		if closeErr != nil {
-			fmt.Fprintf(stderr, "daemonitor-cli: warning: could not close observation session: %v\n", closeErr)
+			observerErr = errors.Join(observerErr, fmt.Errorf("close session: %w", closeErr))
 		} else {
-			writeObserveSummary(summary, opts, stderr)
+			observerErr = errors.Join(observerErr, writeObserveSummary(summary, opts, stderr))
 		}
 	}
 
+	if observerErr != nil {
+		fmt.Fprintf(stderr, "\ndaemonitor-cli: observer_failed child_exit_code=%d: %v\n", exitCode, observerErr)
+		if exitCode == 0 {
+			return observeFailureExitCode
+		}
+	}
 	return exitCode
 }
 
-func writeObserveSummary(summary sessions.BuildSessionSummary, opts Options, stderr io.Writer) {
+func writeObserveSummary(summary sessions.BuildSessionSummary, opts Options, stderr io.Writer) error {
+	// Serialize before touching the destination: invalid metrics cannot create a
+	// successful-looking file or a partly serialized summary.
+	var data bytes.Buffer
+	if err := render.WriteJSON(&data, summary); err != nil {
+		return fmt.Errorf("serialize summary: %w", err)
+	}
+	var outputErr error
 	if opts.OutputPath != "" {
 		f, err := os.OpenFile(opts.OutputPath, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
 		if err == nil {
-			_ = render.WriteJSON(f, summary)
-			_ = f.Close()
-		} else {
-			fmt.Fprintf(stderr, "daemonitor-cli: warning: could not write summary to %s: %v\n", opts.OutputPath, err)
+			err = writeObserveFile(f, data.Bytes())
+		}
+		if err != nil {
+			outputErr = fmt.Errorf("summary file %s: %w", opts.OutputPath, err)
 		}
 	}
-	fmt.Fprintln(stderr)
-	if opts.Output == "json" {
-		_ = render.WriteJSON(stderr, summary)
-		return
+	var display bytes.Buffer
+	display.WriteByte('\n')
+	switch opts.Output {
+	case "json":
+		display.Write(data.Bytes())
+	case "jsonl":
+		if err := render.WriteJSONLine(&display, summary); err != nil {
+			return errors.Join(outputErr, err)
+		}
+	default:
+		render.WriteSessionSummaryPlain(&display, summary)
 	}
-	if opts.Output == "jsonl" {
-		_ = render.WriteJSONLine(stderr, summary)
-		return
-	}
-	render.WriteSessionSummaryPlain(stderr, summary)
+	_, err := io.Copy(stderr, &display)
+	return errors.Join(outputErr, err)
+}
+
+func writeObserveFile(f io.WriteCloser, data []byte) error {
+	_, writeErr := io.Copy(f, bytes.NewReader(data))
+	return errors.Join(writeErr, f.Close())
 }
 
 func runSessions(ctx context.Context, c *client.Client, opts Options, args []string, stdout, stderr io.Writer) int {
@@ -184,12 +231,20 @@ func runSessions(ctx context.Context, c *client.Client, opts Options, args []str
 }
 
 func detectEcosystem(binary string) string {
-	base := strings.ToLower(filepath.Base(binary))
+	base := strings.ToLower(filepath.Base(strings.ReplaceAll(binary, `\`, "/")))
+	for _, suffix := range []string{".exe", ".cmd", ".bat"} {
+		if strings.HasSuffix(base, suffix) {
+			base = strings.TrimSuffix(base, suffix)
+			break
+		}
+	}
 	switch base {
 	case "xcodebuild", "swift", "swiftc":
 		return "xcode"
 	case "gradlew", "gradle":
 		return "gradle"
+	case "amper":
+		return "amper"
 	case "bazel", "bazelisk":
 		return "bazel"
 	default:

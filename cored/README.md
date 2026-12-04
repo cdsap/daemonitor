@@ -223,3 +223,59 @@ daemon logs. Live process readiness does not imply that retained history is curr
 samples. The Linux JDK CI matrix runs `scripts/jvm-cadence-smoke.sh` with three
 live JVMs classified as Gradle daemon, Kotlin daemon and Gradle worker; the
 fixtures check live tools and repeated publication, not real build overhead.
+
+## Explicit command observations
+
+```bash
+daemonitor-cli observe -- ./gradlew test
+daemonitor-cli observe --json --output summary.json -- amper build
+```
+
+`observe` executes argv directly, in the current directory, with inherited stdin and
+child stdout/stderr. It does not reinterpret shell quoting. The observation summary
+is written to stderr; `--output` additionally writes JSON to a private file. The
+existing `daemonitor.observation.v1` JSON shape is unchanged. Its `outcome` describes
+the child command, not successful delivery of the summary.
+
+Exit semantics:
+
+- A successfully observed child returns its own exit code. A command that cannot
+  start returns 127; missing command arguments return 2.
+- Connection, session open/close, serialization, output write and file-close errors
+  emit `daemonitor-cli: observer_failed child_exit_code=N: ...` on stderr. If the
+  child succeeded, the CLI returns 125. If the child failed, its exit code takes
+  precedence. Before a child starts, the diagnostic uses `child_exit_code=unavailable`.
+  A child can itself return 125; the diagnostic distinguishes observer failure.
+- Context cancellation (including CLI Ctrl-C/SIGTERM) returns 130, even if the child
+  exits successfully during cancellation. A child terminated by a Unix signal
+  returns `128 + signal`. Neither case reports a successful invocation.
+- Close uses an independent five-second timeout after cancellation. A failed close
+  is not acknowledged; the session remains retryable through the session API. A
+  successful close commits its summary and process links atomically. Repeated close
+  returns the original persisted summary, including after a collector restart.
+
+A fast command may finish before its anchor creation time can be read or before any
+collector sample exists. It still opens and closes a session; zero samples are valid
+and are not evidence of measured resource usage. No pending-registration protocol is
+needed. PID-only or unknown-start-time evidence does not confirm an anchor or ancestry.
+Descendant confirmation requires a matching anchor incarnation and a complete ancestry
+chain in the same sampling tick. Shared build services are never confirmed merely by
+ancestry or a matching project path.
+
+On Unix, cancellation kills the private process group of a noninteractive invocation;
+already-running services and descendants that detach into their own group are outside
+that group. Interactive children retain the terminal's foreground group so stdin and
+terminal signals keep working; context cancellation directly terminates the child.
+On Windows, cancellation inspects one bounded process snapshot (at most 4096 entries,
+256 owned descendants, eight ancestry passes, one-second inspection deadline), holds
+handles to verified incarnations, and terminates owned descendants before the child.
+Known shared Gradle/Kotlin/Bazel services and branches whose identity or command line
+cannot be verified are left alone. Detached services and descendants created after
+that snapshot are not guaranteed to stop. Both platforms bound inherited output-pipe
+waits to two seconds; a pipe timeout is an observer failure when the child succeeded.
+
+Ecosystem detection recognizes Gradle, Bazel/Bazelisk, Xcode/Swift and Amper executable
+names, including Windows `.exe`, `.cmd`, and `.bat` suffixes. Amper is the explicit
+Kotlin Toolchain CLI already identified by the collector's
+`org.jetbrains.amper.cli.MainKt` fixture; generic `java` or `kotlin` invocations do not
+prove a build ecosystem. Use `--ecosystem` to override detection.

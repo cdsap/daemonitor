@@ -90,7 +90,10 @@ func (s *Store) SaveBuildSessionSummary(sess sessions.BuildSession, summary sess
 		overlap = 1
 	}
 	ended := summary.EndedAtMs
-	summaryJSON := marshalBuildSummaryJSON(summary)
+	summaryJSON, err := json.Marshal(summary)
+	if err != nil {
+		return fmt.Errorf("serialize build session summary: %w", err)
+	}
 	if _, err := tx.Exec(`
 INSERT INTO build_observation_sessions(
   session_id, ecosystem, mode, root_project_path, command_line, build_id, ci_job_id,
@@ -114,7 +117,7 @@ ON CONFLICT(session_id) DO UPDATE SET
 		summary.SessionID, summary.Ecosystem, summary.Mode, summary.RootProjectPath, nullStr(summary.CommandLine),
 		nullStr(summary.BuildID), nullStr(summary.CIJobID), sess.HostID, sess.AnchorPID, sess.AnchorStartTimeMs,
 		summary.StartedAtMs, &ended, summary.Outcome, overlap, summary.TotalPeakRSSMB,
-		summary.TotalPeakFootprintBytes, summary.TotalCPUSeconds, summary.MaxParallelism, nullStr(summaryJSON),
+		summary.TotalPeakFootprintBytes, summary.TotalCPUSeconds, summary.MaxParallelism, nullStr(string(summaryJSON)),
 	); err != nil {
 		return err
 	}
@@ -277,14 +280,6 @@ ORDER BY ps.timestamp ASC, ps.id ASC`, startMs, endMs)
 		out = append(out, p)
 	}
 	return out, rows.Err()
-}
-
-func marshalBuildSummaryJSON(v any) string {
-	b, err := json.Marshal(v)
-	if err != nil {
-		return fmt.Sprintf(`{"error":%q}`, err.Error())
-	}
-	return string(b)
 }
 
 // OverlappingBuildSessions reads only the metadata needed for association policy.

@@ -2,6 +2,7 @@ package store_test
 
 import (
 	"errors"
+	"math"
 	"path/filepath"
 	"testing"
 
@@ -128,21 +129,23 @@ func TestConcurrentSameProjectBuildsSeparateByDerivedDataPath(t *testing.T) {
 	reg := sessions.NewBuildSessionRegistry(st, st)
 
 	sA, err := reg.Open(sessions.BuildSessionOpenRequest{
-		Ecosystem:       "xcode",
-		RootProjectPath: "/work/SharedApp",
-		CommandLine:     "xcodebuild -scheme App -derivedDataPath /tmp/dd-a build",
-		AnchorPID:       101,
-		StartedAtMs:     1_000,
+		Ecosystem:         "xcode",
+		RootProjectPath:   "/work/SharedApp",
+		CommandLine:       "xcodebuild -scheme App -derivedDataPath /tmp/dd-a build",
+		AnchorPID:         101,
+		AnchorStartTimeMs: 990,
+		StartedAtMs:       1_000,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	sB, err := reg.Open(sessions.BuildSessionOpenRequest{
-		Ecosystem:       "xcode",
-		RootProjectPath: "/work/SharedApp",
-		CommandLine:     "xcodebuild -scheme App -derivedDataPath /tmp/dd-b build",
-		AnchorPID:       102,
-		StartedAtMs:     1_100,
+		Ecosystem:         "xcode",
+		RootProjectPath:   "/work/SharedApp",
+		CommandLine:       "xcodebuild -scheme App -derivedDataPath /tmp/dd-b build",
+		AnchorPID:         102,
+		AnchorStartTimeMs: 1090,
+		StartedAtMs:       1_100,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -198,4 +201,52 @@ func TestConcurrentSameProjectBuildsSeparateByDerivedDataPath(t *testing.T) {
 		}
 	}
 
+}
+
+func TestInvalidSummarySerializationLeavesDurableCloseRetryable(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "watcher.db")
+	st, err := store.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := &nonFiniteSessionSamples{invalid: true}
+	reg := sessions.NewBuildSessionRegistry(source, st)
+	if _, err := reg.Open(sessions.BuildSessionOpenRequest{SessionID: "invalid", StartedAtMs: 1000}); err != nil {
+		t.Fatal(err)
+	}
+	if summary, err := reg.Close("invalid", sessions.BuildSessionCloseRequest{EndedAtMs: 2000}); err == nil || summary != nil || reg.ActiveCount() != 1 {
+		t.Fatalf("invalid summary acknowledged: %+v %v active=%d", summary, err, reg.ActiveCount())
+	}
+	saved, err := st.GetBuildSession("invalid")
+	if err != nil || saved.EndedAtMs != 0 {
+		t.Fatalf("durable open lost: %+v %v", saved, err)
+	}
+	// Retry the same live session, then read the acknowledged result after reopening SQLite.
+	source.invalid = false
+	if _, err := reg.Close("invalid", sessions.BuildSessionCloseRequest{EndedAtMs: 2000, Outcome: "success"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Close(); err != nil {
+		t.Fatal(err)
+	}
+	st, err = store.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	reg = sessions.NewBuildSessionRegistry(nil, st)
+	summary, err := reg.Close("invalid", sessions.BuildSessionCloseRequest{EndedAtMs: 3000})
+	if !errors.Is(err, sessions.ErrBuildSessionAlreadyClosed) || summary == nil || summary.EndedAtMs != 2000 || summary.Outcome != "success" {
+		t.Fatalf("duplicate durable close: %+v %v", summary, err)
+	}
+}
+
+type nonFiniteSessionSamples struct{ invalid bool }
+
+func (s nonFiniteSessionSamples) SamplesInWindowDetailed(int64, int64) ([]model.Process, error) {
+	value := 1.0
+	if s.invalid {
+		value = math.NaN()
+	}
+	return []model.Process{{PID: 42, StartTimeMs: 1100, SampledAtMs: 1500, Type: "GRADLE_WORKER", CPUTotalSecondsTotal: &value}}, nil
 }
