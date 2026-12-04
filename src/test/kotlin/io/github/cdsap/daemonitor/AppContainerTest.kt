@@ -23,9 +23,26 @@ import java.nio.file.Path
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertTrue
 import kotlin.test.assertSame
 
 class AppContainerTest {
+    @Test
+    fun `HTTP observation never opens the configured history database`(@TempDir tmp: Path) {
+        val db = tmp.resolve("unopened").resolve("remote.db")
+        val source = object : io.github.cdsap.daemonitor.application.BuildSource {
+            override fun recentBuilds(limit: Int) = emptyList<io.github.cdsap.daemonitor.domain.model.Build>()
+        }
+        AppContainer(
+            databasePath = db,
+            settingsPath = tmp.resolve("settings.properties"),
+            mode = io.github.cdsap.daemonitor.application.MonitoringMode.HttpReadOnly(source),
+        ).use { container ->
+            assertTrue(container.database.recent().isEmpty())
+            assertTrue(!java.nio.file.Files.exists(db.parent))
+        }
+    }
+
     @Test
     fun `container exposes default monitoring ports`(@TempDir tmp: Path) {
         AppContainer(

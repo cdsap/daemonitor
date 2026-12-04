@@ -147,11 +147,17 @@ func (m Model) fetchDetails(p model.Process) tea.Cmd {
 
 func (m Model) killProcesses(req killRequest) tea.Cmd {
 	terminate := m.terminate
+	c := m.client
 	return func() tea.Msg {
 		msg := killFinishedMsg{all: req.all, requested: req.targets}
 		for _, p := range req.targets {
 			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-			err := terminate(ctx, p.PID, p.StartTimeMs)
+			var err error
+			if c != nil && !c.CanControlLocal(ctx) {
+				err = fmt.Errorf("local process control requires verified local storage and connection identity")
+			} else {
+				err = terminate(ctx, p.PID, p.StartTimeMs)
+			}
 			cancel()
 			if err != nil {
 				msg.failures = append(msg.failures, killFailure{pid: p.PID, err: err})

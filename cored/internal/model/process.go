@@ -167,6 +167,9 @@ type History struct {
 
 // Health is the `/v1/health` response body.
 type Health struct {
+	HostID             string `json:"host_id,omitempty"`
+	CoreInstanceID     string `json:"core_instance_id,omitempty"`
+	StorageID          string `json:"storage_id,omitempty"`
 	PersistenceReady   bool   `json:"persistence_ready"`
 	LastPersistedAtMs  int64  `json:"last_persisted_at_ms,omitempty"`
 	PersistenceError   string `json:"persistence_error,omitempty"`

@@ -41,7 +41,7 @@ class GoCoreBootstrapTest {
             defaultSocket = sock,
             fetch = { _, path ->
                 paths += path
-                """{"status":"ok","db_path":"/tmp/watcher.db","retention_ms":$retentionMs,"pid":4242}"""
+                """{"status":"ok","db_path":"/tmp/watcher.db","retention_ms":$retentionMs,"pid":4242,"host_id":"host","core_instance_id":"instance","storage_id":"storage"}"""
             },
             findBinary = { error("should not look up binary") },
             startCore = { _, _, _, _ -> error("should not start") },
@@ -87,7 +87,7 @@ class GoCoreBootstrapTest {
     }
 
     @Test
-    fun `prefer go restarts healthy cored when retention mismatches settings`() {
+    fun `legacy core retention mismatch never authorizes stopping a reported local pid`() {
         val error = ByteArrayOutputStream()
         val sock = Files.createTempDirectory("cored-mismatch").resolve("cored.sock")
         Files.createFile(sock)
@@ -124,10 +124,10 @@ class GoCoreBootstrapTest {
             waitHealthyMs = 500,
         )
         assertNotNull(result.wiring.processSource)
-        assertTrue(result.startedCore)
-        assertEquals(99L, stoppedPid)
-        assertEquals(15L, startedDays)
-        assertTrue(error.toString().contains("retention mismatch"))
+        assertFalse(result.startedCore)
+        assertNull(stoppedPid)
+        assertNull(startedDays)
+        assertFalse(error.toString().contains("retention mismatch"))
     }
 
     @Test

@@ -585,6 +585,13 @@ class WatcherDatabase private constructor(
     private fun pragmaLong(name: String): Long = withConnection { it.pragmaLong(name) }
 
     companion object {
+        /** Private ephemeral query backing for HTTP observation; never mirrors peer data. */
+        fun inMemory(ioDispatcher: CoroutineDispatcher = Dispatchers.IO): WatcherDatabase {
+            val driver = JdbcSqliteDriver(JdbcSqliteDriver.IN_MEMORY)
+            WatcherDb.Schema.create(driver)
+            return WatcherDatabase(WatcherDb(driver), driver, ioDispatcher)
+        }
+
         /** Open (creating if necessary) the database at [path], applying privacy hardening. */
         fun open(
             path: Path = AppDirectories.system.databasePath,

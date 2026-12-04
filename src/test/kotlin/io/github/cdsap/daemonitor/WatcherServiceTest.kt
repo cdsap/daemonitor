@@ -53,6 +53,50 @@ import kotlin.test.assertTrue
 @OptIn(ExperimentalCoroutinesApi::class)
 class WatcherServiceTest {
     @Test
+    fun `invalidated connection rejects a completed poll and clears peer selection`(@TempDir tmp: Path) = runTest {
+        val database = WatcherDatabase.inMemory()
+        val peer = object : io.github.cdsap.daemonitor.application.HostContextSource,
+            io.github.cdsap.daemonitor.application.ObservationConnection {
+            override val connectionId = "connection-one"
+            override var isCurrent = true
+            override fun host() = io.github.cdsap.daemonitor.application.HostContext(null, null, null, null, null)
+            override fun capabilities() = emptyList<io.github.cdsap.daemonitor.application.MetricCapability>()
+        }
+        val runtime = WatcherRuntime(
+            processSource = ProcessSource { emptyList() },
+            logSource = object : DaemonLogSource {
+                override fun discover() = emptyList<DaemonLog>()
+                override fun readNewLines(log: DaemonLog) = emptyList<DaemonLogLine>()
+                override fun tailFor(log: DaemonLog) = emptyList<String>()
+            },
+            aggregator = BuildAggregator(), builds = database, samples = database,
+        )
+        val process = sampleProcess(pid = 42, rssMb = 100)
+        val service = WatcherService.forTests(
+            runtime = runtime, buildRepository = database, retentionRepository = database,
+            settingsRepository = SettingsStore(tmp.resolve("settings.properties")),
+            hostContextSource = peer,
+            pollAction = {
+                peer.isCurrent = false
+                PollMonitoring.PollResult(listOf(process), emptyList(), buildsChanged = false)
+            },
+            mcpServerFactory = { DaemonitorMcpServer(DefaultDaemonitorQueryService(database, database, ProcessSource { emptyList() })) },
+            uiDispatcher = UnconfinedTestDispatcher(testScheduler),
+        )
+        try {
+            service.liveViewModel.onPoll(listOf(process))
+            service.liveViewModel.select(process.pid, true)
+            service.pollSafely()
+            assertTrue(service.liveViewModel.state.value.processes.isEmpty())
+            assertEquals(io.github.cdsap.daemonitor.ui.live.DetailState.NoSelection, service.liveViewModel.state.value.detail)
+            assertTrue(service.liveViewModel.state.value.rssTimeline.isEmpty())
+        } finally {
+            service.stop()
+            database.close()
+        }
+    }
+
+    @Test
     fun `visual range loads retained samples from the requested window`(@TempDir tmp: Path) = runTest {
         val database = WatcherDatabase.open(tmp.resolve("watcher.db"))
         val uiDispatcher = UnconfinedTestDispatcher(testScheduler)

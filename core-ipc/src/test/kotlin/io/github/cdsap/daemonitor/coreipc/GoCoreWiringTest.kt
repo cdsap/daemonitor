@@ -22,7 +22,7 @@ class GoCoreWiringTest {
     }
 
     @Test
-    fun `matching default db skips build import and sample writes when health unreachable`() {
+    fun `matching default db stays HTTP only when health unreachable`() {
         val db = Path("/tmp/Daemonitor/watcher.db").toAbsolutePath().normalize()
         val wiring = wireGoCore(
             coreSocket = Path("/tmp/missing-cored.sock"),
@@ -32,14 +32,14 @@ class GoCoreWiringTest {
         )
         assertNotNull(wiring.processSource)
         assertNotNull(wiring.logSource)
-        assertTrue(wiring.mode is MonitoringMode.SharedCoreOwnedPersistence)
+        assertTrue(wiring.mode is MonitoringMode.HttpReadOnly)
         val sharedBanner = assertNotNull(wiring.banner)
-        assertTrue(sharedBanner.contains("shared DB"))
+        assertFalse(sharedBanner.contains("shared DB"))
         assertFalse(sharedBanner.contains("unavailable on Go path"))
     }
 
     @Test
-    fun `separate db keeps http build import when health unreachable`() {
+    fun `separate db never enables build import when health unreachable`() {
         val local = Path("/tmp/app.db").toAbsolutePath().normalize()
         val wiring = wireGoCore(
             coreSocket = Path("/tmp/missing-cored.sock"),
@@ -48,14 +48,14 @@ class GoCoreWiringTest {
             fetch = { _, _ -> error("health unreachable") },
         )
         assertNotNull(wiring.processSource)
-        assertTrue(wiring.mode is MonitoringMode.RemoteBuilds)
+        assertTrue(wiring.mode is MonitoringMode.HttpReadOnly)
         val banner = assertNotNull(wiring.banner)
         assertFalse(banner.contains("shared DB"))
         assertFalse(banner.contains("unavailable on Go path"))
     }
 
     @Test
-    fun `missing health db path falls back to the default database`() {
+    fun `missing identity never falls back to the default database`() {
         val socket = Files.createTempFile("go-core-wiring", ".sock")
         val default = Path("/tmp/Daemonitor/watcher.db").toAbsolutePath().normalize()
         try {
@@ -66,7 +66,7 @@ class GoCoreWiringTest {
                 fetch = { _, _ -> """{"status":"ok"}""" },
             )
 
-            assertTrue(wiring.mode is MonitoringMode.SharedCoreOwnedPersistence)
+            assertTrue(wiring.mode is MonitoringMode.HttpReadOnly)
         } finally {
             socket.deleteIfExists()
         }
@@ -84,14 +84,14 @@ class GoCoreWiringTest {
                 fetch = { _, path ->
                     paths += path
                     when (path) {
-                        "/v1/health" -> """{"status":"ok","db_path":"/tmp/core.db"}"""
+                        "/v1/health" -> """{"status":"ok","db_path":"/tmp/core.db","host_id":"host","core_instance_id":"instance","storage_id":"storage"}"""
                         "/v1/processes", "/v1/daemon-logs", "/v1/builds?limit=50" -> "{}"
                         else -> error("unexpected path: $path")
                     }
                 },
             )
 
-            assertTrue(wiring.mode is MonitoringMode.RemoteBuilds)
+            assertTrue(wiring.mode is MonitoringMode.HttpReadOnly)
             wiring.processSource!!.currentProcesses()
             wiring.logSource!!.discover()
             wiring.mode.source.recentBuilds(50)
@@ -100,7 +100,7 @@ class GoCoreWiringTest {
         }
 
         assertEquals(
-            listOf("/v1/health", "/v1/processes", "/v1/daemon-logs", "/v1/builds?limit=50"),
+            listOf("/v1/health", "/v1/health", "/v1/processes", "/v1/health", "/v1/health", "/v1/daemon-logs", "/v1/health", "/v1/health", "/v1/builds?limit=50", "/v1/health"),
             paths,
         )
     }

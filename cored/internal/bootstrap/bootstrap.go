@@ -16,8 +16,18 @@ import (
 
 const defaultWaitHealthy = 5 * time.Second
 
+// Transport describes connection provenance, not the shape of its endpoint.
+type Transport int
+
+const (
+	UnknownTransport Transport = iota
+	LocalTransport
+	SSHTransport
+)
+
 // Options control core discovery and optional autostart.
 type Options struct {
+	Transport  Transport
 	Socket     string
 	DBPath     string
 	Autostart  bool
@@ -62,11 +72,18 @@ func Connect(ctx context.Context, opts Options) (Result, error) {
 	}
 
 	c := client.New(socket)
-	if _, err := c.Health(ctx); err == nil {
+	localDB := ""
+	if opts.Transport == LocalTransport || (opts.Transport == UnknownTransport && opts.Socket == "") {
+		localDB = dbPath
+	}
+	if h, err := c.Health(ctx); err == nil {
+		if err := c.Bind(h, localDB); err != nil {
+			return Result{}, err
+		}
 		return Result{Client: c, Socket: socket}, nil
 	}
 
-	if !opts.Autostart {
+	if !opts.Autostart || opts.Transport == SSHTransport || (opts.Transport == UnknownTransport && opts.Socket != "") {
 		return Result{}, connectionError(socket, "core is not running (autostart disabled)", nil)
 	}
 
@@ -88,7 +105,10 @@ func Connect(ctx context.Context, opts Options) (Result, error) {
 
 	deadline := time.Now().Add(wait)
 	for time.Now().Before(deadline) {
-		if _, err := c.Health(ctx); err == nil {
+		if h, err := c.Health(ctx); err == nil {
+			if err := c.Bind(h, localDB); err != nil {
+				return Result{}, err
+			}
 			return Result{Client: c, Socket: socket, Started: true}, nil
 		}
 		select {

@@ -70,6 +70,9 @@ internal object GoCoreSnapshotParser {
             databasePath = root.string("db_path")?.takeIf { it.isNotBlank() },
             retentionMs = root.long("retention_ms"),
             pid = root.long("pid"),
+            hostId = root.string("host_id"),
+            coreInstanceId = root.string("core_instance_id"),
+            storageId = root.string("storage_id"),
         )
     }
 
