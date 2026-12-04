@@ -1,5 +1,6 @@
 package io.github.cdsap.daemonitor.domain
 
+import io.github.cdsap.daemonitor.domain.model.GradleProcess
 import io.github.cdsap.daemonitor.domain.model.ProcessType
 import java.util.Locale
 import kotlin.test.Test
@@ -40,5 +41,18 @@ class ProcessFormattersTest {
     fun `process labels remain shared across displays`() {
         assertEquals("Bazel server", ProcessType.BAZEL_SERVER.displayLabel())
         assertEquals("Unknown Gradle worker", ProcessType.UNKNOWN_GRADLE_WORKER.displayLabel())
+    }
+
+    @Test
+    fun `xcode service cwd does not become a project label`() {
+        for (type in listOf(ProcessType.XCODE_BUILD_SERVICE, ProcessType.XCODE_COMPILER, ProcessType.XCODE_TOOL)) {
+            val process = GradleProcess(
+                pid = 7, parentPid = 1, type = type, commandLine = "service", workingDirectory = "/Applications/Xcode.app/Contents/MacOS",
+                projectPath = null, cpuPercent = null, rssMemoryMb = 1, maxHeapMb = null, minHeapMb = null,
+                gc = null, startTimeMs = 100, status = "RUNNING",
+            )
+            assertNull(displayProjectLabel(process))
+            assertEquals("App.xcodeproj", displayProjectLabel(process.copy(projectPath = "/work/App.xcodeproj")))
+        }
     }
 }

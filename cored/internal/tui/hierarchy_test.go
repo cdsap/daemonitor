@@ -163,3 +163,35 @@ func TestHierarchyTreatsXcodeBuildServiceAsGroupRoot(t *testing.T) {
 		t.Fatalf("aggregate footprint=%v want %d", rows[0].process.PhysicalFootprintBytes, fpRoot+fpChild)
 	}
 }
+
+func TestXcodeBuildRootsStaySeparateFromSharedAndOrphanProcesses(t *testing.T) {
+	a := model.Process{PID: 700, StartTimeMs: 10, Type: "XCODE_BUILD", RSSMemoryMB: 100}
+	b := model.Process{PID: 710, StartTimeMs: 10, Type: "XCODE_BUILD", RSSMemoryMB: 100}
+	child := model.Process{PID: 701, ParentPID: 700, StartTimeMs: 11, Type: "XCODE_COMPILER", RSSMemoryMB: 20}
+	shared := model.Process{PID: 720, ParentPID: 1, StartTimeMs: 5, Type: "XCODE_BUILD_SERVICE"}
+	orphan := model.Process{PID: 721, ParentPID: 1, StartTimeMs: 11, Type: "XCODE_COMPILER"}
+	h := newProcessHierarchy()
+	rows := h.rows([]model.Process{a, b, child, shared, orphan}, true)
+	if len(rows) != 5 || !rows[0].groupRoot || rows[0].children != 1 || rows[0].process.RSSMemoryMB != 120 || identity(rows[0].target) != identity(a) || identity(rows[1].target) != identity(child) {
+		t.Fatalf("rows=%+v", rows)
+	}
+	unknown := child
+	unknown.StartTimeMs = 0
+	fresh := newProcessHierarchy()
+	for _, row := range fresh.rows([]model.Process{a, unknown}, true) {
+		if row.groupRoot || row.child {
+			t.Fatal("unknown incarnation was grouped")
+		}
+	}
+	// Project/label changes never affect physical identity or imply ownership.
+	a.ProjectPath = strPtrForHierarchy("/another/App.xcodeproj")
+	child.ParentPID = 1
+	rows = h.rows([]model.Process{a, b, child, shared, orphan}, true)
+	for _, row := range rows {
+		if row.groupRoot || row.child {
+			t.Fatalf("reparented process retained Xcode ownership: %+v", rows)
+		}
+	}
+}
+
+func strPtrForHierarchy(s string) *string { return &s }

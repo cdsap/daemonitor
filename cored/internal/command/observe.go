@@ -15,6 +15,7 @@ import (
 	"github.com/cdsap/daemonitor/cored/internal/bootstrap"
 	"github.com/cdsap/daemonitor/cored/internal/classification"
 	"github.com/cdsap/daemonitor/cored/internal/client"
+	"github.com/cdsap/daemonitor/cored/internal/commandline"
 	"github.com/cdsap/daemonitor/cored/internal/redaction"
 	"github.com/cdsap/daemonitor/cored/internal/render"
 	"github.com/cdsap/daemonitor/cored/internal/sessions"
@@ -60,6 +61,11 @@ func runObservedCommand(ctx context.Context, c *client.Client, opts Options, res
 	ecosystem := opts.Ecosystem
 	if ecosystem == "" {
 		ecosystem = detectEcosystem(cmdArgs[0])
+	}
+	redactedCmdLine := redaction.RedactCommandLine(rawCmdLine)
+	if ecosystem == "xcode" {
+		rawCmdLine = commandline.FormatArgs(cmdArgs)
+		redactedCmdLine = commandline.FormatArgs(redaction.RedactArgs(cmdArgs))
 	}
 	projectPath := opts.Project
 	if projectPath == "" {
@@ -107,7 +113,7 @@ func runObservedCommand(ctx context.Context, c *client.Client, opts Options, res
 		Ecosystem:         ecosystem,
 		Mode:              "explicit",
 		RootProjectPath:   projectPath,
-		CommandLine:       redaction.RedactCommandLine(rawCmdLine),
+		CommandLine:       redactedCmdLine,
 		AnchorPID:         childPID,
 		AnchorStartTimeMs: childStartMs,
 		StartedAtMs:       startedAtMs,

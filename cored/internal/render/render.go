@@ -759,6 +759,11 @@ func ProjectName(p model.Process) string {
 	if p.ProjectPath != nil && strings.TrimSpace(*p.ProjectPath) != "" {
 		return basename(*p.ProjectPath)
 	}
+	// Shared service and compiler working directories are not project evidence.
+	switch p.Type {
+	case "XCODE_BUILD_SERVICE", "XCODE_COMPILER", "XCODE_TOOL":
+		return "—"
+	}
 	if p.WorkingDirectory != nil && strings.TrimSpace(*p.WorkingDirectory) != "" {
 		return basename(*p.WorkingDirectory)
 	}

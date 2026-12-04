@@ -15,7 +15,8 @@ internal data class LiveProcessRow(
 private fun ProcessType.isHierarchyRoot(): Boolean =
     this == ProcessType.GRADLE_DAEMON ||
         this == ProcessType.BAZEL_SERVER ||
-        this == ProcessType.XCODE_BUILD_SERVICE
+        this == ProcessType.XCODE_BUILD_SERVICE ||
+        this == ProcessType.XCODE_BUILD
 
 /**
  * Builds the desktop equivalent of the TUI's grouped view.
@@ -31,6 +32,7 @@ internal fun groupedLiveProcessRows(processes: List<GradleProcess>): List<LivePr
         val ownerStart = child.ownerStartTimeMs
         val parent = byPid[child.parentPid]
         val invalidParent = parent != null && (
+            (child.type.name.startsWith("XCODE_") && (parent.startTimeMs <= 0 || child.startTimeMs <= 0)) ||
             (parent.startTimeMs > 0 && child.startTimeMs > 0 && parent.startTimeMs > child.startTimeMs) ||
                 (parent.type == ProcessType.BAZEL_SERVER && child.ownerPid == parent.pid &&
                     ownerStart != null && ownerStart != parent.startTimeMs)
