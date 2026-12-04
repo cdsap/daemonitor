@@ -54,6 +54,8 @@ internal object SharedSchemaMigrations {
             "ALTER TABLE process_samples ADD COLUMN thread_count INTEGER",
             "ALTER TABLE process_samples ADD COLUMN read_bytes INTEGER",
             "ALTER TABLE process_samples ADD COLUMN write_bytes INTEGER",
+            "ALTER TABLE process_samples ADD COLUMN disk_read_bytes INTEGER",
+            "ALTER TABLE process_samples ADD COLUMN disk_write_bytes INTEGER",
             "ALTER TABLE process_samples ADD COLUMN read_operations INTEGER",
             "ALTER TABLE process_samples ADD COLUMN write_operations INTEGER",
             "ALTER TABLE process_samples ADD COLUMN minor_page_faults INTEGER",

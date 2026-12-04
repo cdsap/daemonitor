@@ -137,6 +137,8 @@ class WatcherDatabase private constructor(
             thread_count = sample.threadCount,
             read_bytes = sample.readBytes,
             write_bytes = sample.writeBytes,
+            disk_read_bytes = sample.diskReadBytes,
+            disk_write_bytes = sample.diskWriteBytes,
             read_operations = sample.readOperations,
             write_operations = sample.writeOperations,
             minor_page_faults = sample.minorPageFaults,
@@ -439,6 +441,9 @@ class WatcherDatabase private constructor(
                 metaspaceUsedMb,
                 youngGcCount,
                 oldGcCount,
+                diskReadBytes,
+                diskWriteBytes,
+                startTimeMs,
             ->
             val heapIsAvailable = heapAvailable == 1L
             RetainedProcessSample(
@@ -459,6 +464,9 @@ class WatcherDatabase private constructor(
                 metaspaceUsedMb = metaspaceUsedMb,
                 youngGcCount = youngGcCount,
                 oldGcCount = oldGcCount,
+                diskReadBytes = diskReadBytes,
+                diskWriteBytes = diskWriteBytes,
+                startTimeMs = startTimeMs,
             )
         }.executeAsList()
 
