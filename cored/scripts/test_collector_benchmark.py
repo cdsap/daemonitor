@@ -1,4 +1,5 @@
 import importlib.util
+import json
 import os
 from pathlib import Path
 import socket
@@ -122,6 +123,22 @@ sys.exit(subprocess.call(sys.argv[sys.argv.index("--") + 1:]))
             with self.assertRaises(ProcessLookupError):
                 os.kill(int((root / "pid").read_text()), 0)
             self.assertGreater(len((root / "samples.jsonl").read_text().splitlines()), 1)
+            desktop_receipt = root / "desktop.json"
+            config["desktop"] = [sys.executable, "-c",
+                "import json, os, sys, time; "
+                "json.dump(dict(pid=os.getpid(), args=sys.argv[1:3]), open(sys.argv[3], 'w')); "
+                "time.sleep(20)", "{socket}", "{db}", str(desktop_receipt)]
+            result = benchmark.run_once(config, "desktop", root,
+                                        [sys.executable, "-c", "import time; time.sleep(.2)"])
+            self.assertEqual(result["exit_code"], 0)
+            receipt = json.loads(desktop_receipt.read_text())
+            endpoint, database = map(Path, receipt["args"])
+            self.assertEqual(endpoint.name, "core.sock")
+            self.assertEqual(database, endpoint.parent / "watcher.db")
+            for pid in (receipt["pid"], int((root / "pid").read_text())):
+                with self.assertRaises(ProcessLookupError):
+                    os.kill(pid, 0)
+
 
     @staticmethod
     def row(stamp, duration):
