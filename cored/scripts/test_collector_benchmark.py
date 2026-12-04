@@ -15,6 +15,21 @@ spec.loader.exec_module(benchmark)
 
 
 class BenchmarkTest(unittest.TestCase):
+    def test_mode_selection_keeps_comparisons_default_and_allows_one_soak(self):
+        self.assertEqual(benchmark.selected_modes({}), ["off", "cli"])
+        desktop = ["desktop", "--core-socket", "{socket}"]
+        self.assertEqual(benchmark.selected_modes(dict(desktop=desktop)),
+                         ["off", "cli", "desktop"])
+        self.assertEqual(benchmark.selected_modes(dict(desktop=desktop, modes=["desktop"])),
+                         ["desktop"])
+        self.assertEqual(benchmark.selected_modes(dict(modes=["cli"])), ["cli"])
+
+    def test_invalid_or_unconfigured_modes_are_rejected(self):
+        for modes in ([], "cli", ["cli", "cli"], ["unknown"], ["desktop"], [None], [{}]):
+            with self.subTest(modes=modes):
+                with self.assertRaises(ValueError):
+                    benchmark.selected_modes(dict(modes=modes))
+
     def test_bounded_statistics_preserve_missing_and_measured_zero(self):
         self.assertIsNone(benchmark.stats([]))
         self.assertEqual(benchmark.stats([0])["p95"], 0)
@@ -60,6 +75,10 @@ class BenchmarkTest(unittest.TestCase):
         self.assertEqual(result["cli"]["paired_duration_delta_pct"]["n"], 1)
         self.assertAlmostEqual(result["cli"]["paired_duration_delta_pct"]["max"], 20)
         self.assertEqual(result["cli"]["excluded_pairs"], 1)
+
+    def test_standalone_soak_does_not_invent_a_comparison_baseline(self):
+        rows = [dict(repetition=1, mode="desktop", seconds=10, exit_code=0)]
+        self.assertEqual(benchmark.comparisons(rows), {})
 
     def test_off_duration_is_not_rounded_to_sample_interval(self):
         with tempfile.TemporaryDirectory() as temporary:

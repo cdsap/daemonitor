@@ -131,8 +131,10 @@ def comparisons(runs):
         for run in runs:
             if run["mode"] != mode:
                 continue
-            off = next(r for r in runs if r["mode"] == "off"
-                       and r["repetition"] == run["repetition"])
+            off = next((r for r in runs if r["mode"] == "off"
+                        and r["repetition"] == run["repetition"]), None)
+            if off is None:
+                continue
             if run["exit_code"] == off["exit_code"] == 0 and off["seconds"] > 0:
                 changes.append(100 * (run["seconds"] / off["seconds"] - 1))
             else:
@@ -245,6 +247,16 @@ def capture(command):
     return subprocess.run(command, capture_output=True, text=True, check=True).stdout.strip()
 
 
+def selected_modes(config):
+    available = ["off", "cli"] + (["desktop"] if config.get("desktop") else [])
+    modes = config.get("modes", available)
+    if (not isinstance(modes, list) or not modes
+            or any(mode not in available for mode in modes)
+            or len(set(modes)) != len(modes)):
+        raise ValueError("modes must be a non-empty unique subset of available off/cli/desktop modes")
+    return modes
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("config", type=Path)
@@ -271,7 +283,10 @@ def main():
     if any(not math.isfinite(config[k]) or config[k] <= 0
            for k in ("sample_seconds", "settle_seconds", "timeout_seconds")):
         parser.error("timings must be finite and positive")
-    modes = ["off", "cli"] + (["desktop"] if config.get("desktop") else [])
+    try:
+        modes = selected_modes(config)
+    except ValueError as error:
+        parser.error(str(error))
     if config.get("desktop") and "{socket}" not in " ".join(config["desktop"]):
         parser.error("desktop command must attach to {socket}")
     if any(arg.lstrip("-").split("=", 1)[0] in ("db", "socket")
