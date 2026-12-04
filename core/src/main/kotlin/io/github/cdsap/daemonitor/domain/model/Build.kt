@@ -52,6 +52,8 @@ data class Build(
     val bazelDetails: BazelDetailsSummary? = null,
     /** Parsed per-process build-window RSS/heap/GC deltas when present. */
     val windowSummaries: List<BazelWindowSummary> = emptyList(),
+    /** Persisted native observation rollup, absent for older Xcode records. */
+    val sessionSummary: BuildSessionSummary? = null,
 ) {
     val daemonIdentityConfidence: DaemonIdentityConfidence
         get() = if (daemonIdentity.isNullOrBlank()) {
