@@ -16,6 +16,10 @@ network use is GitHub Releases update checks and installer downloads you approve
 
 **Documentation:** <https://cdsap.github.io/daemonitor/> · **CLI reference:** <https://cdsap.github.io/daemonitor/reference/cli-commands/>
 
+**1.4.1 preparation:** [draft release notes](docs/release/1.4.1-notes.md) ·
+[acceptance evidence and known limitations](docs/release/1.4.1-evidence.md).
+Release acceptance remains pending the dependency and native-platform evidence.
+
 ---
 
 ## Install
@@ -109,7 +113,7 @@ warning only; the build still succeeds. Details:
 - Bazel server, test, and worker processes (classified from argv — never calls `bazel info` / `dump`)
 - RSS, live heap (when Attach/JMX works), CPU, and uptime
 - Summary tiles, memory-pressure badges, and a tabbed detail panel (Overview / JVM / OS·I/O / Process / Gradle) with log tail
-- Switch to terminal collection from the toolbar when you want a lighter footprint
+- Use the native CLI/TUI for terminal collection
 
 First-poll CPU shows `…` / `sampling…` until a delta exists; `0%` means idle after that. Live heap
 stays `n/a` for wrappers and Gradle workers (daemons / Bazel servers when the HotSpot probe works).
@@ -282,10 +286,12 @@ to the [Plugin Portal](https://plugins.gradle.org/plugin/io.github.cdsap.daemoni
 Refresh README / site screenshots after UI changes (synthetic samples only):
 
 ```bash
-./gradlew captureReadmeScreenshots test
+./gradlew captureReadmeScreenshots
 # CLI process table (Gradle + Bazel fixture) → docs/images/cli-monitor.png
-cd cored && go run -tags docscreenshot ./cmd/docscreenshot | python3 ../scripts/ansi_to_png.py ../docs/images/cli-monitor.png
-cp docs/images/*.png site/assets/
+(cd cored && go run -tags docscreenshot ./cmd/docscreenshot) | python3 scripts/ansi_to_png.py docs/images/cli-monitor.png
+cp docs/images/live-monitor.png docs/images/process-visual.png docs/images/build-history.png website/content/assets/screenshots/desktop/
+cp docs/images/cli-monitor.png website/content/assets/screenshots/tui/
+python3 website/scripts/validate_docs.py
 ```
 
 `scripts/ansi_to_png.py` needs Pillow (`python3 -m venv .venv-docs && .venv-docs/bin/pip install Pillow`).

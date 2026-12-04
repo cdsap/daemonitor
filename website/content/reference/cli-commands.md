@@ -21,7 +21,7 @@ Flags may appear before or after the subcommand (for example, `daemonitor-cli ps
 | `daemonitor-cli events` | Query process lifecycle events (`first_observed`, `disappearance_detected`, `configuration_observed`) | `plain`, `json`, `jsonl`, `csv` | Defaults: `--since 15m`, `--limit 500` (max `5000`). Filter: `--pid` |
 | `daemonitor-cli host` | Display host CPU, memory, swap, load, and OS pressure/thermal/PSI metrics | `plain`, `json`, `jsonl` | Queries `GET /v1/host` |
 | `daemonitor-cli export --output PATH` | Write JSONL bundle (metrics + lifecycle events + host record) to `PATH` (mode `0600`) | JSONL file | `--output` required (else exit `2`). Defaults: `--since 15m`, `--limit 500` (max `5000`) |
-| `daemonitor-cli observe -- CMD [ARGS...]` | Run `CMD` inside an explicit observation session and print summary to `stderr` | `plain`, `json`, `jsonl` (+ optional `--output` JSON file) | Auto-detects `--ecosystem` and `--project`; propagates child exit code (`127` start error, `130` interrupt) |
+| `daemonitor-cli observe -- CMD [ARGS...]` | Run `CMD` inside an explicit observation session and print summary to `stderr` | `plain`, `json`, `jsonl` (+ optional `--output` JSON file) | Auto-detects `--ecosystem` and `--project`; returns child status (`127` start error); see observation limitations below |
 | `daemonitor-cli sessions [ID]` | List persisted observation sessions or inspect one session by `ID` | `plain`, `json`, `jsonl` | List mode: `--ecosystem`, `--limit 50`. Detail mode: positional `ID` |
 
 ## Global options
@@ -61,7 +61,27 @@ Flags may appear before or after the subcommand (for example, `daemonitor-cli ps
 | `1` | Connection, IPC, API, or runtime error (including `top` without a TTY) |
 | `2` | Invalid command, unknown flag, or invalid flag combination |
 | `3` | `ps --watch --fail-on-rss` memory threshold exceeded |
-| Child exit code | Propagated by `observe` (`127` if command failed to start, `130` on interrupt) |
+| Child exit code | Returned by `observe` (`127` if command failed to start); interruption mapping has the limitation below |
+
+### Observation limitations at the 1.4.1 planning baseline
+
+`observe` connects to the core before starting the child. A connection failure
+returns `1` without launching it; a missing command returns `2`. Child argv,
+working directory and stdout/stderr pass through; the summary is sent to stderr.
+
+At this baseline, session open/close failures warn and still return the child's
+status. Summary serialization, output writes and file-close errors are not all
+propagated. A successful child exit therefore does not prove a successful or
+durable observation. Very short commands can finish between samples. Missing
+samples are not measured zero usage.
+
+The cancellation branch can return `130`, but an `exec.ExitError` is handled
+first and can produce a platform-specific signal status. There is no consistent
+interrupt-code guarantee or verified descendant-cleanup contract yet.
+[Issue #731](https://github.com/cdsap/daemonitor/issues/731) and
+[PR #751](https://github.com/cdsap/daemonitor/pull/751) track corrections. These
+limitations describe current source; proposed PR behavior becomes the documented
+contract only after merge and regression verification.
 
 ## Representative JSON output (`ps --json`)
 

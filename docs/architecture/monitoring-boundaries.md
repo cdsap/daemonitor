@@ -90,4 +90,19 @@ platform-selected imports. Test imports are excluded from the production graph
 so integration tests can compose real adapters. The Kotlin check remains
 `python3 scripts/check-domain-boundaries.py`. Windows-only ACL code stays in the Windows adapter rather than being removed as unused on Unix.
 
-The next structural changes are a shared Go/Kotlin behavior-fixture corpus for classification/attribution/redaction, shared headless polling policy, extraction of remaining ecosystem ingestion policies, and a Kotlin formatter/static-analysis baseline. Keep those changes separate from persistence behavior and UI restructuring. These boundaries do not require separate services, event sourcing, or a domain aggregate for every metrics DTO.
+Potential structural follow-ups include a shared Go/Kotlin behavior-fixture corpus for classification/attribution/redaction, extraction of remaining ecosystem ingestion policies, and a Kotlin formatter/static-analysis baseline. Keep broad extractions separate from the 1.4.1 correctness and release-evidence work. These boundaries do not require separate services, event sourcing, or a domain aggregate for every metrics DTO.
+
+## Current launchers and historical migration plans
+
+Native `daemonitor-cli` (CLI/TUI) and Desktop are the supported launchers. Desktop
+defaults to Go and retains its explicit `--jvm-collector` fallback. The JVM CLI
+module and Desktop headless launcher were retired by #729/#730. Kotlin IPC
+adapters now live in `:core-ipc`; root Desktop and `:core` remain separate modules.
+References to JVM CLI/headless wiring in the
+[Go isolation spike](../plans/2026-12-02-go-application-isolation-spike.md) and
+[Kotlin isolation spike](../plans/2026-12-03-kotlin-application-isolation-spike.md)
+describe historical migration context, not supported entrypoints.
+
+See the [1.4.1 evidence ledger](../release/1.4.1-evidence.md) for release-specific
+verification gaps. Architecture descriptions and existing fixtures do not prove
+package readiness or an actual 1.4.0 database upgrade.
