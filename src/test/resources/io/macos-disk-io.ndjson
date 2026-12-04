@@ -1,0 +1,3 @@
+{"sampled_at_ms":1796360698980,"processes":[{"pid":11,"start_time_ms":100,"type":"XCODE_BUILD","rss_memory_mb":32,"disk_read_bytes":225280,"disk_write_bytes":4096,"read_bytes":null,"write_bytes":null}]}
+{"sampled_at_ms":1796360699007,"processes":[{"pid":11,"start_time_ms":100,"type":"XCODE_BUILD","rss_memory_mb":32,"disk_read_bytes":33779712,"disk_write_bytes":33558528,"read_bytes":null,"write_bytes":null}]}
+{"sampled_at_ms":1796360699029,"processes":[{"pid":11,"start_time_ms":100,"type":"XCODE_BUILD","rss_memory_mb":32,"disk_read_bytes":67334144,"disk_write_bytes":67112960,"read_bytes":null,"write_bytes":null}]}

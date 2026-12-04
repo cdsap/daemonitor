@@ -538,6 +538,42 @@ class WatcherDatabaseTest {
     }
 
     @Test
+    fun `retained disk counters survive shared database reopen and legacy migration`(@TempDirArg tmp: Path) {
+        val path = tmp.resolve("watcher.db")
+        WatcherDatabase.open(path).use { db ->
+            db.save(sample(1_000, "legacy").copy(startTimeMs = 100), 1_000)
+        }
+        // Simulate a pre-disk Kotlin database. Go adds the same nullable columns.
+        JdbcSqliteDriver("jdbc:sqlite:${path.toAbsolutePath()}").use { driver ->
+            driver.execute(null, "ALTER TABLE process_samples DROP COLUMN disk_read_bytes", 0)
+            driver.execute(null, "ALTER TABLE process_samples DROP COLUMN disk_write_bytes", 0)
+        }
+        WatcherDatabase.open(path).use { db ->
+            val legacy = db.samplesInRange(0, 2_000).single()
+            assertEquals(100L, legacy.startTimeMs)
+            assertEquals(null, legacy.diskReadBytes)
+            assertEquals(null, legacy.diskWriteBytes)
+            db.save(sample(2_000, "native").copy(
+                startTimeMs = 200, diskReadBytes = 33_554_432, diskWriteBytes = 0,
+                readBytes = null, writeBytes = null,
+            ), 2_000)
+        }
+        // A cored writer uses named columns and can add columns independently.
+        JdbcSqliteDriver("jdbc:sqlite:${path.toAbsolutePath()}").use { driver ->
+            driver.execute(null, "ALTER TABLE process_samples ADD COLUMN future_disk_metric INTEGER", 0)
+            driver.execute(null, "UPDATE process_samples SET disk_write_bytes = 33554432 WHERE timestamp = 2000", 0)
+        }
+        WatcherDatabase.open(path).use { db ->
+            val retained = db.samplesInRange(2_000, 2_000).single()
+            assertEquals(200L, retained.startTimeMs)
+            assertEquals(33_554_432L, retained.diskReadBytes)
+            assertEquals(33_554_432L, retained.diskWriteBytes)
+            assertEquals(null, retained.readBytes)
+            assertEquals(null, retained.writeBytes)
+        }
+    }
+
+    @Test
     fun `retained samples in a time range tolerate additive cored columns`() {
         // Avoid JUnit @TempDir: reopening SQLite after ALTER can leave Windows file locks
         // that fail TempDir cleanup with IOException even when assertions passed.

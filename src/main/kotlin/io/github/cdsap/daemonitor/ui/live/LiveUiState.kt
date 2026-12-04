@@ -72,6 +72,10 @@ data class ProcessMetricSample(
     val oldGcCount: Long? = null,
     /** Rounded process CPU percent; null means unavailable (never stored as a fake zero). */
     val cpuPercent: Long? = null,
+    val diskReadBytes: Long? = null,
+    val diskWriteBytes: Long? = null,
+    /** Process incarnation; zero/unknown cannot establish a counter-rate baseline. */
+    val startTimeMs: Long = 0,
 )
 
 sealed interface ContextState<out T> {

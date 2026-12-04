@@ -50,6 +50,27 @@ class GoCoreSnapshotParserTest {
     }
 
     @Test
+    fun `macOS disk counters remain distinct from unsupported logical counters`() {
+        val processes = GoCoreSnapshotParser.parseProcesses("""{"processes":[
+            {"pid":11,"type":"XCODE_BUILD","start_time_ms":100,
+             "disk_read_bytes":33554432,"disk_write_bytes":33554432},
+            {"pid":12,"type":"GRADLE_DAEMON","start_time_ms":200,
+             "read_bytes":1000,"write_bytes":2000,"disk_read_bytes":0},
+            {"pid":13,"type":"XCODE_BUILD","start_time_ms":300,
+             "disk_read_bytes":null,"disk_write_bytes":null}
+        ]}""")
+        assertEquals(33554432L, processes[0].diskReadBytes)
+        assertEquals(33554432L, processes[0].diskWriteBytes)
+        assertNull(processes[0].readBytes)
+        assertNull(processes[0].writeBytes)
+        assertEquals(1000L, processes[1].readBytes)
+        assertEquals(2000L, processes[1].writeBytes)
+        assertEquals(0L, processes[1].diskReadBytes)
+        assertNull(processes[1].diskWriteBytes)
+        assertNull(processes[2].diskReadBytes)
+    }
+
+    @Test
     fun `retains exact longs and scientific metrics without matching nested fields`() {
         val process = GoCoreSnapshotParser.parseProcesses("""{"processes":[{
             "nested":{"pid":99},"pid":9007199254740993,"type":"GRADLE_DAEMON",

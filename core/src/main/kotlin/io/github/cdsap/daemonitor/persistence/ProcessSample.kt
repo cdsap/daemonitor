@@ -72,4 +72,7 @@ data class RetainedProcessSample(
     val metaspaceUsedMb: Long? = null,
     val youngGcCount: Long? = null,
     val oldGcCount: Long? = null,
+    val diskReadBytes: Long? = null,
+    val diskWriteBytes: Long? = null,
+    val startTimeMs: Long = 0,
 )
