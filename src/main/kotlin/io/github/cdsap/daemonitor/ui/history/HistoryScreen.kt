@@ -348,9 +348,13 @@ private fun HistoryDetail(build: Build?) {
         Spacer(Modifier.padding(Space.xs))
         DetailRow("Project", build.projectPath ?: "—")
         DetailRow("Duration", formatDuration(build.durationSeconds))
-        DetailRow("Peak memory", build.peakMemoryMb?.let { "$it MB" } ?: "not sampled (<2s)")
-        DetailRow("Avg memory", build.avgMemoryMb?.let { "$it MB" } ?: "not sampled (<2s)")
-        DetailRow("Peak CPU", build.peakCpuPercent?.let { String.format(Locale.ROOT, "%.0f%%", it) } ?: "not sampled (<2s)")
+        if (build.tool != BuildTool.XCODE) {
+            DetailRow("Peak memory", build.peakMemoryMb?.let { "$it MB" } ?: "not sampled (<2s)")
+            DetailRow("Avg memory", build.avgMemoryMb?.let { "$it MB" } ?: "not sampled (<2s)")
+            DetailRow("Peak CPU", build.peakCpuPercent?.let { String.format(Locale.ROOT, "%.0f%%", it) } ?: "not sampled (<2s)")
+        } else if (build.sessionSummary == null) {
+            DetailRow("Peak observed RSS (legacy)", build.peakMemoryMb?.let { "$it MB" } ?: "unavailable")
+        }
         DetailRow("Source", build.inferredSource.name.lowercase())
         DetailRow("Tool", build.tool.name.lowercase())
         if (!bazel) {
@@ -458,6 +462,8 @@ private fun HistoryDetail(build: Build?) {
                     LogView(snippetLines, modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp, max = 260.dp), autoScroll = false)
                 }
             }
+        } else if (build.tool == BuildTool.XCODE) {
+            XcodeSessionDetails(build.sessionSummary, Modifier.weight(1f))
         } else if (build.tool == BuildTool.GRADLE) {
             Text(
                 "Gradle daemon log excerpt — captured during the build window",
