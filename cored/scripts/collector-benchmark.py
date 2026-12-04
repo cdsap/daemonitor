@@ -188,7 +188,8 @@ def run_once(config, mode, directory, command):
                         time.sleep(.1)
                     if mode == "desktop":
                         desktop = subprocess.Popen(
-                            [arg.replace("{socket}", endpoint) for arg in config["desktop"]],
+                            [arg.replace("{socket}", endpoint).replace("{db}", str(db))
+                             for arg in config["desktop"]],
                             stdout=desktop_log, stderr=desktop_log, start_new_session=True)
                     time.sleep(config["settle_seconds"])
                 observed = command

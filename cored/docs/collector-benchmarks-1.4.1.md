@@ -46,7 +46,10 @@ not establish that Gradle, Kotlin, Bazel or Xcode used it.
   "settle_seconds": 5,
   "timeout_seconds": 1800,
   "core_args": [],
-  "desktop": ["/absolute/path/to/daemonitor", "--core-socket", "{socket}"]
+  "desktop": [
+    "/usr/bin/env", "JAVA_TOOL_OPTIONS=-Duser.home=/absolute/path/to/private-desktop-home",
+    "/absolute/path/to/daemonitor", "--core-socket", "{socket}", "--db", "{db}"
+  ]
 }
 ```
 
@@ -71,7 +74,11 @@ its limitations when it does not reproduce steady-state workload conditions.
 
 The harness waits for collection and persistence readiness before timing. Desktop
 must be a foreground executable that remains running; do not use `open -a`, a
-launcher that detaches, or `--jvm-collector`. Confirm in Desktop that it uses the
+launcher that detaches, or `--jvm-collector`. Use a private Desktop profile (as in the `JAVA_TOOL_OPTIONS` example) or record
+matching retention preferences. Otherwise Desktop may restart the core to apply
+its retention setting, invalidating the harness-owned process measurement.
+The `{db}` placeholder selects the same private database as the core, avoiding
+Desktop opening its normal user database. Confirm in Desktop that it uses the
 supplied core socket and shows fresh samples. Record this check with the result;
 process liveness alone does not prove attachment. Keep the same visible view,
 window size and refresh settings across repetitions.
