@@ -40,3 +40,12 @@ Table columns: `Started`, `Project`, `Duration`, `Peak RSS`, `Status`, `Source`,
 - **Per-build command line**: Gradle daemon logs do not record the full client command line for each build, so `commandLine` is `null` by design for passive Gradle builds.
 - **`--no-daemon` builds**: Passive correlation relies on Gradle daemon `.out.log` files; `--no-daemon` runs are not recorded unless wrapped with `daemonitor-cli observe`.
 - **IDE vs. coding-agent attribution**: When a build is attributed to an IDE (`Source.IDE`), coding-agent attribution is suppressed to avoid misattributing IDE-launched builds.
+
+## Persisted Xcode session details
+
+Retained Xcode sessions show observed process metrics, session rollups and counter
+coverage. Missing data remains unavailable; measured zero remains zero. Older
+records without a retained rollup remain readable. This synthetic fixture shows
+unavailable reads beside measured zero writes.
+
+![Synthetic Xcode session showing process details, observed rollups and missing versus zero disk counters](../../assets/screenshots/desktop/xcode-session-1.4.1.png){ .screenshot }

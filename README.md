@@ -103,7 +103,7 @@ warning only; the build still succeeds. Details:
 
 ### Live Monitor (desktop)
 
-![Daemonitor Live monitor showing Gradle and Bazel processes, metrics, status badges, process details, MCP status, and the headless toolbar action](docs/images/live-monitor.png)
+![Daemonitor Live monitor showing Gradle and Bazel processes, metrics, status badges, process details, and MCP status](docs/images/live-monitor.png)
 
 - Gradle JVMs by type (daemon, wrapper, Kotlin daemon, Gradle worker, other)
 - Bazel server, test, and worker processes (classified from argv — never calls `bazel info` / `dump`)

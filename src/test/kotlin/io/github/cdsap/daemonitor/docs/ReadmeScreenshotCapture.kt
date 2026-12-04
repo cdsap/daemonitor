@@ -2,8 +2,11 @@
 
 package io.github.cdsap.daemonitor.docs
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.asSkiaBitmap
@@ -15,6 +18,13 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runSkikoComposeUiTest
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import io.github.cdsap.daemonitor.application.HostContext
+import io.github.cdsap.daemonitor.domain.model.BuildSessionSummary
+import io.github.cdsap.daemonitor.domain.model.BuildSessionProcess
+import io.github.cdsap.daemonitor.domain.model.PlatformMetric
+import io.github.cdsap.daemonitor.ui.history.XcodeSessionDetails
+import io.github.cdsap.daemonitor.ui.live.HostContextFields
 import io.github.cdsap.daemonitor.BuildInfo
 import io.github.cdsap.daemonitor.domain.model.Build
 import io.github.cdsap.daemonitor.domain.model.BuildSystem
@@ -52,7 +62,7 @@ import kotlin.test.Test
 @Tag("documentation")
 class ReadmeScreenshotCapture {
     private val outputDirectory = Path.of("docs", "images")
-    private val buildInfo = BuildInfo(version = "1.4.0", commit = "preview")
+    private val buildInfo = BuildInfo(version = "1.4.1", commit = "preview")
 
     @Test
     fun captureLive() = capture("live-monitor.png") {
@@ -88,9 +98,54 @@ class ReadmeScreenshotCapture {
         waitForIdle()
     }
 
-    private fun capture(fileName: String, content: androidx.compose.ui.test.SkikoComposeUiTest.() -> Unit) {
+    @Test
+    fun captureIo() = capture("process-io-1.4.1.png") {
+        mainClock.autoAdvance = false
+        setContent { App(SampleUi.liveState(), HistoryUiState()) }
+        onNodeWithText("Visual").performClick()
+        onNodeWithText("I/O").performClick()
+        waitForIdle()
+    }
+
+    @Test
+    fun captureXcodeSession() = capture("xcode-session-1.4.1.png", height = 640f) {
+        setContent {
+            WatcherTheme {
+                Surface(Modifier.fillMaxSize()) {
+                    Column(Modifier.padding(24.dp)) {
+                        Text("Xcode session · synthetic 1.4.1 fixture")
+                        XcodeSessionDetails(SampleUi.xcodeSession())
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun captureHostContext() = capture("host-context-1.4.1.png", height = 360f) {
+        mainClock.autoAdvance = false
+        val now = System.currentTimeMillis()
+        setContent {
+            WatcherTheme {
+                Surface(Modifier.fillMaxSize()) {
+                    Column(Modifier.padding(24.dp)) {
+                        Text("Host context · synthetic 1.4.1 fixture")
+                        HostContextFields(HostContext(
+                            sampledAtMs = now, logicalProcessors = 8, cpuPercent = 23.5,
+                            memoryUsedBytes = 8L * 1024 * 1024 * 1024,
+                            memoryTotalBytes = 16L * 1024 * 1024 * 1024, scope = "host",
+                            memoryPressure = PlatformMetric(value = "normal", availability = "available", sampledAtMs = now, source = "sysctl"),
+                            thermalState = PlatformMetric(value = "nominal", availability = "available", sampledAtMs = now - 120_000, source = "notify"),
+                        ))
+                    }
+                }
+            }
+        }
+    }
+
+    private fun capture(fileName: String, height: Float = 760f, content: androidx.compose.ui.test.SkikoComposeUiTest.() -> Unit) {
         Files.createDirectories(outputDirectory)
-        runSkikoComposeUiTest(Size(1180f, 760f), Density(1f)) {
+        runSkikoComposeUiTest(Size(1180f, height), Density(1f)) {
             content()
             waitForIdle()
             val bitmap = onRoot().captureToImage().asSkiaBitmap()
@@ -238,7 +293,14 @@ internal object SampleUi {
             heapUsedByPid = processes.mapNotNull { process ->
                 process.liveHeap?.takeIf { it.available }?.usedMb?.let { used -> process.pid to used }
             }.toMap(),
-            extendedByPid = cpuByPid.mapValues { (_, cpu) -> ProcessMetricSample(cpuPercent = cpu) },
+            extendedByPid = processes.associate { p ->
+                p.pid to ProcessMetricSample(
+                    cpuPercent = cpuByPid[p.pid] ?: p.cpuPercent?.toLong(),
+                    startTimeMs = p.startTimeMs,
+                    diskReadBytes = p.diskReadBytes?.let { (it + offsetMs / 1000 * 131072).coerceAtLeast(0) },
+                    diskWriteBytes = p.diskWriteBytes?.let { (it + offsetMs / 1000 * 65536).coerceAtLeast(0) },
+                )
+            },
         )
         val tail = listOf(
             "> Task :checkout:compileKotlin",
@@ -304,6 +366,18 @@ internal object SampleUi {
             ),
         )
     }
+
+    fun xcodeSession() = BuildSessionSummary(
+        sessionId = "synthetic-xcode-141", observedProcessCount = 1, maxParallelism = 1,
+        peakRssMb = 128, peakFootprintBytes = 120L * 1024 * 1024, cpuSeconds = 1.2,
+        diskReadBytes = null, diskWriteBytes = 0, concurrentOverlap = false,
+        processes = listOf(BuildSessionProcess(
+            pid = 8100, startTimeMs = 1_700_000_000_000, type = "XCODE_COMPILER",
+            association = "confirmed", sampleCount = 4, peakRssMb = 128,
+            peakFootprintBytes = 120L * 1024 * 1024, cpuSeconds = 1.2,
+            diskReadBytes = null, diskWriteBytes = 0, notes = null,
+        )), roles = emptyList(),
+    )
 
     fun historyState(): HistoryUiState {
         val builds = listOf(

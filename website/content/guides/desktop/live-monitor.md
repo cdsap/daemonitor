@@ -65,3 +65,11 @@ Use the **Flat / Grouped** segmented control above the table to switch layouts:
 
 !!! note "Table interaction notes"
     Click any build-system section header to collapse or expand that section. Clicking any process row (or pressing `Up` / `Down`) selects that process in the [Process Inspector](process-inspector.md). For interactive column sorting and process termination, use the [Terminal UI](../tui/interactive-monitoring.md).
+
+## Host context freshness
+
+Host pressure and thermal values retain their source and observation time. A stale
+value stays visibly stale; it does not become a fresh process-level measurement.
+The following is a synthetic fixture, not a recording of a real host.
+
+![Synthetic host context showing fresh pressure and stale thermal observations](../../assets/screenshots/desktop/host-context-1.4.1.png){ .screenshot }

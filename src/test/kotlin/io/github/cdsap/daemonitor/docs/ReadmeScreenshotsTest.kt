@@ -18,7 +18,7 @@ class ReadmeScreenshotsTest {
     @Test
     fun `README screenshots are native-size PNGs with meaningful alt text`() {
         val screenshots = mapOf(
-            "docs/images/live-monitor.png" to "Daemonitor Live monitor showing Gradle and Bazel processes, metrics, status badges, process details, MCP status, and the headless toolbar action",
+            "docs/images/live-monitor.png" to "Daemonitor Live monitor showing Gradle and Bazel processes, metrics, status badges, process details, and MCP status",
             "docs/images/process-visual.png" to "Daemonitor Visual tab showing Memory/CPU/I/O metric modes, time-window controls, and per-process RSS with live heap and configured heap (-Xmx) timelines for Gradle and Bazel",
             "docs/images/build-history.png" to "Daemonitor build history showing Gradle and Bazel rows with status and source tags, BEP source, agent attribution, metrics, and build details",
         )
@@ -46,7 +46,7 @@ class ReadmeScreenshotsTest {
 
     @Test
     fun `sample screenshot data uses only synthetic workspace paths`() {
-        val states = listOf(SampleUi.liveState(), SampleUi.historyState())
+        val states = listOf(SampleUi.liveState(), SampleUi.historyState(), SampleUi.xcodeSession())
         val renderedData = states.toString()
         assertTrue(renderedData.contains("/workspace/samples/"))
         assertTrue("/Users/" !in renderedData)
