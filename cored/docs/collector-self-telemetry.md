@@ -15,6 +15,9 @@ Daemonitor records its own collection cost:
 
 These describe Daemonitor, not the target build.
 
+For matched native off/CLI/Desktop runs and release evidence requirements, see
+the [1.4.1 benchmark harness and evidence ledger](collector-benchmarks-1.4.1.md).
+
 ## Independent cadences
 
 Provisional defaults (also returned under `cadences` on `/v1/self`):
