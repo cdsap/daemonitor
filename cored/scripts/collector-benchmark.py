@@ -131,8 +131,10 @@ def comparisons(runs):
         for run in runs:
             if run["mode"] != mode:
                 continue
-            off = next(r for r in runs if r["mode"] == "off"
-                       and r["repetition"] == run["repetition"])
+            off = next((r for r in runs if r["mode"] == "off"
+                        and r["repetition"] == run["repetition"]), None)
+            if off is None:
+                continue
             if run["exit_code"] == off["exit_code"] == 0 and off["seconds"] > 0:
                 changes.append(100 * (run["seconds"] / off["seconds"] - 1))
             else:

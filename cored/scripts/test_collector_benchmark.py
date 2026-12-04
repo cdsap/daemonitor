@@ -76,6 +76,10 @@ class BenchmarkTest(unittest.TestCase):
         self.assertAlmostEqual(result["cli"]["paired_duration_delta_pct"]["max"], 20)
         self.assertEqual(result["cli"]["excluded_pairs"], 1)
 
+    def test_standalone_soak_does_not_invent_a_comparison_baseline(self):
+        rows = [dict(repetition=1, mode="desktop", seconds=10, exit_code=0)]
+        self.assertEqual(benchmark.comparisons(rows), {})
+
     def test_off_duration_is_not_rounded_to_sample_interval(self):
         with tempfile.TemporaryDirectory() as temporary:
             result = benchmark.run_once(
