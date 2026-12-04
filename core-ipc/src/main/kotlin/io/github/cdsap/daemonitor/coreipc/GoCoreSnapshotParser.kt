@@ -2,6 +2,8 @@ package io.github.cdsap.daemonitor.coreipc
 
 import io.github.cdsap.daemonitor.application.DaemonLog
 import io.github.cdsap.daemonitor.application.HostContext
+import io.github.cdsap.daemonitor.domain.model.PlatformMetric
+import io.github.cdsap.daemonitor.domain.model.ResourceConstraints
 import io.github.cdsap.daemonitor.application.MetricCapability
 import io.github.cdsap.daemonitor.infrastructure.telemetry.BazelBuildTelemetryParser
 import io.github.cdsap.daemonitor.domain.model.Build
@@ -32,8 +34,18 @@ internal object GoCoreSnapshotParser {
             root.long("sampled_at_ms")?.takeIf { it > 0 },
             metric("logical_processors")?.long("value"), metric("cpu_usage_percent")?.number("value"),
             metric("memory_used_bytes")?.long("value"), metric("memory_total_bytes")?.long("value"),
+            scope = root.string("scope"),
+            memoryPressure = platformMetric(root.obj("memory_pressure_level")) { string("value") },
+            thermalState = platformMetric(root.obj("thermal_state")) { string("value") },
         )
     }
+
+    private fun <T> platformMetric(obj: JsonObject?, value: JsonObject.() -> T?): PlatformMetric<T> = PlatformMetric(
+        value = obj?.takeIf { it.string("availability") == "available" }?.value(),
+        availability = obj?.string("availability")?.takeIf { it.isNotBlank() } ?: "not_collected",
+        sampledAtMs = obj?.long("sampled_at_ms")?.takeIf { it > 0 },
+        source = obj?.string("source")?.takeIf { it.isNotBlank() },
+    )
 
     fun parseCapabilities(json: String): List<MetricCapability> {
         val array = (Json.parse(json) as? JsonObject)?.array("metrics") ?: error("Missing capabilities metrics")
@@ -184,6 +196,11 @@ internal object GoCoreSnapshotParser {
             cpuCoresUsed = obj.number("cpu_cores_used"),
             logicalProcessorCount = obj.long("logical_processor_count"),
             resourceScope = obj.string("resource_scope")?.takeIf { it.isNotBlank() },
+            resourceConstraints = ResourceConstraints(
+                scope = obj.obj("resource")?.string("scope"),
+                cpuQuotaCores = platformMetric(obj.obj("resource")?.obj("cpu_quota_cores")) { number("value") },
+                memoryLimitBytes = platformMetric(obj.obj("resource")?.obj("memory_limit_bytes")) { long("value") },
+            ),
             rssMemoryMb = rss,
             maxHeapMb = maxHeap,
             minHeapMb = minHeap,

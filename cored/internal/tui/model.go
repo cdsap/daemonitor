@@ -13,6 +13,7 @@ import (
 	"github.com/cdsap/daemonitor/cored/internal/logs"
 	"github.com/cdsap/daemonitor/cored/internal/model"
 	"github.com/cdsap/daemonitor/cored/internal/render"
+	"github.com/cdsap/daemonitor/cored/internal/telemetry"
 )
 
 // SortField is a table sort column.
@@ -126,7 +127,7 @@ type Model struct {
 	detailTail                 *logs.Tail
 	detailHistory              []model.Process
 	detailBuilds               client.BuildsPayload
-	detailHost                 model.HostMetrics
+	detailHost                 telemetry.HostMetrics
 	detailHostError            error
 	detailCapabilities         model.Capabilities
 	detailCapabilitiesError    error
@@ -697,7 +698,7 @@ func (m *Model) resetDetails() {
 	m.detailTail = nil
 	m.detailHistory = nil
 	m.detailBuilds = client.BuildsPayload{}
-	m.detailHost = model.HostMetrics{}
+	m.detailHost = telemetry.HostMetrics{}
 	m.detailHostError = nil
 	m.detailCapabilities = model.Capabilities{}
 	m.detailCapabilitiesError = nil

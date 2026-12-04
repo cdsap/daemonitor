@@ -16,6 +16,7 @@ import (
 	"github.com/cdsap/daemonitor/cored/internal/model"
 	"github.com/cdsap/daemonitor/cored/internal/render"
 	"github.com/cdsap/daemonitor/cored/internal/sessions"
+	"github.com/cdsap/daemonitor/cored/internal/telemetry"
 )
 
 func (m Model) renderDetails() string {
@@ -30,7 +31,13 @@ func (m Model) renderDetails() string {
 	header := detailHeader(*p, now, m.detailIsEnded(), m.detailIsStale(), m.width, m.noColor)
 	// Keep operator-facing process fields before the expanded telemetry and its
 	// capability matrix so the details pane opens on the most useful context.
-	attributes := append(detailAttributes(m, *p, m.width, now), detailTelemetry(m, *p, m.width)...)
+	attributeWidth := m.width
+	if m.width >= 140 {
+		attributeWidth = max(28, m.width/4)
+	} else if m.width >= 120 {
+		attributeWidth = max(34, m.width/3)
+	}
+	attributes := append(detailAttributes(m, *p, attributeWidth, now), detailTelemetry(m, *p, attributeWidth)...)
 	gradle := p.Type == "GRADLE_DAEMON"
 	bazel := p.Type == "BAZEL_SERVER"
 	showBuilds := gradle || bazel
@@ -186,6 +193,14 @@ func detailTelemetry(m Model, p model.Process, width int) []string {
 		detailField("CPU cores", optionalFloat64Text(p.CPUCoresUsed, "")),
 		detailField("Disk I/O", "read "+optionalBytesText(p.DiskReadBytes)+" / write "+optionalBytesText(p.DiskWriteBytes)),
 	)
+	if p.Resource.Scope != "" {
+		lines = append(lines,
+			detailField("Constraint scope", string(p.Resource.Scope)),
+			detailField("CPU quota", optionalMetricReal(p.Resource.CPUQuotaCores, " cores")),
+			detailField("Memory limit", optionalMetricBytes(p.Resource.MemoryLimitBytes)),
+		)
+	}
+
 	if isJVM {
 		lines = append(lines,
 			"",
@@ -238,12 +253,16 @@ func detailTelemetry(m Model, p model.Process, width int) []string {
 		lines = append(lines, detailField("Host metrics", "unavailable: "+oneLine(m.detailHostError.Error())))
 	} else {
 		lines = append(lines,
+			detailField("Scope", render.TextOrNA(string(m.detailHost.Scope))),
+			detailField("Host sampled", hostObservation(m.detailHost.SampledAtMs, m.now().UnixMilli())),
 			detailField("CPUs", optionalMetricInt(m.detailHost.LogicalProcessors, "")),
 			detailField("CPU usage", optionalMetricReal(m.detailHost.CPUUsagePercent, "%")),
 			detailField("Memory used", optionalMetricBytes(m.detailHost.MemoryUsedBytes)),
 			detailField("Memory avail", optionalMetricBytes(m.detailHost.MemoryAvailableBytes)),
 			detailField("Memory total", optionalMetricBytes(m.detailHost.MemoryTotalBytes)),
 		)
+		lines = append(lines, hostMetricLines("Memory pressure", m.detailHost.MemoryPressureLevel, m.now().UnixMilli(), width)...)
+		lines = append(lines, hostMetricLines("Thermal state", m.detailHost.ThermalState, m.now().UnixMilli(), width)...)
 	}
 	lines = append(lines, "", "COLLECTION CAPABILITIES")
 	if m.detailCapabilitiesError != nil {
@@ -257,6 +276,39 @@ func detailTelemetry(m Model, p model.Process, width int) []string {
 	}
 	for i := range lines {
 		lines[i] = truncateWidth(lines[i], max(1, width-2))
+	}
+	return lines
+}
+
+// Match Desktop's 60-second freshness window (host context refreshes every 30s).
+func hostObservation(sampledAtMs, nowMs int64) string {
+	if sampledAtMs <= 0 {
+		return "observation unavailable"
+	}
+	state := "fresh"
+	if nowMs-sampledAtMs > 60_000 {
+		state = "stale"
+	}
+	return state + " · " + time.UnixMilli(sampledAtMs).UTC().Format(time.RFC3339Nano)
+}
+
+func hostMetricLines(label string, metric telemetry.StringMetric, nowMs int64, width int) []string {
+	value := string(metric.Availability)
+	if value == "" {
+		value = "not_collected"
+	}
+	if metric.Availability == telemetry.Available {
+		value = "not_collected"
+		if metric.Value != nil && *metric.Value != "" {
+			value = *metric.Value
+		}
+	}
+	// Wrap provenance separately so narrow terminals retain the categorical state.
+	// detailPanel reserves two borders plus three cells for padding/scrollbar.
+	textWidth := max(1, width-5)
+	lines := strings.Split(terminalansi.Wrap(detailField(label, oneLine(value)), textWidth, ""), "\n")
+	for _, text := range []string{hostObservation(metric.SampledAtMs, nowMs), "source: " + render.TextOrNA(oneLine(metric.Source))} {
+		lines = append(lines, strings.Split(terminalansi.Wrap(text, textWidth, ""), "\n")...)
 	}
 	return lines
 }
@@ -323,9 +375,12 @@ func resourceScopeText(p model.Process) string {
 	return render.TextOrNA(string(p.Resource.Scope))
 }
 
-func optionalMetricInt(metric model.IntMetric, unit string) string {
-	if metric.Value == nil {
-		return "n/a"
+func optionalMetricInt(metric telemetry.IntMetric, unit string) string {
+	if metric.Availability != telemetry.Available || metric.Value == nil {
+		if metric.Availability == "" || metric.Availability == telemetry.Available {
+			return "not_collected"
+		}
+		return string(metric.Availability)
 	}
 	return fmt.Sprintf("%d%s", *metric.Value, unit)
 }
@@ -340,16 +395,22 @@ func optionalFloat64Text(v *float64, unit string) string {
 	return fmt.Sprintf("%.1f %s", *v, unit)
 }
 
-func optionalMetricReal(metric model.RealMetric, unit string) string {
-	if metric.Value == nil {
-		return "n/a"
+func optionalMetricReal(metric telemetry.RealMetric, unit string) string {
+	if metric.Availability != telemetry.Available || metric.Value == nil {
+		if metric.Availability == "" || metric.Availability == telemetry.Available {
+			return "not_collected"
+		}
+		return string(metric.Availability)
 	}
 	return fmt.Sprintf("%.1f%s", *metric.Value, unit)
 }
 
-func optionalMetricBytes(metric model.IntMetric) string {
-	if metric.Value == nil {
-		return "n/a"
+func optionalMetricBytes(metric telemetry.IntMetric) string {
+	if metric.Availability != telemetry.Available || metric.Value == nil {
+		if metric.Availability == "" || metric.Availability == telemetry.Available {
+			return "not_collected"
+		}
+		return string(metric.Availability)
 	}
 	return render.RSSText(*metric.Value / (1024 * 1024))
 }

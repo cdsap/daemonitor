@@ -181,6 +181,7 @@ data class GradleProcess(
     val codeCache: List<JvmMemoryPool> = emptyList(),
     val jit: JvmJitMetrics? = null,
     val resourceScope: String? = null,
+    val resourceConstraints: ResourceConstraints = ResourceConstraints(),
     val ownerPid: Long? = null,
     val ownerStartTimeMs: Long? = null,
     /** Inclusive Bazel subtree totals; own-process RSS and CPU remain separate. */
