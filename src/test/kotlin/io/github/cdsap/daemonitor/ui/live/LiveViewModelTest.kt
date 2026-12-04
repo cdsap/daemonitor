@@ -12,6 +12,24 @@ import kotlin.test.assertTrue
 
 class LiveViewModelTest {
     @Test
+    fun `connection invalidation discards selection logs timeline and queued context`() {
+        val vm = LiveViewModel()
+        vm.onPoll(listOf(proc(1)))
+        val token = vm.select(1, true)!!
+        vm.onConnectionInvalidated()
+        vm.onHost(token, ContextState.Error)
+        vm.onCapabilities(token, ContextState.Error)
+        vm.onRecentBuilds(token, proc(1), emptyList())
+        assertTrue(vm.state.value.processes.isEmpty())
+        assertTrue(vm.state.value.rssTimeline.isEmpty())
+        assertEquals(DetailState.NoSelection, vm.state.value.detail)
+        assertEquals(ContextState.Unavailable, vm.state.value.host)
+        assertEquals(ContextState.Unavailable, vm.state.value.capabilities)
+        assertNull(vm.state.value.daemonLog)
+        assertTrue(!vm.isContextSelection(token))
+    }
+
+    @Test
     fun `context results are selection scoped and errors differ from empty host`() {
         val vm = LiveViewModel()
         vm.onPoll(listOf(proc(1), proc(2)))

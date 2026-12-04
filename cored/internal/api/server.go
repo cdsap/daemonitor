@@ -2,7 +2,9 @@ package api
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -30,6 +32,7 @@ import (
 	"github.com/cdsap/daemonitor/cored/internal/runtimeconfig"
 	"github.com/cdsap/daemonitor/cored/internal/sessions"
 	"github.com/cdsap/daemonitor/cored/internal/store"
+	"github.com/shirou/gopsutil/v4/host"
 )
 
 // Server exposes a tiny HTTP API over local IPC (Unix socket or Windows named pipe).
@@ -50,6 +53,9 @@ type Server struct {
 	monitor      *monitoring.Service
 	interval     time.Duration
 	hostInterval time.Duration
+	hostID       string
+	instanceID   string
+	storageID    string
 }
 
 const (
@@ -81,7 +87,22 @@ func NewServer(cfg runtimeconfig.Config, deps Dependencies) (*Server, error) {
 	if deps.Collector == nil || deps.Store == nil || deps.Logs == nil || deps.BazelLogs == nil || deps.BEP == nil || deps.Profiles == nil || deps.Agg == nil || deps.Sessions == nil {
 		return nil, fmt.Errorf("server dependencies must be nonnil")
 	}
+	machineID, err := host.HostID()
+	if err != nil || machineID == "" {
+		machineID = platform.LocalHostID()
+	}
+	digest := sha256.Sum256([]byte("daemonitor-host-v1:" + machineID))
+	hostID := hex.EncodeToString(digest[:])
+	instanceID, err := store.NewOpaqueID()
+	if err != nil {
+		return nil, err
+	}
+	storageID, err := deps.Store.BindCoreIdentity(hostID, instanceID)
+	if err != nil {
+		return nil, fmt.Errorf("bind core storage identity: %w", err)
+	}
 	return &Server{
+		hostID: hostID, instanceID: instanceID, storageID: storageID,
 		SocketPath:   cfg.SocketPath,
 		DBPath:       cfg.DBPath,
 		Collector:    deps.Collector,
@@ -128,7 +149,13 @@ func (s *Server) Run(ctx context.Context) error {
 	mux.HandleFunc("/v1/sessions/", s.handleSessionByID)
 
 	srv := &http.Server{
-		Handler:           mux,
+		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if expected := r.Header.Get("X-Daemonitor-Core-Instance"); expected != "" && expected != s.instanceID {
+				http.Error(w, "core instance changed", http.StatusConflict)
+				return
+			}
+			mux.ServeHTTP(w, r)
+		}),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      30 * time.Second,
@@ -383,6 +410,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
 	view := s.monitoringService().Current()
 	sampledAt, persistedAt, persistenceError := view.Snapshot.SampledAtMs, view.LastPersistedAtMs, view.PersistenceError
 	writeJSON(w, model.Health{
+		HostID: s.hostID, CoreInstanceID: s.instanceID, StorageID: s.storageID,
 		ProcessSampleReady: sampledAt > 0,
 		PersistenceReady:   sampledAt > 0 && persistedAt >= sampledAt && persistenceError == "",
 		LastPersistedAtMs:  persistedAt,

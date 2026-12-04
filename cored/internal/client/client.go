@@ -25,8 +25,9 @@ const defaultTimeout = 3 * time.Second
 
 // Client talks to daemonitor-cored over local IPC (Unix socket or Windows named pipe).
 type Client struct {
-	Socket string
-	HTTP   *http.Client
+	binding *connectionBinding
+	Socket  string
+	HTTP    *http.Client
 }
 
 // New returns a client for the given IPC endpoint (--socket path or named pipe).
@@ -284,6 +285,25 @@ func (c *Client) GetSession(ctx context.Context, sessionID string) (sessions.Bui
 }
 
 func (c *Client) postJSON(ctx context.Context, path string, body any, dest any) error {
+	if err := c.verifyIdentity(ctx); err != nil {
+		return err
+	}
+	var payload json.RawMessage
+	target := any(&payload)
+	if dest == nil {
+		target = nil
+	}
+	err := c.postJSONRaw(ctx, path, body, target)
+	if check := c.verifyIdentity(ctx); check != nil {
+		return check
+	}
+	if err != nil || dest == nil {
+		return err
+	}
+	return json.Unmarshal(payload, dest)
+}
+
+func (c *Client) postJSONRaw(ctx context.Context, path string, body any, dest any) error {
 	payload, err := json.Marshal(body)
 	if err != nil {
 		return err
@@ -293,6 +313,7 @@ func (c *Client) postJSON(ctx context.Context, path string, body any, dest any) 
 		return err
 	}
 	req.Header.Set("Content-Type", "application/json")
+	c.setIdentityHeader(req)
 	resp, err := c.HTTP.Do(req)
 	if err != nil {
 		return err
@@ -309,10 +330,26 @@ func (c *Client) postJSON(ctx context.Context, path string, body any, dest any) 
 }
 
 func (c *Client) getJSON(ctx context.Context, path string, dest any) error {
+	if err := c.verifyIdentity(ctx); err != nil {
+		return err
+	}
+	var payload json.RawMessage
+	err := c.getJSONRaw(ctx, path, &payload)
+	if check := c.verifyIdentity(ctx); check != nil {
+		return check
+	}
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(payload, dest)
+}
+
+func (c *Client) getJSONRaw(ctx context.Context, path string, dest any) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://daemonitor"+path, nil)
 	if err != nil {
 		return err
 	}
+	c.setIdentityHeader(req)
 	resp, err := c.HTTP.Do(req)
 	if err != nil {
 		return err

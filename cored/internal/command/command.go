@@ -26,6 +26,7 @@ import (
 // Options are global CLI flags.
 type Options struct {
 	Socket             string
+	SocketExplicit     bool
 	PollInterval       time.Duration
 	NoColor            bool
 	NoAutostart        bool
@@ -146,6 +147,9 @@ func ParseArgs(argv []string) (Options, error) {
 		return opts, err
 	}
 	fs.Visit(func(f *flag.Flag) {
+		if f.Name == "socket" {
+			opts.SocketExplicit = true
+		}
 		if f.Name == "format" {
 			opts.FormatExplicit = true
 		}
@@ -314,9 +318,19 @@ func Run(ctx context.Context, opts Options, stdout, stderr io.Writer) int {
 	}
 }
 
+// The default app endpoint is owned locally; an explicitly supplied socket may
+// be an SSH forward and cannot grant local process-control permission.
+func (opts Options) coreTransport() bootstrap.Transport {
+	if !opts.SocketExplicit && opts.Socket == paths.DefaultSocketPath() {
+		return bootstrap.LocalTransport
+	}
+	return bootstrap.UnknownTransport
+}
+
 func runTUI(ctx context.Context, opts Options, stderr io.Writer) int {
 	res, err := bootstrap.Connect(ctx, bootstrap.Options{
 		Socket:    opts.Socket,
+		Transport: opts.coreTransport(),
 		Autostart: !opts.NoAutostart,
 		Stderr:    stderr,
 	})
@@ -338,6 +352,7 @@ func runTUI(ctx context.Context, opts Options, stderr io.Writer) int {
 func runOneShot(ctx context.Context, opts Options, cmd string, args []string, stdout, stderr io.Writer) int {
 	res, err := bootstrap.Connect(ctx, bootstrap.Options{
 		Socket:    opts.Socket,
+		Transport: opts.coreTransport(),
 		Autostart: !opts.NoAutostart,
 		Stderr:    stderr,
 	})
@@ -908,7 +923,7 @@ func runWatch(ctx context.Context, opts Options, stdout, stderr io.Writer) int {
 	if opts.Until > 0 {
 		deadline = time.Now().Add(opts.Until)
 	}
-	res, err := bootstrap.Connect(ctx, bootstrap.Options{Socket: opts.Socket, Autostart: !opts.NoAutostart, Stderr: stderr})
+	res, err := bootstrap.Connect(ctx, bootstrap.Options{Socket: opts.Socket, Transport: opts.coreTransport(), Autostart: !opts.NoAutostart, Stderr: stderr})
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return 1

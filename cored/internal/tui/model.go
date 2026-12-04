@@ -186,6 +186,27 @@ func (m Model) Init() tea.Cmd {
 
 // Update handles Bubble Tea messages.
 func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if m.client != nil && m.client.IdentityInvalidated() {
+		if key, ok := msg.(tea.KeyPressMsg); ok && (key.String() == "q" || key.String() == "ctrl+c") {
+			return m, tea.Quit
+		}
+		m.processes = nil
+		m.displayRows = nil
+		m.selectedPID = 0
+		m.pendingKill = nil
+		m.resetDetails()
+		m.detailsOpen = false
+		m.detailProcess = nil
+		m.hierarchy = processHierarchy{}
+		m.sections = nil
+		m.visualLines = nil
+		m.selectedStartMs = 0
+		m.connected = false
+		m.inFlight = false
+		m.loading = false
+		m.lastError = client.ErrIdentityChanged.Error()
+		return m, nil
+	}
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width = msg.Width

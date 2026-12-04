@@ -26,7 +26,7 @@ class CoreContainer(
 ) : AutoCloseable {
     val processSource: ProcessSource = processSource ?: ProcessCollector()
     val daemonLogSource: DaemonLogSource = logSource ?: DaemonLogWatcher()
-    val database = WatcherDatabase.open(databasePath)
+    val database = if (mode is MonitoringMode.HttpReadOnly) WatcherDatabase.inMemory() else WatcherDatabase.open(databasePath)
     val retentionRepository: RetentionRepository = database
     val settingsStore = SettingsStore(settingsPath)
     val settingsService: SettingsService = SettingsService(settingsStore, retentionRepository, clock)

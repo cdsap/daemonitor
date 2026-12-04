@@ -17,6 +17,9 @@ sealed interface MonitoringMode {
     /** Persist samples locally and import completed builds from the external core. */
     data class RemoteBuilds(val source: BuildSource) : MonitoringMode
 
+    /** Browse HTTP data without importing samples/builds or opening local history. */
+    data class HttpReadOnly(val source: BuildSource) : MonitoringMode
+
     /** The shared core owns both sample and build persistence. */
     data object SharedCoreOwnedPersistence : MonitoringMode
 }
@@ -69,6 +72,7 @@ internal fun MonitoringMode.buildProcessingMode(
             clock = clock,
         ),
     )
+    is MonitoringMode.HttpReadOnly -> CoreOwnedBuildProcessingMode { source.recentBuilds() }
     MonitoringMode.SharedCoreOwnedPersistence -> CoreOwnedBuildProcessingMode(retainedBuilds)
 }
 

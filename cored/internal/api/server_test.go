@@ -81,8 +81,26 @@ func TestServerHealthAndProcessesOverUnixSocket(t *testing.T) {
 	if health.RetentionMs != time.Hour.Milliseconds() {
 		t.Fatalf("retention_ms=%d want %d", health.RetentionMs, time.Hour.Milliseconds())
 	}
+	if health.HostID == "" || health.CoreInstanceID == "" || health.StorageID == "" {
+		t.Fatalf("missing identity: %+v", health)
+	}
 	if health.PID <= 0 {
 		t.Fatalf("pid=%d", health.PID)
+	}
+
+	// A delayed mutation from a previous incarnation must fail before endpoint work.
+	stale, err := http.NewRequest(http.MethodPost, "http://daemonitor/v1/sessions", strings.NewReader(`{"session_id":"stale"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	stale.Header.Set("X-Daemonitor-Core-Instance", "previous-instance")
+	staleResponse, err := client.Do(stale)
+	if err != nil {
+		t.Fatal(err)
+	}
+	staleResponse.Body.Close()
+	if staleResponse.StatusCode != http.StatusConflict {
+		t.Fatalf("stale mutation status=%d", staleResponse.StatusCode)
 	}
 
 	capResp, err := client.Get("http://daemonitor/v1/capabilities")
