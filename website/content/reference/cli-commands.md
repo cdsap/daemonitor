@@ -61,27 +61,25 @@ Flags may appear before or after the subcommand (for example, `daemonitor-cli ps
 | `1` | Connection, IPC, API, or runtime error (including `top` without a TTY) |
 | `2` | Invalid command, unknown flag, or invalid flag combination |
 | `3` | `ps --watch --fail-on-rss` memory threshold exceeded |
-| Child exit code | Returned by `observe` (`127` if command failed to start); interruption mapping has the limitation below |
+| `125` | `observe` observer failure when the child succeeded or never ran |
+| Child exit code | Returned by `observe` (`127` if command failed to start, `130` for context interruption; Unix child signal exits use `128 + signal`) |
 
-### Observation limitations at the 1.4.1 planning baseline
+### Observation exit contract
 
-`observe` connects to the core before starting the child. A connection failure
-returns `1` without launching it; a missing command returns `2`. Child argv,
-working directory and stdout/stderr pass through; the summary is sent to stderr.
+`observe` connects before starting the child. Connection failure returns `125`
+without launching it; a missing command returns `2`. Child argv, working
+directory and stdout/stderr pass through; the summary goes to stderr.
 
-At this baseline, session open/close failures warn and still return the child's
-status. Summary serialization, output writes and file-close errors are not all
-propagated. A successful child exit therefore does not prove a successful or
-durable observation. Very short commands can finish between samples. Missing
-samples are not measured zero usage.
+Session open/close, serialization, output and file-close failures produce an
+`observer_failed` diagnostic. If the child succeeded, return `125`; if the child
+failed, preserve its status. Context interruption returns `130`, and child start
+failure returns `127`. On Unix, child signal exits use `128 + signal`.
 
-The cancellation branch can return `130`, but an `exec.ExitError` is handled
-first and can produce a platform-specific signal status. There is no consistent
-interrupt-code guarantee or verified descendant-cleanup contract yet.
-[Issue #731](https://github.com/cdsap/daemonitor/issues/731) and
-[PR #751](https://github.com/cdsap/daemonitor/pull/751) track corrections. These
-limitations describe current source; proposed PR behavior becomes the documented
-contract only after merge and regression verification.
+These semantics were merged in [PR #751](https://github.com/cdsap/daemonitor/pull/751).
+Native-platform cleanup acceptance remains tracked in the
+[1.4.1 evidence ledger](../../../docs/release/1.4.1-evidence.md).
+Very short commands can finish between polls; missing samples are not measured
+zero usage. A successful observation does not guarantee every process was sampled.
 
 ## Representative JSON output (`ps --json`)
 
