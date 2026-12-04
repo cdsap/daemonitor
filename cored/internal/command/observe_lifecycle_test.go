@@ -393,7 +393,8 @@ func TestObserveXcodePathsPreserveArgvAndRedaction(t *testing.T) {
 	var opened sessions.BuildSessionOpenRequest
 	var closed sessions.BuildSessionCloseRequest
 	c := observeTestClient(t, false, false, nil, &opened, &closed)
-	project := filepath.Join(t.TempDir(), "My App.xcodeproj")
+	// Xcode project metadata uses macOS paths, including on Windows test runners.
+	project := "/workspace/My App.xcodeproj"
 	dd := filepath.Join(t.TempDir(), "Derived Data")
 	args := []string{exe, "-test.run=^TestObserveChild$", "--", "--observe-child", "0", "-project", project, "-derivedDataPath", dd, "API_TOKEN=synthetic value", "-authenticationKeyID", "synthetic key value"}
 	var out, diag bytes.Buffer
