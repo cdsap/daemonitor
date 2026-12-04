@@ -39,3 +39,12 @@ The `RSS & Heap` chart plots aggregate and per-process line series with an inter
 When more than one build system is active concurrently, the Visual tab displays a filter chip bar (`All` plus one chip per active build system—such as `Gradle`, `Bazel`, `Xcode`, or `Kotlin Toolchain`). Selecting a build system filters the chart series, aggregate `Total RSS`, and available PIDs (automatically resetting to `All` if that build system exits).
 
 For selected non-JVM processes, the summary strip displays **Footprint** in place of JVM Heap / Limit.
+
+## Native disk counter rates
+
+Disk read/write rates stay separate from logical I/O. A rate requires adjacent
+available counters from the same process incarnation and a valid elapsed time.
+The first observation, unavailable counters and resets leave gaps. This capture
+uses synthetic counters and process identities only.
+
+![Synthetic Xcode disk read and write rates in the Visual I/O mode](../../assets/screenshots/desktop/process-io-1.4.1.png){ .screenshot }

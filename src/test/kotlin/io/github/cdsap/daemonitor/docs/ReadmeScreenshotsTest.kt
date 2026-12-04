@@ -1,5 +1,7 @@
 package io.github.cdsap.daemonitor.docs
 
+import io.github.cdsap.daemonitor.ui.live.TimelineMetric
+import io.github.cdsap.daemonitor.ui.live.VisualChartModel
 import io.github.cdsap.daemonitor.domain.model.BuildTool
 import io.github.cdsap.daemonitor.domain.model.ProcessType
 import io.github.cdsap.daemonitor.domain.model.Source
@@ -18,7 +20,7 @@ class ReadmeScreenshotsTest {
     @Test
     fun `README screenshots are native-size PNGs with meaningful alt text`() {
         val screenshots = mapOf(
-            "docs/images/live-monitor.png" to "Daemonitor Live monitor showing Gradle and Bazel processes, metrics, status badges, process details, MCP status, and the headless toolbar action",
+            "docs/images/live-monitor.png" to "Daemonitor Live monitor showing Gradle and Bazel processes, metrics, status badges, process details, and MCP status",
             "docs/images/process-visual.png" to "Daemonitor Visual tab showing Memory/CPU/I/O metric modes, time-window controls, and per-process RSS with live heap and configured heap (-Xmx) timelines for Gradle and Bazel",
             "docs/images/build-history.png" to "Daemonitor build history showing Gradle and Bazel rows with status and source tags, BEP source, agent attribution, metrics, and build details",
         )
@@ -46,7 +48,7 @@ class ReadmeScreenshotsTest {
 
     @Test
     fun `sample screenshot data uses only synthetic workspace paths`() {
-        val states = listOf(SampleUi.liveState(), SampleUi.historyState())
+        val states = listOf(SampleUi.liveState(), SampleUi.historyState(), SampleUi.xcodeSession())
         val renderedData = states.toString()
         assertTrue(renderedData.contains("/workspace/samples/"))
         assertTrue("/Users/" !in renderedData)
@@ -69,6 +71,15 @@ class ReadmeScreenshotsTest {
         val bazel = SampleUi.historyState().builds.filter { it.tool == BuildTool.BAZEL }
         assertTrue(bazel.isNotEmpty())
         assertTrue(bazel.all { it.inferredSource == Source.BEP })
+    }
+
+    @Test
+    fun `sample native disk series produce rates after an unavailable baseline`() {
+        val state = SampleUi.liveState()
+        val chart = VisualChartModel.timelineChart(state.rssTimeline, state.processes)
+        val read = chart.series.single { it.pid == 8102L && it.metric == TimelineMetric.DISK_READ_BYTES }
+        assertEquals(null, chart.value(chart.points.first(), read))
+        assertTrue(chart.points.drop(1).any { (chart.value(it, read) ?: 0) > 0 })
     }
 
     @Test
