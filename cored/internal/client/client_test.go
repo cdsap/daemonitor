@@ -2,6 +2,8 @@ package client_test
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"path/filepath"
@@ -13,6 +15,7 @@ import (
 	"github.com/cdsap/daemonitor/cored/internal/client"
 	"github.com/cdsap/daemonitor/cored/internal/ipctest"
 	"github.com/cdsap/daemonitor/cored/internal/runtimeconfig"
+	"github.com/cdsap/daemonitor/cored/internal/sessions"
 )
 
 type recordingTransport struct {
@@ -71,6 +74,70 @@ func TestBuildsFilteredSendsCoreSideQuery(t *testing.T) {
 type roundTripFunc func(*http.Request) (*http.Response, error)
 
 func (f roundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) { return f(req) }
+
+func TestCloseSessionAllowsRollupBeyondSnapshotTimeout(t *testing.T) {
+	c := client.New("unused")
+	c.HTTP.Transport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		select {
+		case <-req.Context().Done():
+			return nil, req.Context().Err()
+		case <-time.After(3200 * time.Millisecond):
+			return &http.Response{StatusCode: http.StatusOK, Header: make(http.Header),
+				Body: io.NopCloser(strings.NewReader(`{"session_id":"long-session"}`))}, nil
+		}
+	})
+	summary, err := c.CloseSession(context.Background(), "long-session", sessions.BuildSessionCloseRequest{Outcome: "success"})
+	if err != nil || summary.SessionID != "long-session" {
+		t.Fatalf("valid slow rollup failed: summary=%+v error=%v", summary, err)
+	}
+	if c.HTTP.Timeout != 3*time.Second {
+		t.Fatalf("close changed the snapshot client timeout: %s", c.HTTP.Timeout)
+	}
+}
+
+func TestCloseSessionPreservesEarlierCancellationAndBoundedFinalization(t *testing.T) {
+	for _, callerCanceled := range []bool{false, true} {
+		t.Run(fmt.Sprint(callerCanceled), func(t *testing.T) {
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			if callerCanceled {
+				cancel()
+			}
+			c := client.New("unused")
+			c.HTTP.Transport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				deadline, ok := req.Context().Deadline()
+				if !ok || time.Until(deadline) > 5*time.Second {
+					t.Error("session close lacks the existing bounded finalization deadline")
+				}
+				if callerCanceled {
+					return nil, req.Context().Err()
+				}
+				return &http.Response{StatusCode: http.StatusOK, Header: make(http.Header),
+					Body: io.NopCloser(strings.NewReader(`{"session_id":"bounded"}`))}, nil
+			})
+			_, err := c.CloseSession(ctx, "bounded", sessions.BuildSessionCloseRequest{})
+			if callerCanceled && !errors.Is(err, context.Canceled) {
+				t.Fatalf("lost caller cancellation: %v", err)
+			}
+			if !callerCanceled && err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+func TestCloseSessionHonorsShorterCallerDeadline(t *testing.T) {
+	c := client.New("unused")
+	c.HTTP.Transport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		<-req.Context().Done()
+		return nil, req.Context().Err()
+	})
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancel()
+	if _, err := c.CloseSession(ctx, "bounded", sessions.BuildSessionCloseRequest{}); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("lost caller deadline: %v", err)
+	}
+}
 
 func TestClientProcessesAgainstLiveServer(t *testing.T) {
 	socket := ipctest.TempEndpoint(t, "cli")
