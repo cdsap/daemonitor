@@ -64,3 +64,41 @@ func TestXcodeRelativeDerivedDataDoesNotConfirmOrphan(t *testing.T) {
 		t.Fatalf("relative path confirmed an orphan: %+v", summary.Processes)
 	}
 }
+
+func TestGenericSessionKeepsXcodeChildAlsoObservedPassively(t *testing.T) {
+	parent := &BuildSession{BuildSessionOpenRequest: BuildSessionOpenRequest{
+		SessionID: "mixed", Ecosystem: "generic", AnchorPID: 10, AnchorStartTimeMs: 100, StartedAtMs: 100,
+	}}
+	passive := &BuildSession{BuildSessionOpenRequest: BuildSessionOpenRequest{
+		SessionID: "passive", Ecosystem: "xcode", StartedAtMs: 150,
+		CommandLine: "xcodebuild -derivedDataPath /work/derived",
+	}}
+	summary := summarizeBuildSession(parent, 400, BuildSessionCloseRequest{}, false, []model.Process{
+		{PID: 10, StartTimeMs: 100, SampledAtMs: 300, Type: "GENERIC_TOOL"},
+		{PID: 11, ParentPID: 10, StartTimeMs: 150, SampledAtMs: 300, Type: "XCODE_BUILD", CommandLine: "xcodebuild -derivedDataPath /work/derived"},
+	}, []*BuildSession{parent, passive})
+	if len(summary.Processes) != 2 || summary.Processes[1].PID != 11 || summary.Processes[1].Association != AssociationConfirmed {
+		t.Fatalf("generic observation lost its confirmed Xcode child: %+v", summary.Processes)
+	}
+}
+
+func TestOtherDerivedDataPathsAreDistinctAndSameEcosystem(t *testing.T) {
+	target := &BuildSession{BuildSessionOpenRequest: BuildSessionOpenRequest{
+		SessionID: "target", Ecosystem: "xcode", StartedAtMs: 100,
+	}}
+	var neighbors []*BuildSession
+	for i := 0; i < 1000; i++ {
+		neighbors = append(neighbors, &BuildSession{BuildSessionOpenRequest: BuildSessionOpenRequest{
+			SessionID: "sibling", Ecosystem: "xcode", StartedAtMs: 200,
+			CommandLine: "xcodebuild -derivedDataPath /work/sibling",
+		}})
+	}
+	neighbors = append(neighbors, &BuildSession{BuildSessionOpenRequest: BuildSessionOpenRequest{
+		SessionID: "generic", Ecosystem: "generic", StartedAtMs: 200,
+		CommandLine: "wrapper -derivedDataPath /work/unrelated",
+	}})
+	paths := otherDerivedDataPaths(target, 400, "", neighbors)
+	if len(paths) != 1 || paths[0] != "/work/sibling" {
+		t.Fatalf("wanted one distinct same-ecosystem path, got %d paths", len(paths))
+	}
+}
