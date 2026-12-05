@@ -23,6 +23,9 @@ import (
 
 const defaultTimeout = 3 * time.Second
 
+// SessionCloseTimeout bounds durable rollup finalization, which can outlast a snapshot read.
+const SessionCloseTimeout = 5 * time.Second
+
 // Client talks to daemonitor-cored over local IPC (Unix socket or Windows named pipe).
 type Client struct {
 	Socket string
@@ -249,8 +252,16 @@ func (c *Client) OpenSession(ctx context.Context, req sessions.BuildSessionOpenR
 
 // CloseSession closes an active build observation session and returns its summary.
 func (c *Client) CloseSession(ctx context.Context, sessionID string, req sessions.BuildSessionCloseRequest) (sessions.BuildSessionSummary, error) {
+	ctx, cancel := context.WithTimeout(ctx, SessionCloseTimeout)
+	defer cancel()
+	// Reuse the transport without letting the snapshot client's shorter timeout
+	// preempt finalization. Never mutate the shared client used by concurrent reads.
+	httpClient := *c.HTTP
+	httpClient.Timeout = 0
+	closeClient := *c
+	closeClient.HTTP = &httpClient
 	var summary sessions.BuildSessionSummary
-	err := c.postJSON(ctx, "/v1/sessions/"+url.PathEscape(sessionID)+"/close", req, &summary)
+	err := closeClient.postJSON(ctx, "/v1/sessions/"+url.PathEscape(sessionID)+"/close", req, &summary)
 	return summary, err
 }
 

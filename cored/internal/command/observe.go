@@ -144,7 +144,7 @@ func runObservedCommand(ctx context.Context, c *client.Client, opts Options, res
 	}
 
 	if openErr == nil && opened.SessionID != "" {
-		closeCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		closeCtx, cancel := context.WithTimeout(context.Background(), client.SessionCloseTimeout)
 		defer cancel()
 		summary, closeErr := c.CloseSession(closeCtx, opened.SessionID, sessions.BuildSessionCloseRequest{
 			EndedAtMs: endedAtMs,
