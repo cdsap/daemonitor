@@ -373,9 +373,13 @@ func summarizeBuildSession(s *BuildSession, endedAtMs int64, req BuildSessionClo
 }
 
 func otherDerivedDataPaths(target *BuildSession, endedAtMs int64, selfDD string, neighbors []*BuildSession) []string {
+	if !strings.EqualFold(target.Ecosystem, "xcode") {
+		return nil
+	}
 	var out []string
+	seen := make(map[string]struct{})
 	for _, other := range neighbors {
-		if other.SessionID == target.SessionID {
+		if other.SessionID == target.SessionID || !strings.EqualFold(other.Ecosystem, target.Ecosystem) {
 			continue
 		}
 		otherEnd := other.EndedAtMs
@@ -387,7 +391,10 @@ func otherDerivedDataPaths(target *BuildSession, endedAtMs int64, selfDD string,
 		}
 		dd := extractFlagValue(other.CommandLine, "-derivedDataPath")
 		if path.IsAbs(dd) && dd != selfDD {
-			out = append(out, dd)
+			if _, exists := seen[dd]; !exists {
+				seen[dd] = struct{}{}
+				out = append(out, dd)
+			}
 		}
 	}
 	return out
