@@ -1,0 +1,1599 @@
+{
+  "status": "reviewed_with_documented_limitations",
+  "release_budget": {
+    "kind": "local_fixture_elapsed_time_regression_envelope",
+    "scope": "Recorded macOS ARM64 fixtures, JDK 21, same cache/worker/sampling policy; not a production overhead allowance",
+    "method": "max(0, largest training paired percentage change) + off-only range as percentage of off median; checked against three held-out pairs",
+    "thresholds_percent": {
+      "idle": {
+        "cli": 0.22580507843626196,
+        "desktop": 0.28162203774968436
+      },
+      "gradle": {
+        "cli": 1.9310973906908613,
+        "desktop": 6.601143827133417
+      },
+      "bazel": {
+        "cli": 4.114781820666357,
+        "desktop": 3.780894991300161
+      },
+      "xcode": {
+        "cli": 19.589068119055785,
+        "desktop": 35.04348124246205
+      },
+      "high-process": {
+        "cli": 5.668105676450731,
+        "desktop": 5.043795091315088
+      },
+      "sustained-workers": {
+        "cli": 4.968314423136132,
+        "desktop": 10.339713782846836
+      }
+    },
+    "resource_ceilings": null,
+    "production_overhead_promise": null
+  },
+  "provenance": {
+    "source_commit": "bbb4d1dd4ab4ca135df8d07f58ad371e7c1435e2",
+    "source_dirty": false,
+    "fixture_commit": "fa1dbe6ff3c22f2d2960b53a8336b1b7e8b24144",
+    "fixture_dirty": false,
+    "python_runtime": "3.14.3 (main, Feb  3 2026, 15:32:20) [Clang 17.0.0 (clang-1700.6.3.2)]",
+    "harness_commit": "bbb4d1dd4ab4ca135df8d07f58ad371e7c1435e2",
+    "harness_modifications": "Private local copy: preserve SQLite files after failed runs, after stopping owned processes; successful-run timing and telemetry code unchanged",
+    "workload_gradle_source_commit": "2292e269ed3db42b39f3e55163db0ff9e05bad27",
+    "harness_sha256": "5611d31b17005fa814dd589fbc0b6b44c7d19bce730e33b761813aaf146764c3",
+    "binary_source_commit": "bbb4d1dd4ab4ca135df8d07f58ad371e7c1435e2",
+    "binary_source_tree_equals_tested_source": true,
+    "fixture_limitations": "Synthetic 32-source native compilations; 16-job high-process attempt requires observed concurrency review; warm shared Kotlin compiler daemon retained across modes; no unrelated services stopped; no large production build claim; extra aggregate OS/classifier/host sampling every five seconds adds measurement cost in addition to the one-second harness sampler",
+    "release_budget": null,
+    "desktop_manifest": {
+      "desktop_source_commit": "bbb4d1dd4ab4ca135df8d07f58ad371e7c1435e2",
+      "desktop_tree_sha256": "23432fc4f9fc2a9944e9ac4b3971d0bc1462a00e6352a9bfce0b69ed2df72598",
+      "desktop_hash_algorithm": "sorted relative path, NUL, raw SHA256(file contents), NUL; regular files including file symlink targets; directory symlinks not followed",
+      "file_count": 208,
+      "desktop_java": "JAVA_VERSION=\"21.0.12\"",
+      "workload_java_home": "<JDK21>",
+      "host_hardware": {
+        "hw.model": "Mac16,11",
+        "hw.memsize": "51539607552",
+        "hw.logicalcpu": "14"
+      },
+      "host_macos": "27.2.1",
+      "core_cli_binary_sha256": {
+        "core": "efb9ca70c715465d58fb17aee2f81e62612a44406b81d707a5c7b66e011e20b5",
+        "cli": "a4cd2aa727fcb4f2b9b4e405f252fe6e1c2f5466dd934c54dba685a73ee48a0b"
+      }
+    },
+    "ci_at_launch": {
+      "conclusion": "",
+      "headSha": "bbb4d1dd4ab4ca135df8d07f58ad371e7c1435e2",
+      "status": "in_progress",
+      "url": "https://github.com/cdsap/daemonitor/actions/runs/47534772381"
+    },
+    "ci_verified": {
+      "conclusion": "success",
+      "headSha": "bbb4d1dd4ab4ca135df8d07f58ad371e7c1435e2",
+      "status": "completed",
+      "url": "https://github.com/cdsap/daemonitor/actions/runs/47534772381"
+    }
+  },
+  "soak": {
+    "observation_exit_code": 0,
+    "observation_seconds": 28806.45107108308,
+    "driver": {
+      "event": "driver_complete",
+      "iterations": 1727,
+      "seconds": 28805.353811000008
+    },
+    "successful_builds": {
+      "gradle": 1727,
+      "bazel": 1727,
+      "xcode": 1727,
+      "high-process": 1727
+    },
+    "telemetry": {
+      "poll_ms": {
+        "n": 28372,
+        "min": 138,
+        "max": 358,
+        "median": 162.0,
+        "p95": 179,
+        "mad": 6.0
+      },
+      "write_ms": {
+        "n": 28371,
+        "min": 0,
+        "max": 40,
+        "median": 1,
+        "p95": 4,
+        "mad": 0
+      },
+      "probe_success_total_delta": 15645,
+      "probe_failure_total_delta": 6234,
+      "probe_timeout_total_delta": 329,
+      "poll_overrun_total_delta": 0,
+      "rss_bytes": {
+        "n": 28446,
+        "min": 32440320,
+        "max": 1351368704,
+        "median": 84721664.0,
+        "p95": 116834304,
+        "mad": 16662528.0
+      },
+      "collector_cpu_seconds": 5738.28,
+      "collector_cpu_pct_one_core": 19.920117851408254,
+      "freshness_ms": {
+        "n": 28446,
+        "min": 159,
+        "max": 2201,
+        "median": 681.0,
+        "p95": 1134,
+        "mad": 252.0
+      },
+      "clock_skew_samples": 0,
+      "ipc_errors": 0,
+      "resource_errors": 0,
+      "persistence_errors": 0,
+      "db_growth_bytes": 419866144
+    },
+    "first_30m_rss": {
+      "n": 1779,
+      "min": 32440320,
+      "median": 49397760,
+      "max": 52199424,
+      "mad": 1540096
+    },
+    "last_30m_before_finalization_rss": {
+      "n": 1778,
+      "min": 115752960,
+      "median": 118636544.0,
+      "max": 121733120,
+      "mad": 1081344.0
+    },
+    "peak_observed_rss_bytes": 1351368704,
+    "peak_observed_rss_elapsed_seconds": 28806.45608025021
+  },
+  "comparisons": {
+    "idle": {
+      "training_duration_seconds": {
+        "off": {
+          "n": 7,
+          "min": 10.024078249931335,
+          "max": 10.03590195812285,
+          "median": 10.033539207885042,
+          "p95": 10.03590195812285,
+          "mad": 0.001444708090275526
+        },
+        "cli": {
+          "n": 7,
+          "min": 10.03461308311671,
+          "max": 10.04237512499094,
+          "median": 10.041019416879863,
+          "p95": 10.04237512499094,
+          "mad": 0.001355708111077547
+        },
+        "desktop": {
+          "n": 7,
+          "min": 10.03422149992548,
+          "max": 10.044677417026833,
+          "median": 10.039811916882172,
+          "p95": 10.044677417026833,
+          "mad": 0.0038635001983493567
+        }
+      },
+      "off_only": {
+        "n": 4,
+        "min": 10.03092149994336,
+        "median": 10.040647604037076,
+        "max": 10.0411689998582,
+        "mad": 0.0002998539712280035
+      },
+      "off_only_range_percent_of_median": 0.10206014909555851,
+      "modes": {
+        "cli": {
+          "training_pairs": [
+            {
+              "repetition": 1,
+              "absolute_seconds": 0.007218291983008385,
+              "percent": 0.07193127605832168
+            },
+            {
+              "repetition": 2,
+              "absolute_seconds": 0.012407499831169844,
+              "percent": 0.12374492934070344
+            },
+            {
+              "repetition": 3,
+              "absolute_seconds": 0.007647041929885745,
+              "percent": 0.07620577126344061
+            },
+            {
+              "repetition": 4,
+              "absolute_seconds": 0.00873258407227695,
+              "percent": 0.0870339357961973
+            },
+            {
+              "repetition": 5,
+              "absolute_seconds": 0.00883512501604855,
+              "percent": 0.08806781014991831
+            },
+            {
+              "repetition": 6,
+              "absolute_seconds": 0.000751751009374857,
+              "percent": 0.0074906173108477345
+            },
+            {
+              "repetition": 7,
+              "absolute_seconds": 0.010534833185374737,
+              "percent": 0.10509528080995277
+            }
+          ],
+          "heldout_pairs": [
+            {
+              "repetition": 1,
+              "absolute_seconds": 0.006470624823123217,
+              "percent": 0.06448642207828648
+            },
+            {
+              "repetition": 2,
+              "absolute_seconds": 0.001235041068866849,
+              "percent": 0.012307763672239114
+            },
+            {
+              "repetition": 3,
+              "absolute_seconds": -0.004460749914869666,
+              "percent": -0.04443753538845501
+            }
+          ],
+          "training_percent": {
+            "n": 7,
+            "min": 0.0074906173108477345,
+            "median": 0.0870339357961973,
+            "max": 0.12374492934070344,
+            "mad": 0.015102659737875612
+          },
+          "heldout_percent": {
+            "n": 3,
+            "min": -0.04443753538845501,
+            "median": 0.012307763672239114,
+            "max": 0.06448642207828648,
+            "mad": 0.052178658406047365
+          },
+          "empirical_budget_proposal_percent": 0.22580507843626196,
+          "proposal_method": "max(0, largest training paired percentage change) + off-only repeatability range as percentage of off median",
+          "heldout_within_proposal": true,
+          "telemetry": {
+            "ipc_errors": {
+              "sum_of_known": 0,
+              "unknown_runs": 0
+            },
+            "resource_errors": {
+              "sum_of_known": 0,
+              "unknown_runs": 0
+            },
+            "persistence_errors": {
+              "sum_of_known": 0,
+              "unknown_runs": 0
+            },
+            "probe_failure_total_delta": {
+              "sum_of_known": 0,
+              "unknown_runs": 0
+            },
+            "probe_timeout_total_delta": {
+              "sum_of_known": 0,
+              "unknown_runs": 0
+            },
+            "poll_overrun_total_delta": {
+              "sum_of_known": 0,
+              "unknown_runs": 0
+            }
+          }
+        },
+        "desktop": {
+          "training_pairs": [
+            {
+              "repetition": 1,
+              "absolute_seconds": 0.008691501105204225,
+              "percent": 0.08661200832985573
+            },
+            {
+              "repetition": 2,
+              "absolute_seconds": 0.01800408400595188,
+              "percent": 0.17956188865412584
+            },
+            {
+              "repetition": 3,
+              "absolute_seconds": 0.007186166942119598,
+              "percent": 0.0716129712996417
+            },
+            {
+              "repetition": 4,
+              "absolute_seconds": 0.006272708997130394,
+              "percent": 0.06251741152514628
+            },
+            {
+              "repetition": 5,
+              "absolute_seconds": 0.0020372080616652966,
+              "percent": 0.02030672486068153
+            },
+            {
+              "repetition": 6,
+              "absolute_seconds": -0.001545500010251999,
+              "percent": -0.01539971212055438
+            },
+            {
+              "repetition": 7,
+              "absolute_seconds": 0.01203691610135138,
+              "percent": 0.12008002931774632
+            }
+          ],
+          "heldout_pairs": [
+            {
+              "repetition": 1,
+              "absolute_seconds": 0.004140582866966724,
+              "percent": 0.04126516089376013
+            },
+            {
+              "repetition": 2,
+              "absolute_seconds": 0.006100083934143186,
+              "percent": 0.06079019826534306
+            },
+            {
+              "repetition": 3,
+              "absolute_seconds": 0.0018975413404405117,
+              "percent": 0.018903113170679803
+            }
+          ],
+          "training_percent": {
+            "n": 7,
+            "min": -0.01539971212055438,
+            "median": 0.0716129712996417,
+            "max": 0.17956188865412584,
+            "mad": 0.04846705801810462
+          },
+          "heldout_percent": {
+            "n": 3,
+            "min": 0.018903113170679803,
+            "median": 0.04126516089376013,
+            "max": 0.06079019826534306,
+            "mad": 0.019525037371582926
+          },
+          "empirical_budget_proposal_percent": 0.28162203774968436,
+          "proposal_method": "max(0, largest training paired percentage change) + off-only repeatability range as percentage of off median",
+          "heldout_within_proposal": true,
+          "telemetry": {
+            "ipc_errors": {
+              "sum_of_known": 0,
+              "unknown_runs": 0
+            },
+            "resource_errors": {
+              "sum_of_known": 0,
+              "unknown_runs": 0
+            },
+            "persistence_errors": {
+              "sum_of_known": 0,
+              "unknown_runs": 0
+            },
+            "probe_failure_total_delta": {
+              "sum_of_known": 0,
+              "unknown_runs": 0
+            },
+            "probe_timeout_total_delta": {
+              "sum_of_known": 0,
+              "unknown_runs": 0
+            },
+            "poll_overrun_total_delta": {
+              "sum_of_known": 0,
+              "unknown_runs": 0
+            }
+          }
+        }
+      }
+    },
+    "gradle": {
+      "training_duration_seconds": {
+        "off": {
+          "n": 7,
+          "min": 11.484890583204105,
+          "max": 11.849677707999945,
+          "median": 11.550915124826133,
+          "p95": 11.849677707999945,
+          "mad": 0.011086582904681563
+        },
+        "cli": {
+          "n": 7,
+          "min": 11.575984416995198,
+          "max": 11.644751040963456,
+          "median": 11.629550457932055,
+          "p95": 11.644751040963456,
+          "mad": 0.01436412613838911
+        },
+        "desktop": {
+          "n": 7,
+          "min": 11.624941375106573,
+          "max": 12.448300417046994,
+          "median": 11.728964915964752,
+          "p95": 12.448300417046994,
+          "mad": 0.04485841584391892
+        }
+      },
+      "off_only": {
+        "n": 4,
+        "min": 11.363520208047703,
+        "median": 11.449922416475601,
+        "max": 11.471180875087157,
+        "mad": 0.01080250006634742
+      },
+      "off_only_range_percent_of_median": 0.9402742055661282,
+      "modes": {
+        "cli": {
+          "training_pairs": [
+            {
+              "repetition": 1,
+              "absolute_seconds": -0.23054462508298457,
+              "percent": -1.9455771774057573
+            },
+            {
+              "repetition": 2,
+              "absolute_seconds": -0.13662125100381672,
+              "percent": -1.1596378385985415
+            },
+            {
+              "repetition": 3,
+              "absolute_seconds": 0.08972191601060331,
+              "percent": 0.7774978257663442
+            },
+            {
+              "repetition": 4,
+              "absolute_seconds": 0.08692325023002923,
+              "percent": 0.7525226295118986
+            },
+            {
+              "repetition": 5,
+              "absolute_seconds": 0.023197542177513242,
+              "percent": 0.2007960713624722
+            },
+            {
+              "repetition": 6,
+              "absolute_seconds": 0.11379495868459344,
+              "percent": 0.990823185124733
+            },
+            {
+              "repetition": 7,
+              "absolute_seconds": 0.09864679211750627,
+              "percent": 0.8544348549997529
+            }
+          ],
+          "heldout_pairs": [
+            {
+              "repetition": 1,
+              "absolute_seconds": 0.07148279086686671,
+              "percent": 0.6171827140101627
+            },
+            {
+              "repetition": 2,
+              "absolute_seconds": 0.11261416599154472,
+              "percent": 0.9772583778613997
+            },
+            {
+              "repetition": 3,
+              "absolute_seconds": 0.2009962908923626,
+              "percent": 1.7487210361494445
+            }
+          ],
+          "training_percent": {
+            "n": 7,
+            "min": -1.9455771774057573,
+            "median": 0.7525226295118986,
+            "max": 0.990823185124733,
+            "mad": 0.23830055561283436
+          },
+          "heldout_percent": {
+            "n": 3,
+            "min": 0.6171827140101627,
+            "median": 0.9772583778613997,
+            "max": 1.7487210361494445,
+            "mad": 0.360075663851237
+          },
+          "empirical_budget_proposal_percent": 1.9310973906908613,
+          "proposal_method": "max(0, largest training paired percentage change) + off-only repeatability range as percentage of off median",
+          "heldout_within_proposal": true,
+          "telemetry": {
+            "ipc_errors": {
+              "sum_of_known": 0,
+              "unknown_runs": 0
+            },
+            "resource_errors": {
+              "sum_of_known": 0,
+              "unknown_runs": 0
+            },
+            "persistence_errors": {
+              "sum_of_known": 0,
+              "unknown_runs": 0
+            },
+            "probe_failure_total_delta": {
+              "sum_of_known": 26,
+              "unknown_runs": 0
+            },
+            "probe_timeout_total_delta": {
+              "sum_of_known": 0,
+              "unknown_runs": 0
+            },
+            "poll_overrun_total_delta": {
+              "sum_of_known": 0,
+              "unknown_runs": 0
+            }
+          }
+        },
+        "desktop": {
+          "training_pairs": [
+            {
+              "repetition": 1,
+              "absolute_seconds": -0.10184033284895122,
+              "percent": -0.8594354661662811
+            },
+            {
+              "repetition": 2,
+              "absolute_seconds": 0.6669281250797212,
+              "percent": 5.660869621567289
+            },
+            {
+              "repetition": 3,
+              "absolute_seconds": 0.18913637404330075,
+              "percent": 1.6389877315439592
+            },
+            {
+              "repetition": 4,
+              "absolute_seconds": 0.19055729219689965,
+              "percent": 1.6497159760730902
+            },
+            {
+              "repetition": 5,
+              "absolute_seconds": 0.13131962530314922,
+              "percent": 1.1366921828134355
+            },
+            {
+              "repetition": 6,
+              "absolute_seconds": 0.1400507919024676,
+              "percent": 1.2194351429632482
+            },
+            {
+              "repetition": 7,
+              "absolute_seconds": 0.11443824996240437,
+              "percent": 0.991213473992937
+            }
+          ],
+          "heldout_pairs": [
+            {
+              "repetition": 1,
+              "absolute_seconds": 0.05877112504094839,
+              "percent": 0.507430138335799
+            },
+            {
+              "repetition": 2,
+              "absolute_seconds": 0.07733741588890553,
+              "percent": 0.6711290443269707
+            },
+            {
+              "repetition": 3,
+              "absolute_seconds": 0.2246900841128081,
+              "percent": 1.9548633208991506
+            }
+          ],
+          "training_percent": {
+            "n": 7,
+            "min": -0.8594354661662811,
+            "median": 1.2194351429632482,
+            "max": 5.660869621567289,
+            "mad": 0.419552588580711
+          },
+          "heldout_percent": {
+            "n": 3,
+            "min": 0.507430138335799,
+            "median": 0.6711290443269707,
+            "max": 1.9548633208991506,
+            "mad": 0.16369890599117176
+          },
+          "empirical_budget_proposal_percent": 6.601143827133417,
+          "proposal_method": "max(0, largest training paired percentage change) + off-only repeatability range as percentage of off median",
+          "heldout_within_proposal": true,
+          "telemetry": {
+            "ipc_errors": {
+              "sum_of_known": 0,
+              "unknown_runs": 0
+            },
+            "resource_errors": {
+              "sum_of_known": 0,
+              "unknown_runs": 0
+            },
+            "persistence_errors": {
+              "sum_of_known": 0,
+              "unknown_runs": 0
+            },
+            "probe_failure_total_delta": {
+              "sum_of_known": 27,
+              "unknown_runs": 0
+            },
+            "probe_timeout_total_delta": {
+              "sum_of_known": 0,
+              "unknown_runs": 0
+            },
+            "poll_overrun_total_delta": {
+              "sum_of_known": 0,
+              "unknown_runs": 0
+            }
+          }
+        }
+      }
+    },
+    "bazel": {
+      "training_duration_seconds": {
+        "off": {
+          "n": 7,
+          "min": 1.888426958117634,
+          "max": 1.9529887910466641,
+          "median": 1.9106907080858946,
+          "p95": 1.9529887910466641,
+          "mad": 0.02223374997265637
+        },
+        "cli": {
+          "n": 7,
+          "min": 1.8738995830062777,
+          "max": 1.9163162498734891,
+          "median": 1.8986955829896033,
+          "p95": 1.9163162498734891,
+          "mad": 0.00946425087749958
+        },
+        "desktop": {
+          "n": 7,
+          "min": 1.8641643750015646,
+          "max": 1.9160047920886427,
+          "median": 1.905827125068754,
+          "p95": 1.9160047920886427,
+          "mad": 0.003972500097006559
+        }
+      },
+      "off_only": {
+        "n": 4,
+        "min": 1.8457977918442339,
+        "median": 1.8816383959492669,
+        "max": 1.9035611669532955,
+        "mad": 0.0194913960294798
+      },
+      "off_only_range_percent_of_median": 3.069844622293678,
+      "modes": {
+        "cli": {
+          "training_pairs": [
+            {
+              "repetition": 1,
+              "absolute_seconds": -0.017043166095390916,
+              "percent": -0.8923237098793996
+            },
+            {
+              "repetition": 2,
+              "absolute_seconds": -0.05234770895913243,
+              "percent": -2.683062399238032
+            },
+            {
+              "repetition": 3,
+              "absolute_seconds": -0.0023814579471945763,
+              "percent": -0.1256587676234693
+            },
+            {
+              "repetition": 4,
+              "absolute_seconds": -0.036791125079616904,
+              "percent": -1.9255405871771774
+            },
+            {
+              "repetition": 5,
+              "absolute_seconds": -0.03667254117317498,
+              "percent": -1.8777650614943409
+            },
+            {
+              "repetition": 6,
+              "absolute_seconds": 0.019732875749468803,
+              "percent": 1.0449371983726787
+            },
+            {
+              "repetition": 7,
+              "absolute_seconds": -0.0187522079795599,
+              "percent": -0.9701469657223339
+            }
+          ],
+          "heldout_pairs": [
+            {
+              "repetition": 1,
+              "absolute_seconds": -0.0029825838282704353,
+              "percent": -0.1566698277364495
+            },
+            {
+              "repetition": 2,
+              "absolute_seconds": 0.008800208801403642,
+              "percent": 0.4584769856801784
+            },
+            {
+              "repetition": 3,
+              "absolute_seconds": 0.04908374999649823,
+              "percent": 2.6388281173991035
+            }
+          ],
+          "training_percent": {
+            "n": 7,
+            "min": -2.683062399238032,
+            "median": -0.9701469657223339,
+            "max": 1.0449371983726787,
+            "mad": 0.9076180957720069
+          },
+          "heldout_percent": {
+            "n": 3,
+            "min": -0.1566698277364495,
+            "median": 0.4584769856801784,
+            "max": 2.6388281173991035,
+            "mad": 0.6151468134166279
+          },
+          "empirical_budget_proposal_percent": 4.114781820666357,
+          "proposal_method": "max(0, largest training paired percentage change) + off-only repeatability range as percentage of off median",
+          "heldout_within_proposal": true,
+          "telemetry": {
+            "ipc_errors": {
+              "sum_of_known": 0,
+              "unknown_runs": 0
+            },
+            "resource_errors": {
+              "sum_of_known": 0,
+              "unknown_runs": 0
+            },
+            "persistence_errors": {
+              "sum_of_known": 0,
+              "unknown_runs": 0
+            },
+            "probe_failure_total_delta": {
+              "sum_of_known": 2,
+              "unknown_runs": 0
+            },
+            "probe_timeout_total_delta": {
+              "sum_of_known": 0,
+              "unknown_runs": 0
+            },
+            "poll_overrun_total_delta": {
+              "sum_of_known": 0,
+              "unknown_runs": 0
+            }
+          }
+        },
+        "desktop": {
+          "training_pairs": [
+            {
+              "repetition": 1,
+              "absolute_seconds": 0.006029084092006087,
+              "percent": 0.3156628676879855
+            },
+            {
+              "repetition": 2,
+              "absolute_seconds": -0.045216166879981756,
+              "percent": -2.3175378561087214
+            },
+            {
+              "repetition": 3,
+              "absolute_seconds": 0.011147249955683947,
+              "percent": 0.5881899755870725
+            },
+            {
+              "repetition": 4,
+              "absolute_seconds": -0.0074606251437217,
+              "percent": -0.3904674425928233
+            },
+            {
+              "repetition": 5,
+              "absolute_seconds": -0.0421052488964051,
+              "percent": -2.15593909649833
+            },
+            {
+              "repetition": 6,
+              "absolute_seconds": 0.01342766685411334,
+              "percent": 0.7110503690064831
+            },
+            {
+              "repetition": 7,
+              "absolute_seconds": -0.06876008305698633,
+              "percent": -3.5573083454099215
+            }
+          ],
+          "heldout_pairs": [
+            {
+              "repetition": 1,
+              "absolute_seconds": -0.03462983388453722,
+              "percent": -1.8190436284831804
+            },
+            {
+              "repetition": 2,
+              "absolute_seconds": 0.008061749627813697,
+              "percent": 0.42000442854023967
+            },
+            {
+              "repetition": 3,
+              "absolute_seconds": 0.0659763750154525,
+              "percent": 3.547005138915926
+            }
+          ],
+          "training_percent": {
+            "n": 7,
+            "min": -3.5573083454099215,
+            "median": -0.3904674425928233,
+            "max": 0.7110503690064831,
+            "mad": 1.1015178115993063
+          },
+          "heldout_percent": {
+            "n": 3,
+            "min": -1.8190436284831804,
+            "median": 0.42000442854023967,
+            "max": 3.547005138915926,
+            "mad": 2.23904805702342
+          },
+          "empirical_budget_proposal_percent": 3.780894991300161,
+          "proposal_method": "max(0, largest training paired percentage change) + off-only repeatability range as percentage of off median",
+          "heldout_within_proposal": true,
+          "telemetry": {
+            "ipc_errors": {
+              "sum_of_known": 0,
+              "unknown_runs": 0
+            },
+            "resource_errors": {
+              "sum_of_known": 0,
+              "unknown_runs": 0
+            },
+            "persistence_errors": {
+              "sum_of_known": 0,
+              "unknown_runs": 0
+            },
+            "probe_failure_total_delta": {
+              "sum_of_known": 0,
+              "unknown_runs": 0
+            },
+            "probe_timeout_total_delta": {
+              "sum_of_known": 0,
+              "unknown_runs": 0
+            },
+            "poll_overrun_total_delta": {
+              "sum_of_known": 0,
+              "unknown_runs": 0
+            }
+          }
+        }
+      }
+    },
+    "xcode": {
+      "training_duration_seconds": {
+        "off": {
+          "n": 7,
+          "min": 1.2312505831941962,
+          "max": 1.393041874980554,
+          "median": 1.3065693750977516,
+          "p95": 1.393041874980554,
+          "mad": 0.05776416603475809
+        },
+        "cli": {
+          "n": 7,
+          "min": 1.2127755840774626,
+          "max": 1.3891582910437137,
+          "median": 1.2482942920178175,
+          "p95": 1.3891582910437137,
+          "mad": 0.029676917009055614
+        },
+        "desktop": {
+          "n": 7,
+          "min": 1.217634332831949,
+          "max": 1.498954040929675,
+          "median": 1.3440595001447946,
+          "p95": 1.498954040929675,
+          "mad": 0.11712333327159286
+        }
+      },
+      "off_only": {
+        "n": 4,
+        "min": 1.2116435000207275,
+        "median": 1.2995888335863128,
+        "max": 1.3845028339419514,
+        "mad": 0.07612514588981867
+      },
+      "off_only_range_percent_of_median": 13.301078729970738,
+      "modes": {
+        "cli": {
+          "training_pairs": [
+            {
+              "repetition": 1,
+              "absolute_seconds": -0.05226070689968765,
+              "percent": -4.131162660900422
+            },
+            {
+              "repetition": 2,
+              "absolute_seconds": -0.14042295794934034,
+              "percent": -10.11170257679605
+            },
+            {
+              "repetition": 3,
+              "absolute_seconds": -0.012633208185434341,
+              "percent": -1.0260468793168318
+            },
+            {
+              "repetition": 4,
+              "absolute_seconds": 0.08218249911442399,
+              "percent": 6.2879893890850465
+            },
+            {
+              "repetition": 5,
+              "absolute_seconds": 0.07446379191242158,
+              "percent": 5.699183934021915
+            },
+            {
+              "repetition": 6,
+              "absolute_seconds": -0.16073108394630253,
+              "percent": -11.538137283098273
+            },
+            {
+              "repetition": 7,
+              "absolute_seconds": 0.011513374978676438,
+              "percent": 0.921951229472784
+            }
+          ],
+          "heldout_pairs": [
+            {
+              "repetition": 1,
+              "absolute_seconds": -0.197738666087389,
+              "percent": -14.059272167583167
+            },
+            {
+              "repetition": 2,
+              "absolute_seconds": -0.02740329224616289,
+              "percent": -2.1908675777879725
+            },
+            {
+              "repetition": 3,
+              "absolute_seconds": 0.07434929115697742,
+              "percent": 6.24180082470661
+            }
+          ],
+          "training_percent": {
+            "n": 7,
+            "min": -11.538137283098273,
+            "median": -1.0260468793168318,
+            "max": 6.2879893890850465,
+            "mad": 6.725230813338746
+          },
+          "heldout_percent": {
+            "n": 3,
+            "min": -14.059272167583167,
+            "median": -2.1908675777879725,
+            "max": 6.24180082470661,
+            "mad": 8.432668402494583
+          },
+          "empirical_budget_proposal_percent": 19.589068119055785,
+          "proposal_method": "max(0, largest training paired percentage change) + off-only repeatability range as percentage of off median",
+          "heldout_within_proposal": true,
+          "telemetry": {
+            "ipc_errors": {
+              "sum_of_known": 0,
+              "unknown_runs": 0
+            },
+            "resource_errors": {
+              "sum_of_known": 0,
+              "unknown_runs": 0
+            },
+            "persistence_errors": {
+              "sum_of_known": 0,
+              "unknown_runs": 0
+            },
+            "probe_failure_total_delta": {
+              "sum_of_known": 0,
+              "unknown_runs": 0
+            },
+            "probe_timeout_total_delta": {
+              "sum_of_known": 0,
+              "unknown_runs": 0
+            },
+            "poll_overrun_total_delta": {
+              "sum_of_known": 0,
+              "unknown_runs": 0
+            }
+          }
+        },
+        "desktop": {
+          "training_pairs": [
+            {
+              "repetition": 1,
+              "absolute_seconds": 0.09790170891210437,
+              "percent": 7.739043504948169
+            },
+            {
+              "repetition": 2,
+              "absolute_seconds": -0.1617810830939561,
+              "percent": -11.649677650204325
+            },
+            {
+              "repetition": 3,
+              "absolute_seconds": 0.2677034577354789,
+              "percent": 21.742402512491314
+            },
+            {
+              "repetition": 4,
+              "absolute_seconds": 0.14090970810502768,
+              "percent": 10.781355628402581
+            },
+            {
+              "repetition": 5,
+              "absolute_seconds": 0.037490125047042966,
+              "percent": 2.8693558690091083
+            },
+            {
+              "repetition": 6,
+              "absolute_seconds": -0.16728958301246166,
+              "percent": -12.008941440816121
+            },
+            {
+              "repetition": 7,
+              "absolute_seconds": -0.03117087623104453,
+              "percent": -2.496055910467633
+            }
+          ],
+          "heldout_pairs": [
+            {
+              "repetition": 1,
+              "absolute_seconds": -0.1612136249896139,
+              "percent": -11.462331954085233
+            },
+            {
+              "repetition": 2,
+              "absolute_seconds": -0.034991417080163956,
+              "percent": -2.797531059156657
+            },
+            {
+              "repetition": 3,
+              "absolute_seconds": 0.0771232491824776,
+              "percent": 6.474681235828641
+            }
+          ],
+          "training_percent": {
+            "n": 7,
+            "min": -12.008941440816121,
+            "median": 2.8693558690091083,
+            "max": 21.742402512491314,
+            "mad": 7.911999759393472
+          },
+          "heldout_percent": {
+            "n": 3,
+            "min": -11.462331954085233,
+            "median": -2.797531059156657,
+            "max": 6.474681235828641,
+            "mad": 8.664800894928575
+          },
+          "empirical_budget_proposal_percent": 35.04348124246205,
+          "proposal_method": "max(0, largest training paired percentage change) + off-only repeatability range as percentage of off median",
+          "heldout_within_proposal": true,
+          "telemetry": {
+            "ipc_errors": {
+              "sum_of_known": 0,
+              "unknown_runs": 0
+            },
+            "resource_errors": {
+              "sum_of_known": 0,
+              "unknown_runs": 0
+            },
+            "persistence_errors": {
+              "sum_of_known": 0,
+              "unknown_runs": 0
+            },
+            "probe_failure_total_delta": {
+              "sum_of_known": 0,
+              "unknown_runs": 0
+            },
+            "probe_timeout_total_delta": {
+              "sum_of_known": 0,
+              "unknown_runs": 0
+            },
+            "poll_overrun_total_delta": {
+              "sum_of_known": 0,
+              "unknown_runs": 0
+            }
+          }
+        }
+      }
+    },
+    "high-process": {
+      "training_duration_seconds": {
+        "off": {
+          "n": 7,
+          "min": 1.3986627091653645,
+          "max": 1.5035497080534697,
+          "median": 1.4457765829283744,
+          "p95": 1.5035497080534697,
+          "mad": 0.047113873763009906
+        },
+        "cli": {
+          "n": 7,
+          "min": 1.4300223749596626,
+          "max": 1.4461418751161546,
+          "median": 1.4411649159155786,
+          "p95": 1.4461418751161546,
+          "mad": 0.0036294569727033377
+        },
+        "desktop": {
+          "n": 7,
+          "min": 1.4245172501541674,
+          "max": 1.473305500112474,
+          "median": 1.4450244579929858,
+          "p95": 1.473305500112474,
+          "mad": 0.008367665810510516
+        }
+      },
+      "off_only": {
+        "n": 4,
+        "min": 1.3979139169678092,
+        "median": 1.4218319578794762,
+        "max": 1.438988166861236,
+        "mad": 0.010485042002983391
+      },
+      "off_only_range_percent_of_median": 2.8888259027941063,
+      "modes": {
+        "cli": {
+          "training_pairs": [
+            {
+              "repetition": 1,
+              "absolute_seconds": -0.07074899994768202,
+              "percent": -4.714175731933184
+            },
+            {
+              "repetition": 2,
+              "absolute_seconds": -0.004611667012795806,
+              "percent": -0.31897508005386427
+            },
+            {
+              "repetition": 3,
+              "absolute_seconds": 0.03564733313396573,
+              "percent": 2.534740543300675
+            },
+            {
+              "repetition": 4,
+              "absolute_seconds": -0.008501749951392412,
+              "percent": -0.5894732356337962
+            },
+            {
+              "repetition": 5,
+              "absolute_seconds": -0.059629458002746105,
+              "percent": -3.965911980385656
+            },
+            {
+              "repetition": 6,
+              "absolute_seconds": 0.03887274977751076,
+              "percent": 2.779279773656625
+            },
+            {
+              "repetition": 7,
+              "absolute_seconds": -0.04888020781800151,
+              "percent": -3.2695308233888003
+            }
+          ],
+          "heldout_pairs": [
+            {
+              "repetition": 1,
+              "absolute_seconds": -0.050133957993239164,
+              "percent": -3.3801107797213157
+            },
+            {
+              "repetition": 2,
+              "absolute_seconds": 0.03710450092330575,
+              "percent": 2.6076213849907584
+            },
+            {
+              "repetition": 3,
+              "absolute_seconds": 0.019258165964856744,
+              "percent": 1.3490454706644808
+            }
+          ],
+          "training_percent": {
+            "n": 7,
+            "min": -4.714175731933184,
+            "median": -0.5894732356337962,
+            "max": 2.779279773656625,
+            "mad": 3.124213778934471
+          },
+          "heldout_percent": {
+            "n": 3,
+            "min": -3.3801107797213157,
+            "median": 1.3490454706644808,
+            "max": 2.6076213849907584,
+            "mad": 1.2585759143262776
+          },
+          "empirical_budget_proposal_percent": 5.668105676450731,
+          "proposal_method": "max(0, largest training paired percentage change) + off-only repeatability range as percentage of off median",
+          "heldout_within_proposal": true,
+          "telemetry": {
+            "ipc_errors": {
+              "sum_of_known": 0,
+              "unknown_runs": 0
+            },
+            "resource_errors": {
+              "sum_of_known": 0,
+              "unknown_runs": 0
+            },
+            "persistence_errors": {
+              "sum_of_known": 0,
+              "unknown_runs": 0
+            },
+            "probe_failure_total_delta": {
+              "sum_of_known": 1,
+              "unknown_runs": 0
+            },
+            "probe_timeout_total_delta": {
+              "sum_of_known": 0,
+              "unknown_runs": 0
+            },
+            "poll_overrun_total_delta": {
+              "sum_of_known": 0,
+              "unknown_runs": 0
+            }
+          }
+        },
+        "desktop": {
+          "training_pairs": [
+            {
+              "repetition": 1,
+              "absolute_seconds": -0.03707929188385606,
+              "percent": -2.4706822440656744
+            },
+            {
+              "repetition": 2,
+              "absolute_seconds": 0.027528917184099555,
+              "percent": 1.9040920643728099
+            },
+            {
+              "repetition": 3,
+              "absolute_seconds": 0.03030641726218164,
+              "percent": 2.154969188520982
+            },
+            {
+              "repetition": 4,
+              "absolute_seconds": 0.0014077909290790558,
+              "percent": 0.09760991311256172
+            },
+            {
+              "repetition": 5,
+              "absolute_seconds": -0.05852525006048381,
+              "percent": -3.892471911437631
+            },
+            {
+              "repetition": 6,
+              "absolute_seconds": 0.02585454098880291,
+              "percent": 1.8485186470890687
+            },
+            {
+              "repetition": 7,
+              "absolute_seconds": -0.042975040851160884,
+              "percent": -2.874542211899461
+            }
+          ],
+          "heldout_pairs": [
+            {
+              "repetition": 1,
+              "absolute_seconds": -0.03823304083198309,
+              "percent": -2.577732112735621
+            },
+            {
+              "repetition": 2,
+              "absolute_seconds": 0.029822001000866294,
+              "percent": 2.0958235690546645
+            },
+            {
+              "repetition": 3,
+              "absolute_seconds": 0.030603541992604733,
+              "percent": 2.143795509227286
+            }
+          ],
+          "training_percent": {
+            "n": 7,
+            "min": -3.892471911437631,
+            "median": 0.09760991311256172,
+            "max": 2.154969188520982,
+            "mad": 2.05735927540842
+          },
+          "heldout_percent": {
+            "n": 3,
+            "min": -2.577732112735621,
+            "median": 2.0958235690546645,
+            "max": 2.143795509227286,
+            "mad": 0.04797194017262152
+          },
+          "empirical_budget_proposal_percent": 5.043795091315088,
+          "proposal_method": "max(0, largest training paired percentage change) + off-only repeatability range as percentage of off median",
+          "heldout_within_proposal": true,
+          "telemetry": {
+            "ipc_errors": {
+              "sum_of_known": 0,
+              "unknown_runs": 0
+            },
+            "resource_errors": {
+              "sum_of_known": 0,
+              "unknown_runs": 0
+            },
+            "persistence_errors": {
+              "sum_of_known": 0,
+              "unknown_runs": 0
+            },
+            "probe_failure_total_delta": {
+              "sum_of_known": 3,
+              "unknown_runs": 0
+            },
+            "probe_timeout_total_delta": {
+              "sum_of_known": 0,
+              "unknown_runs": 0
+            },
+            "poll_overrun_total_delta": {
+              "sum_of_known": 0,
+              "unknown_runs": 0
+            }
+          }
+        }
+      }
+    },
+    "sustained-workers": {
+      "training_duration_seconds": {
+        "off": {
+          "n": 7,
+          "min": 24.24127283296548,
+          "max": 25.883165874984115,
+          "median": 24.409064915962517,
+          "p95": 25.883165874984115,
+          "mad": 0.07291141804307699
+        },
+        "cli": {
+          "n": 7,
+          "min": 24.82072504190728,
+          "max": 25.06952820904553,
+          "median": 24.91063104197383,
+          "p95": 25.06952820904553,
+          "mad": 0.08990600006654859
+        },
+        "desktop": {
+          "n": 7,
+          "min": 24.880766333080828,
+          "max": 26.450440208194777,
+          "median": 25.060166124952957,
+          "p95": 26.450440208194777,
+          "mad": 0.07686520903371274
+        }
+      },
+      "off_only": {
+        "n": 4,
+        "min": 24.374521875055507,
+        "median": 24.45381081313826,
+        "max": 24.888426499906927,
+        "mad": 0.04475427104625851
+      },
+      "off_only_range_percent_of_median": 2.101531858483651,
+      "modes": {
+        "cli": {
+          "training_pairs": [
+            {
+              "repetition": 1,
+              "absolute_seconds": 0.38347033387981355,
+              "percent": 1.5692038179470553
+            },
+            {
+              "repetition": 2,
+              "absolute_seconds": 0.5875518750399351,
+              "percent": 2.399936455390746
+            },
+            {
+              "repetition": 3,
+              "absolute_seconds": 0.5247512499336153,
+              "percent": 2.151865154788876
+            },
+            {
+              "repetition": 4,
+              "absolute_seconds": 0.6528808751609176,
+              "percent": 2.693261528219224
+            },
+            {
+              "repetition": 5,
+              "absolute_seconds": -0.9969825420994312,
+              "percent": -3.8518570213352734
+            },
+            {
+              "repetition": 6,
+              "absolute_seconds": 0.6969989170320332,
+              "percent": 2.866782564652481
+            },
+            {
+              "repetition": 7,
+              "absolute_seconds": 0.6014873760286719,
+              "percent": 2.4641967158492992
+            }
+          ],
+          "heldout_pairs": [
+            {
+              "repetition": 1,
+              "absolute_seconds": 0.6607752500567585,
+              "percent": 2.697134846848866
+            },
+            {
+              "repetition": 2,
+              "absolute_seconds": 0.5463928747922182,
+              "percent": 2.239453064607325
+            },
+            {
+              "repetition": 3,
+              "absolute_seconds": 0.48320654104463756,
+              "percent": 1.9858942599155662
+            }
+          ],
+          "training_percent": {
+            "n": 7,
+            "min": -3.8518570213352734,
+            "median": 2.399936455390746,
+            "max": 2.866782564652481,
+            "mad": 0.2933250728284782
+          },
+          "heldout_percent": {
+            "n": 3,
+            "min": 1.9858942599155662,
+            "median": 2.239453064607325,
+            "max": 2.697134846848866,
+            "mad": 0.25355880469175873
+          },
+          "empirical_budget_proposal_percent": 4.968314423136132,
+          "proposal_method": "max(0, largest training paired percentage change) + off-only repeatability range as percentage of off median",
+          "heldout_within_proposal": true,
+          "telemetry": {
+            "ipc_errors": {
+              "sum_of_known": 0,
+              "unknown_runs": 0
+            },
+            "resource_errors": {
+              "sum_of_known": 0,
+              "unknown_runs": 0
+            },
+            "persistence_errors": {
+              "sum_of_known": 0,
+              "unknown_runs": 0
+            },
+            "probe_failure_total_delta": {
+              "sum_of_known": 630,
+              "unknown_runs": 0
+            },
+            "probe_timeout_total_delta": {
+              "sum_of_known": 24,
+              "unknown_runs": 0
+            },
+            "poll_overrun_total_delta": {
+              "sum_of_known": 0,
+              "unknown_runs": 0
+            }
+          }
+        },
+        "desktop": {
+          "training_pairs": [
+            {
+              "repetition": 1,
+              "absolute_seconds": 2.0131855001673102,
+              "percent": 8.238181924363186
+            },
+            {
+              "repetition": 2,
+              "absolute_seconds": 0.6550549999810755,
+              "percent": 2.6756622547306392
+            },
+            {
+              "repetition": 3,
+              "absolute_seconds": 0.6971904579550028,
+              "percent": 2.8589924329183827
+            },
+            {
+              "repetition": 4,
+              "absolute_seconds": 0.8188932919874787,
+              "percent": 3.378095274245969
+            },
+            {
+              "repetition": 5,
+              "absolute_seconds": -1.0023995419032872,
+              "percent": -3.872785681415034
+            },
+            {
+              "repetition": 6,
+              "absolute_seconds": 0.73586270888336,
+              "percent": 3.0266307913184436
+            },
+            {
+              "repetition": 7,
+              "absolute_seconds": 0.544923875015229,
+              "percent": 2.232465180011346
+            }
+          ],
+          "heldout_pairs": [
+            {
+              "repetition": 1,
+              "absolute_seconds": 0.4806602920871228,
+              "percent": 1.9619464003431966
+            },
+            {
+              "repetition": 2,
+              "absolute_seconds": 0.4991063326597214,
+              "percent": 2.0456438174908183
+            },
+            {
+              "repetition": 3,
+              "absolute_seconds": 1.0498666248749942,
+              "percent": 4.314767965493206
+            }
+          ],
+          "training_percent": {
+            "n": 7,
+            "min": -3.872785681415034,
+            "median": 2.8589924329183827,
+            "max": 8.238181924363186,
+            "mad": 0.5191028413275864
+          },
+          "heldout_percent": {
+            "n": 3,
+            "min": 1.9619464003431966,
+            "median": 2.0456438174908183,
+            "max": 4.314767965493206,
+            "mad": 0.08369741714762169
+          },
+          "empirical_budget_proposal_percent": 10.339713782846836,
+          "proposal_method": "max(0, largest training paired percentage change) + off-only repeatability range as percentage of off median",
+          "heldout_within_proposal": true,
+          "telemetry": {
+            "ipc_errors": {
+              "sum_of_known": 0,
+              "unknown_runs": 0
+            },
+            "resource_errors": {
+              "sum_of_known": 0,
+              "unknown_runs": 0
+            },
+            "persistence_errors": {
+              "sum_of_known": 0,
+              "unknown_runs": 0
+            },
+            "probe_failure_total_delta": {
+              "sum_of_known": 656,
+              "unknown_runs": 0
+            },
+            "probe_timeout_total_delta": {
+              "sum_of_known": 27,
+              "unknown_runs": 0
+            },
+            "poll_overrun_total_delta": {
+              "sum_of_known": 0,
+              "unknown_runs": 0
+            }
+          }
+        }
+      }
+    }
+  },
+  "review_flags": [
+    "Soak probe_failure_total_delta=6234 requires review",
+    "Soak probe_timeout_total_delta=329 requires review"
+  ],
+  "limitations": [
+    "Interactive Mac with uncontrolled background activity; no production-build or cross-platform performance promise.",
+    "Seven training pairs and three held-out pairs per mode are small empirical samples; no population confidence claim.",
+    "CPU/RSS and last-event poll/write sampling can miss intermediate events and short peaks.",
+    "Nonzero probe diagnostics need interpretation; zero sampler errors do not imply every JVM probe succeeded.",
+    "Budget proposals below are descriptive empirical envelopes and require human acceptance; release_budget stays null."
+  ],
+  "measured_worker_concurrency": {
+    "max_classified_processes": 18,
+    "max_test_workers": 13
+  },
+  "review_disposition": {
+    "probe_counters": "Retained as optional-diagnostic coverage limitations. Scheduling counts failed fallback diagnostics even when another fallback supplies data. These counters do not enumerate wholly failed process samples; historical per-probe causes cannot be recovered from this aggregate dataset.",
+    "memory": "Steady sampled median RSS grew from 49.4 MB to 118.6 MB; observed peak 1.351 GB was at final rollup. This is a documented allocation/resource limitation, not evidence of a bounded live heap or proof of a leak.",
+    "envelopes": "All twelve local elapsed-time envelopes contain all three held-out pairs. Xcode has weak sensitivity because its short native fixture has 13.3% off-only spread; no universal overhead or cross-platform budget is approved.",
+    "runtime_result": "Eight-hour representative driver and observation close passed; all 204 short measured commands passed with zero sampled IPC/resource/persistence errors.",
+    "remaining_publication_gate": "Release tag/publication requires user approval and final documentation checks."
+  },
+  "source_report_sha256": "1b0e82373533f3c36d6e8cdb067d7c2c9b767f60149a1a0121d6b6ee716f2bf5",
+  "reviewed_at_utc": "2026-12-06T00:31:43.187547+00:00"
+}

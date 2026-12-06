@@ -1,0 +1,8 @@
+// Real, isolated JUnit workers supply sustained classified JVM concurrency.
+allprojects {
+    tasks.withType(Test).configureEach {
+        maxParallelForks = 16
+        forkEvery = 1
+        maxHeapSize = '256m'
+    }
+}
