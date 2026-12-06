@@ -91,7 +91,7 @@ func (m Model) renderTable() string {
 	b.WriteString("\n")
 
 	if len(m.processes) == 0 && m.connected {
-		b.WriteString("No Gradle-related or test processes are currently running.\nWaiting for Gradle or test activity…\n")
+		b.WriteString("No matching processes are currently running.\nWaiting for matching process activity…\n")
 	} else if len(m.processes) == 0 && !m.connected {
 		b.WriteString("Waiting for daemonitor-cored…\n")
 	} else {

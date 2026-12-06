@@ -220,10 +220,17 @@ func TestJSONUnknownJVMMeasurementTimesStayNull(t *testing.T) {
 }
 
 func TestEmptyProcessesMessage(t *testing.T) {
-	var buf bytes.Buffer
-	WriteProcessesPlain(&buf, model.Snapshot{SampledAtMs: 1, Processes: nil})
-	if !strings.Contains(buf.String(), "No Gradle-related processes") {
-		t.Fatalf("unexpected: %s", buf.String())
+	for _, details := range []bool{false, true} {
+		var buf bytes.Buffer
+		snap := model.Snapshot{SampledAtMs: 1, Processes: nil}
+		if details {
+			WriteProcessesDetailedPlain(&buf, snap)
+		} else {
+			WriteProcessesPlain(&buf, snap)
+		}
+		if got, want := buf.String(), "sampled_at_ms=1 processes=0\nNo matching processes are currently running.\n"; got != want {
+			t.Fatalf("details=%v: got %q, want %q", details, got, want)
+		}
 	}
 }
 

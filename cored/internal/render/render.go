@@ -208,7 +208,7 @@ func optionalString(v *string) string {
 func WriteProcessesPlain(w io.Writer, snap model.Snapshot) {
 	fmt.Fprintf(w, "sampled_at_ms=%d processes=%d\n", snap.SampledAtMs, len(snap.Processes))
 	if len(snap.Processes) == 0 {
-		fmt.Fprintln(w, "No Gradle-related processes are currently running.")
+		fmt.Fprintln(w, "No matching processes are currently running.")
 		return
 	}
 	now := snap.SampledAtMs
@@ -308,7 +308,7 @@ func writePlainSectionTable(w io.Writer, bs model.BuildSystem, procs []model.Pro
 func WriteProcessesDetailedPlain(w io.Writer, snap model.Snapshot) {
 	fmt.Fprintf(w, "sampled_at_ms=%d processes=%d\n", snap.SampledAtMs, len(snap.Processes))
 	if len(snap.Processes) == 0 {
-		fmt.Fprintln(w, "No Gradle-related processes are currently running.")
+		fmt.Fprintln(w, "No matching processes are currently running.")
 		return
 	}
 	for i, p := range snap.Processes {
