@@ -681,11 +681,17 @@ func probeDiagnostics(diagnostics []heap.Diagnostic, terminalFailure string) []m
 
 func sameUID(ctx context.Context, proc *process.Process) bool {
 	self := os.Getuid()
-	if self < 0 {
+	if self < 0 || proc == nil {
 		// Windows / unsupported: let the tool probe fail rather than skip everyone.
 		return true
 	}
-	uids, err := proc.UidsWithContext(ctx)
+	// Heap and advanced probes call this together. gopsutil mutates the Process
+	// while filling /proc status, so a shared object can report a zero uid.
+	fresh, err := process.NewProcessWithContext(ctx, proc.Pid)
+	if err != nil {
+		return true
+	}
+	uids, err := fresh.UidsWithContext(ctx)
 	if err != nil || len(uids) == 0 {
 		return true
 	}

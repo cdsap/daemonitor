@@ -1,0 +1,93 @@
+package api
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/cdsap/daemonitor/cored/internal/analysis"
+	"github.com/cdsap/daemonitor/cored/internal/model"
+	"github.com/cdsap/daemonitor/cored/internal/store"
+)
+
+func TestDiagnosticsUsesStoredHostAndRejectsBadRequests(t *testing.T) {
+	st := openStore(t)
+	java := "21"
+	vm := "HotSpot"
+	gc := int64(1)
+	for i, at := range []int64{1_000_000, 1_060_000, 1_120_000, 1_180_000, 1_240_000} {
+		rss := int64(100 + i*300)
+		if err := st.InsertSnapshotForHost("host-a", model.Snapshot{SampledAtMs: at, Processes: []model.Process{{
+			PID: 7, StartTimeMs: 50, RSSMemoryMB: rss, Status: "R",
+			JavaVersion: &java, JavaVMName: &vm, TotalGCCount: &gc,
+		}}}); err != nil {
+			t.Fatal(err)
+		}
+		gc++
+		if err := st.InsertSnapshotForHost("host-b", model.Snapshot{SampledAtMs: at, Processes: []model.Process{{
+			PID: 7, StartTimeMs: 50, RSSMemoryMB: 9_000, Status: "R",
+		}}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s := &Server{Store: st}
+	url := "/v1/diagnostics?schema_version=1&host_id=host-a&pid=7&create_time_ms=50&since_ms=1000000&until_ms=1240000&limit=10"
+	rec := httptest.NewRecorder()
+	s.handleDiagnostics(rec, httptest.NewRequest(http.MethodGet, url, nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var body analysis.DiagnosticsResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	var rss analysis.Diagnostic
+	for _, d := range body.Diagnostics {
+		if d.RuleID == analysis.RuleRSSGrowth {
+			rss = d
+		}
+		if d.Identity.HostID != "host-a" {
+			t.Fatalf("identity stamped from another host: %+v", d.Identity)
+		}
+	}
+	if rss.Assessment != analysis.DiagnosticDetected {
+		t.Fatalf("rss=%s %s", rss.Assessment, rss.Explanation)
+	}
+
+	rec = httptest.NewRecorder()
+	s.handleDiagnostics(rec, httptest.NewRequest(http.MethodPost, url, nil))
+	if rec.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("post=%d", rec.Code)
+	}
+	rec = httptest.NewRecorder()
+	s.handleDiagnostics(rec, httptest.NewRequest(http.MethodGet, url+"&pid=8", nil))
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("duplicate=%d", rec.Code)
+	}
+	rec = httptest.NewRecorder()
+	s.handleDiagnostics(rec, httptest.NewRequest(http.MethodGet, url+"&extra=1", nil))
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("unknown=%d", rec.Code)
+	}
+	rec = httptest.NewRecorder()
+	s.handleDiagnostics(rec, httptest.NewRequest(http.MethodGet, strings.Replace(url, "limit=10", "limit=1", 1), nil))
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "exceeds query limit") {
+		t.Fatalf("overflow=%d %s", rec.Code, rec.Body.String())
+	}
+	if diagnosticsCapability().MaxSamples != analysis.MaxEvidenceSamples || len(diagnosticsCapability().Rules) != len(analysis.RuleCatalog()) {
+		t.Fatal("capability catalog drifted")
+	}
+}
+
+func openStore(t *testing.T) *store.Store {
+	t.Helper()
+	st, err := store.Open(filepath.Join(t.TempDir(), "core.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	return st
+}

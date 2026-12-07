@@ -190,7 +190,21 @@ type Capabilities struct {
 	Platform        string                     `json:"platform"`
 	SampledAtMs     int64                      `json:"sampled_at_ms"`
 	Metrics         []CapabilityMetric         `json:"metrics"`
+	Diagnostics     *DiagnosticsCapability     `json:"diagnostics,omitempty"`
 	HostCorrelation *HostCorrelationCapability `json:"host_correlation,omitempty"`
+}
+
+// DiagnosticsCapability is additive. Its absence means the core has no diagnostics endpoint.
+type DiagnosticsCapability struct {
+	SchemaVersions []int                `json:"schema_versions"`
+	MaxWindowMs    int64                `json:"max_window_ms"`
+	MaxSamples     int                  `json:"max_samples"`
+	Rules          []DiagnosticRuleInfo `json:"rules"`
+}
+
+type DiagnosticRuleInfo struct {
+	ID      string `json:"id"`
+	Version int    `json:"version"`
 }
 
 // HostCorrelationCapability is additive. Retention live_only means historical host samples are not stored.
