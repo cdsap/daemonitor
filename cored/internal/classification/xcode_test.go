@@ -162,3 +162,13 @@ func deref(s *string) string {
 	}
 	return *s
 }
+
+func TestXcodeQuotedProjectPath(t *testing.T) {
+	cwd := "/work/My App"
+	for _, cmd := range []string{`xcodebuild -workspace "App Workspace.xcworkspace" build`, `xcodebuild -project 'App Workspace.xcworkspace' build`} {
+		got := classification.ExtractXcodeProjectPath(cmd, &cwd)
+		if got == nil || *got != "/work/My App/App Workspace.xcworkspace" {
+			t.Fatalf("project=%v", got)
+		}
+	}
+}

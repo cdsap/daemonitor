@@ -47,6 +47,9 @@ class LiveViewModel(
                 process.pid to ProcessMetricSample(
                     threadCount = process.threadCount,
                     readBytes = process.readBytes,
+                    diskReadBytes = process.diskReadBytes,
+                    diskWriteBytes = process.diskWriteBytes,
+                    startTimeMs = process.startTimeMs,
                     writeBytes = process.writeBytes,
                     pageFaults = listOfNotNull(process.minorPageFaults, process.majorPageFaults).sum().takeIf { process.minorPageFaults != null || process.majorPageFaults != null },
                     contextSwitches = listOfNotNull(process.voluntaryContextSwitches, process.involuntaryContextSwitches).sum().takeIf { process.voluntaryContextSwitches != null || process.involuntaryContextSwitches != null },
@@ -56,7 +59,7 @@ class LiveViewModel(
                     oldGcCount = process.oldGcCount,
                     cpuPercent = process.cpuPercent?.roundToLong(),
                 )
-            }.filterValues { it != ProcessMetricSample() },
+            }.filterValues { it.copy(startTimeMs = 0) != ProcessMetricSample() },
         )
         val nextTailState = when {
             // Keep a completed tail for an ended process; drop in-flight Loading so the panel

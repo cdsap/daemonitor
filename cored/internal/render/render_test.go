@@ -220,10 +220,17 @@ func TestJSONUnknownJVMMeasurementTimesStayNull(t *testing.T) {
 }
 
 func TestEmptyProcessesMessage(t *testing.T) {
-	var buf bytes.Buffer
-	WriteProcessesPlain(&buf, model.Snapshot{SampledAtMs: 1, Processes: nil})
-	if !strings.Contains(buf.String(), "No Gradle-related processes") {
-		t.Fatalf("unexpected: %s", buf.String())
+	for _, details := range []bool{false, true} {
+		var buf bytes.Buffer
+		snap := model.Snapshot{SampledAtMs: 1, Processes: nil}
+		if details {
+			WriteProcessesDetailedPlain(&buf, snap)
+		} else {
+			WriteProcessesPlain(&buf, snap)
+		}
+		if got, want := buf.String(), "sampled_at_ms=1 processes=0\nNo matching processes are currently running.\n"; got != want {
+			t.Fatalf("details=%v: got %q, want %q", details, got, want)
+		}
 	}
 }
 
@@ -486,6 +493,19 @@ func TestWriteProcessesDetailedPlainOmitsJVMFieldsForXcode(t *testing.T) {
 	for _, forbidden := range []string{"max_heap_mb=", "java_version=", "young_gc_count="} {
 		if strings.Contains(out, forbidden) {
 			t.Fatalf("native detailed output must omit %q:\n%s", forbidden, out)
+		}
+	}
+}
+
+func TestXcodeProjectLabelsRequireProjectEvidence(t *testing.T) {
+	for _, kind := range []string{"XCODE_BUILD_SERVICE", "XCODE_COMPILER", "XCODE_TOOL"} {
+		p := model.Process{Type: kind, WorkingDirectory: strPtr("/Applications/Xcode.app/Contents/MacOS")}
+		if got := ProjectName(p); got != "—" {
+			t.Errorf("%s label=%q", kind, got)
+		}
+		p.ProjectPath = strPtr("/work/App.xcodeproj")
+		if got := ProjectName(p); got != "App.xcodeproj" {
+			t.Errorf("explicit project label=%q", got)
 		}
 	}
 }

@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
 	"sync"
@@ -16,6 +15,12 @@ import (
 )
 
 var ErrIdentityChanged = errors.New("core identity changed or unavailable; reconnect required")
+
+// readOnlyDatabaseDSN matches store.Open's "file:" + native path form.
+// url.URL turns a Windows path into file:///C:/..., which the driver does not open as that file.
+func readOnlyDatabaseDSN(path string) string {
+	return "file:" + path + "?mode=ro&_pragma=busy_timeout(5000)&_pragma=query_only(1)"
+}
 
 type peerIdentity struct{ host, instance, storage string }
 type connectionBinding struct {
@@ -87,8 +92,7 @@ func (c *Client) CanControlLocal(ctx context.Context) bool {
 	if err != nil {
 		return false
 	}
-	uri := url.URL{Scheme: "file", Path: filepath.ToSlash(abs), RawQuery: "mode=ro"}
-	db, err := sql.Open("sqlite", uri.String())
+	db, err := sql.Open("sqlite", readOnlyDatabaseDSN(abs))
 	if err != nil {
 		return false
 	}

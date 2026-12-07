@@ -8,6 +8,8 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithTag
@@ -325,6 +327,84 @@ class HistoryScreenUiTest {
         onNodeWithText("Xcode build b1").assertIsDisplayed()
         onNodeWithText("Gradle daemon log excerpt", substring = true).assertDoesNotExist()
         onNodeWithText("No Gradle daemon log", substring = true).assertDoesNotExist()
+        onNodeWithText("unavailable (not retained)").assertIsDisplayed()
+        onNodeWithText("Peak observed RSS (legacy)").assertIsDisplayed()
+        onAllNodesWithText("2048 MB").onLast().assertIsDisplayed()
+        onNodeWithText("not sampled (<2s)").assertDoesNotExist()
+    }
+
+    @Test
+    fun `xcode persisted session detail keeps process identity metrics coverage and mixed history`() =
+        runSkikoComposeUiTest(Size(1180f, 760f), Density(1f)) {
+            val summary = io.github.cdsap.daemonitor.infrastructure.telemetry.BuildSessionSummaryParser.parse(
+                """{"schema_version":"daemonitor.observation.v1","session_id":"x1",
+                  "observed_process_count":2,"max_parallelism":2,"total_peak_rss_mb":500,
+                  "total_peak_footprint_bytes":1048576,"total_cpu_seconds":1.25,"total_disk_read_bytes":0,
+                  "concurrent_overlap":true,
+                  "processes":[
+                    {"pid":42,"start_time_ms":100,"type":"XCODE_BUILD","association":"confirmed",
+                     "sample_count":2,"peak_rss_mb":300,"cpu_seconds":0,"disk_read_bytes":0},
+                    {"pid":42,"start_time_ms":200,"type":"XCODE_BUILD_SERVICE","association":"ambiguous",
+                     "sample_count":1,"peak_rss_mb":400}],
+                  "roles":[{"role":"XCODE_BUILD","observed_processes":1,"max_parallelism":1,
+                    "peak_rss_mb":300,"disk_read_bytes":0}]}
+                """.trimIndent(), "x1",
+            )!!
+            val builds = listOf(
+                sampleBuild(buildId = "x1", tool = BuildTool.XCODE, projectPath = "/ws/xcode").copy(sessionSummary = summary),
+                sampleBuild(buildId = "g1", projectPath = "/ws/gradle"),
+                sampleBuild(buildId = "bz1", tool = BuildTool.BAZEL, projectPath = "/ws/bazel"),
+            )
+            setContent { WatcherTheme { HistoryScreen(HistoryUiState(builds = builds), {}, {}) } }
+            onNodeWithText("xcode").performClick()
+            onNodeWithText("Xcode build x1").assertIsDisplayed()
+            onNodeWithText("XCODE_BUILD · PID 42 · start 100").performScrollTo().assertIsDisplayed()
+            onNodeWithText("confirmed").assertExists()
+            onNodeWithText("XCODE_BUILD_SERVICE · PID 42 · start 200").performScrollTo().assertIsDisplayed()
+            onNodeWithText("ambiguous").assertExists()
+            onNodeWithText("Session rollup").performScrollTo().assertIsDisplayed()
+            onNodeWithText("500 MB").performScrollTo().assertIsDisplayed()
+            onNodeWithText("1048576 bytes").assertExists()
+            onNodeWithText("1.25 s").assertExists()
+            onAllNodesWithText("0 bytes").onFirst().assertExists()
+            onAllNodesWithText("1/2 observed processes").onFirst().assertExists()
+            onNodeWithText("Role: XCODE_BUILD").performScrollTo().assertIsDisplayed()
+            onAllNodesWithText("1/1 observed processes").onLast().performScrollTo().assertIsDisplayed()
+            onNodeWithText("Gradle daemon log excerpt", substring = true).assertDoesNotExist()
+            onNodeWithText("No Gradle daemon log", substring = true).assertDoesNotExist()
+            onNodeWithText("700 MB").assertDoesNotExist()
+            onNodeWithText("gradle").performClick()
+            onNodeWithText("Gradle build g1").assertIsDisplayed()
+            onNodeWithText("No Gradle daemon log captured for this build window.").assertExists()
+            onNodeWithTag("xcode-session-details").assertDoesNotExist()
+            onNodeWithText("bazel").performClick()
+            onNodeWithText("Bazel build bz1").assertIsDisplayed()
+            onNodeWithText("No Gradle daemon log", substring = true).assertDoesNotExist()
+        }
+
+    @Test
+    fun `xcode empty observation is unsampled while observed zero is measured`() = runComposeUiTest {
+        val parser = io.github.cdsap.daemonitor.infrastructure.telemetry.BuildSessionSummaryParser
+        val empty = parser.parse("""{"schema_version":"daemonitor.observation.v1","session_id":"empty",
+            "processes":[],"total_peak_rss_mb":0}""", "empty")!!
+        val zero = parser.parse("""{"schema_version":"daemonitor.observation.v1","session_id":"zero",
+            "processes":[{"pid":1,"start_time_ms":10,"sample_count":1,"peak_rss_mb":0}],
+            "observed_process_count":1,"total_peak_rss_mb":0,"total_cpu_seconds":0,
+            "total_disk_read_bytes":0,"max_parallelism":1}""", "zero")!!
+        val builds = listOf(
+            sampleBuild("empty", "/ws/empty", tool = BuildTool.XCODE).copy(sessionSummary = empty),
+            sampleBuild("zero", "/ws/zero", tool = BuildTool.XCODE).copy(sessionSummary = zero),
+        )
+        setContent { WatcherTheme { HistoryScreen(HistoryUiState(builds = builds), {}, {}) } }
+        onNodeWithText("empty").performClick()
+        onAllNodesWithText("not sampled").onFirst().assertExists()
+        onNodeWithText("0 MB").assertDoesNotExist()
+        onNodeWithText("zero").performClick()
+        onNodeWithText("0.00 s").performScrollTo().assertIsDisplayed()
+        onNodeWithText("0 bytes").assertExists()
+        onAllNodesWithText("0 MB").onLast().assertExists()
+        onAllNodesWithText("unavailable").onFirst().assertExists()
+        onNodeWithText("not sampled").assertDoesNotExist()
     }
 
     @Test

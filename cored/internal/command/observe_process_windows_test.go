@@ -10,7 +10,10 @@ import (
 	"golang.org/x/sys/windows"
 )
 
-func configureSharedObserveTestChild(cmd *exec.Cmd) {}
+func configureSharedObserveTestChild(cmd *exec.Cmd) {
+	// Windows cleanup excludes reusable services by command-line classification.
+	cmd.Args = append(cmd.Args, "GradleDaemon")
+}
 
 func observeTestProcessRunning(pid int) bool {
 	h, err := windows.OpenProcess(windows.PROCESS_QUERY_LIMITED_INFORMATION, false, uint32(pid))

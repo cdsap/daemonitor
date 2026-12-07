@@ -25,6 +25,10 @@ jobs:
           cache-dependency-path: cored/go.sum
       - name: Check domain dependencies
         run: python3 scripts/check-domain-boundaries.py
+      - name: Check collector benchmark harness
+        run: python3 -m unittest discover -s cored/scripts -p test_collector_benchmark.py -v
+      - name: Check plugin publication gate
+        run: python3 -m unittest discover -s scripts -p test_plugin_publication.py -v
       - name: Check Go architecture boundaries (six release targets)
         working-directory: cored
         run: go test ./internal/architecture -count=1

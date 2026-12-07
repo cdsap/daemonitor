@@ -348,19 +348,39 @@ class LiveMonitorScreenUiTest {
     fun `process details displays host and capability availability`() = runComposeUiTest {
         mainClock.autoAdvance = false
         val process = sampleProcess()
-        val state = LiveUiState(
+        var state by mutableStateOf(LiveUiState(
             processes = listOf(process), detail = DetailState.Selected(process), isLoading = false, isEmpty = false,
-            host = ContextState.Loaded(io.github.cdsap.daemonitor.application.HostContext(100, 8, 0.0, 1048576, 2097152)),
+            host = ContextState.Loaded(io.github.cdsap.daemonitor.application.HostContext(100, 8, 0.0, 1048576, 2097152,
+                scope = "host",
+                memoryPressure = io.github.cdsap.daemonitor.domain.model.PlatformMetric("warn", "available", 100, "sysctl"),
+                thermalState = io.github.cdsap.daemonitor.domain.model.PlatformMetric("moderate", "available", 100, "notify"),
+            )),
             capabilities = ContextState.Loaded(listOf(
                 io.github.cdsap.daemonitor.application.MetricCapability("host.cpu.usage_percent", "available"),
                 io.github.cdsap.daemonitor.application.MetricCapability("host.cpu.other", "unsupported"),
             )),
-        )
+        ))
         setContent { WatcherTheme { LiveMonitorScreen(state, onSelect = {}) } }
         onNodeWithTag("process-detail-tab-os-io").performClick()
         onNodeWithText("Host context").assertExists()
         onNodeWithText("0.0%").assertExists()
         onNodeWithText("1 / 2 available").assertExists()
+        onNodeWithText("Memory pressure").assertExists()
+        onNodeWithText("warn").assertExists()
+        onNodeWithText("moderate").assertExists()
+        onNodeWithText("sysctl").assertExists()
+        onNodeWithText("notify").assertExists()
+        assertTrue(onAllNodesWithText("stale · 1970-01-01T00:00:00.100Z").fetchSemanticsNodes().size == 3)
+        state = state.copy(host = ContextState.Loaded((state.host as ContextState.Loaded).value.copy(
+            memoryPressure = io.github.cdsap.daemonitor.domain.model.PlatformMetric("critical", "available", 200, "sysctl"),
+            thermalState = io.github.cdsap.daemonitor.domain.model.PlatformMetric(availability = "unsupported", source = "platform"),
+        )))
+        waitForIdle()
+        onNodeWithText("critical").assertExists()
+        onNodeWithText("unsupported").assertExists()
+        onNodeWithText("warn").assertDoesNotExist()
+        onNodeWithText("moderate").assertDoesNotExist()
+        onNodeWithText("observation unavailable").assertExists()
     }
 
     private fun sampleProcess(

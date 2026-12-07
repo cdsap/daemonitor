@@ -167,3 +167,14 @@ func TestRedactXcodeAuthFlagsAndBuildSettings(t *testing.T) {
 		}
 	}
 }
+
+func TestRedactArgsPreservesBoundariesAndMasksWholeValues(t *testing.T) {
+	args := []string{"xcodebuild", "API_TOKEN=synthetic\nmultiline", "--password=synthetic\nmultiline", "-authenticationKeyID", "synthetic key value", "-project", "My App.xcodeproj"}
+	got := redaction.RedactArgs(args)
+	if len(got) != len(args) || got[1] != "API_TOKEN=***" || got[2] != "--password=***" || got[4] != "***" || got[6] != args[6] {
+		t.Fatal("argument redaction lost boundaries or failed to mask whole sensitive values")
+	}
+	if args[1] != "API_TOKEN=synthetic\nmultiline" {
+		t.Fatal("redaction changed the executed argv")
+	}
+}

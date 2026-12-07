@@ -15,6 +15,7 @@ import (
 	"github.com/cdsap/daemonitor/cored/internal/logs"
 	"github.com/cdsap/daemonitor/cored/internal/model"
 	"github.com/cdsap/daemonitor/cored/internal/render"
+	"github.com/cdsap/daemonitor/cored/internal/telemetry"
 )
 
 var ansiEscape = regexp.MustCompile(`\x1b\[[0-9;]*m`)
@@ -273,7 +274,7 @@ func TestGoldenEmptyAndDetails(t *testing.T) {
 	m.lastUpdated = fixed
 	m.applySnapshot(model.Snapshot{SampledAtMs: fixed.UnixMilli(), Processes: nil})
 	body := m.View().Content
-	if !strings.Contains(body, "No Gradle-related or test processes are currently running.\nWaiting for Gradle or test activity…") {
+	if !strings.Contains(body, "No matching processes are currently running.\nWaiting for matching process activity…") {
 		t.Fatalf("empty state missing: %s", body)
 	}
 
@@ -698,10 +699,10 @@ func TestDetailsShowOptionalTelemetryAndKeepZeroDistinctFromUnavailable(t *testi
 	}
 	m := NewModel(Config{Now: fixedNow, NoColor: true})
 	m.width, m.height, m.detailsOpen, m.detailProcess = 80, 140, true, &p
-	m.detailHost = model.HostMetrics{
-		LogicalProcessors: model.IntMetric{Value: &zero},
-		CPUUsagePercent:   model.RealMetric{Value: &cpu},
-		MemoryUsedBytes:   model.IntMetric{Value: &zero},
+	m.detailHost = telemetry.HostMetrics{
+		LogicalProcessors: telemetry.IntMetric{Availability: telemetry.Available, Value: &zero},
+		CPUUsagePercent:   telemetry.RealMetric{Availability: telemetry.Available, Value: &cpu},
+		MemoryUsedBytes:   telemetry.IntMetric{Availability: telemetry.Available, Value: &zero},
 	}
 	body := m.View().Content
 	for _, want := range []string{

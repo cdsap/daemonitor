@@ -4,15 +4,129 @@ import io.github.cdsap.daemonitor.config.RetentionPolicy
 import java.io.ByteArrayOutputStream
 import java.io.PrintStream
 import java.nio.file.Files
+import java.util.concurrent.TimeUnit
 import kotlin.io.path.Path
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 class GoCoreBootstrapTest {
+    @Test
+    fun `polling succeeds immediately without sleeping`() {
+        val clock = PollingClock()
+        var checks = 0
+
+        assertTrue(pollUntil(100, clock::nanoTime, clock::sleep) { ++checks == 1 })
+
+        assertEquals(1, checks)
+        assertTrue(clock.sleeps.isEmpty())
+    }
+
+    @Test
+    fun `polling succeeds after repeated sleeps`() {
+        val clock = PollingClock()
+        var checks = 0
+
+        assertTrue(pollUntil(200, clock::nanoTime, clock::sleep) { ++checks == 3 })
+
+        assertEquals(3, checks)
+        assertEquals(listOf(50L, 50L), clock.sleeps)
+    }
+
+    @Test
+    fun `polling times out after full intervals with a final check`() {
+        val clock = PollingClock()
+        var checks = 0
+
+        assertFalse(pollUntil(75, clock::nanoTime, clock::sleep) {
+            checks++
+            false
+        })
+
+        assertEquals(3, checks)
+        assertEquals(listOf(50L, 50L), clock.sleeps)
+    }
+
+    @Test
+    fun `zero timeout checks predicate once without sleeping`() {
+        for (result in listOf(false, true)) {
+            val clock = PollingClock()
+            var checks = 0
+
+            assertEquals(result, pollUntil(0, clock::nanoTime, clock::sleep) {
+                checks++
+                result
+            })
+
+            assertEquals(1, checks)
+            assertTrue(clock.sleeps.isEmpty())
+        }
+    }
+
+    @Test
+    fun `polling can succeed on final check exactly at deadline`() {
+        val clock = PollingClock()
+        val deadline = clock.nanoTime() + TimeUnit.MILLISECONDS.toNanos(100)
+        var checks = 0
+
+        assertTrue(pollUntil(100, clock::nanoTime, clock::sleep) {
+            checks++
+            clock.nanoTime() == deadline
+        })
+
+        assertEquals(3, checks)
+        assertEquals(listOf(50L, 50L), clock.sleeps)
+    }
+
+    @Test
+    fun `polling propagates interrupted sleep without another predicate check`() {
+        val interruption = InterruptedException("interrupted polling")
+        var checks = 0
+
+        val thrown = assertFailsWith<InterruptedException> {
+            pollUntil(100, nanoTime = { 0L }, sleep = { throw interruption }) {
+                checks++
+                false
+            }
+        }
+
+        assertSame(interruption, thrown)
+        assertEquals(1, checks)
+    }
+
+    @Test
+    fun `health wait wrappers use opposite health predicates`() {
+        val socket = Files.createTempFile("cored-wait", ".sock")
+        try {
+            for (healthy in listOf(false, true)) {
+                val fetch: (java.nio.file.Path, String) -> String = { _, _ ->
+                    if (healthy) """{"status":"ok"}""" else """{"status":"unavailable"}"""
+                }
+                assertEquals(healthy, waitForGoCoreHealthy(socket, fetch, 0))
+                assertEquals(!healthy, waitForGoCoreStopped(socket, fetch, 0))
+            }
+        } finally {
+            Files.deleteIfExists(socket)
+        }
+    }
+
+    private class PollingClock {
+        private var nowNanos = TimeUnit.SECONDS.toNanos(10)
+        val sleeps = mutableListOf<Long>()
+
+        fun nanoTime(): Long = nowNanos
+
+        fun sleep(milliseconds: Long) {
+            sleeps += milliseconds
+            nowNanos += TimeUnit.MILLISECONDS.toNanos(milliseconds)
+        }
+    }
+
     @Test
     fun `jvm collector preference skips go`() {
         val result = resolveGoCore(

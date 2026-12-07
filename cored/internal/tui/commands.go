@@ -32,7 +32,7 @@ type detailsLoadedMsg struct {
 	history         []model.Process
 	builds          client.BuildsPayload
 	buildsErr       error
-	host            model.HostMetrics
+	host            telemetry.HostMetrics
 	hostErr         error
 	capabilities    model.Capabilities
 	capabilitiesErr error
@@ -139,7 +139,7 @@ func (m Model) fetchDetails(p model.Process) tea.Cmd {
 		capabilities, capabilitiesErr := c.Capabilities(ctx)
 		return detailsLoadedMsg{
 			pid: pid, startMs: startMs, log: logMeta, tail: tail, history: history.Processes,
-			builds: builds, buildsErr: buildsErr, host: compactHostMetrics(host), hostErr: hostErr,
+			builds: builds, buildsErr: buildsErr, host: host, hostErr: hostErr,
 			capabilities: capabilities, capabilitiesErr: capabilitiesErr, err: err,
 		}
 	}
@@ -209,15 +209,4 @@ func selectBazelDaemonLog(list []logs.DaemonLog, pid int64) *logs.DaemonLog {
 
 func isNotFoundError(err error) bool {
 	return err != nil && strings.Contains(err.Error(), "HTTP 404")
-}
-
-func compactHostMetrics(host telemetry.HostMetrics) model.HostMetrics {
-	return model.HostMetrics{
-		SampledAtMs:          host.SampledAtMs,
-		LogicalProcessors:    model.IntMetric{Availability: string(host.LogicalProcessors.Availability), Value: host.LogicalProcessors.Value, SampledAtMs: host.LogicalProcessors.SampledAtMs},
-		CPUUsagePercent:      model.RealMetric{Availability: string(host.CPUUsagePercent.Availability), Value: host.CPUUsagePercent.Value, SampledAtMs: host.CPUUsagePercent.SampledAtMs},
-		MemoryTotalBytes:     model.IntMetric{Availability: string(host.MemoryTotalBytes.Availability), Value: host.MemoryTotalBytes.Value, SampledAtMs: host.MemoryTotalBytes.SampledAtMs},
-		MemoryAvailableBytes: model.IntMetric{Availability: string(host.MemoryAvailableBytes.Availability), Value: host.MemoryAvailableBytes.Value, SampledAtMs: host.MemoryAvailableBytes.SampledAtMs},
-		MemoryUsedBytes:      model.IntMetric{Availability: string(host.MemoryUsedBytes.Availability), Value: host.MemoryUsedBytes.Value, SampledAtMs: host.MemoryUsedBytes.SampledAtMs},
-	}
 }

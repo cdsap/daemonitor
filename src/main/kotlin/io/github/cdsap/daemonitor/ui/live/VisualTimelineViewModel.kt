@@ -60,6 +60,9 @@ class VisualTimelineViewModel {
                         val metrics = ProcessMetricSample(
                             threadCount = row.threadCount,
                             readBytes = row.readBytes,
+                            diskReadBytes = row.diskReadBytes,
+                            diskWriteBytes = row.diskWriteBytes,
+                            startTimeMs = row.startTimeMs,
                             writeBytes = row.writeBytes,
                             pageFaults = sumIfPresent(row.minorPageFaults, row.majorPageFaults),
                             contextSwitches = sumIfPresent(
@@ -71,7 +74,7 @@ class VisualTimelineViewModel {
                             youngGcCount = row.youngGcCount,
                             oldGcCount = row.oldGcCount,
                         )
-                        (row.pid to metrics).takeUnless { metrics == ProcessMetricSample() }
+                        (row.pid to metrics).takeUnless { metrics.copy(startTimeMs = 0) == ProcessMetricSample() }
                     }.toMap(),
                 )
             }

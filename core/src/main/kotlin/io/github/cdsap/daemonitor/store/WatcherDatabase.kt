@@ -17,6 +17,7 @@ import io.github.cdsap.daemonitor.config.RetentionPolicy
 import io.github.cdsap.daemonitor.domain.BuildSample
 import io.github.cdsap.daemonitor.domain.BuildSampleProvider
 import io.github.cdsap.daemonitor.infrastructure.telemetry.BazelBuildTelemetryParser
+import io.github.cdsap.daemonitor.infrastructure.telemetry.BuildSessionSummaryParser
 import io.github.cdsap.daemonitor.domain.model.Build
 import io.github.cdsap.daemonitor.domain.model.BuildTool
 import io.github.cdsap.daemonitor.domain.model.FinalStatus
@@ -137,6 +138,8 @@ class WatcherDatabase private constructor(
             thread_count = sample.threadCount,
             read_bytes = sample.readBytes,
             write_bytes = sample.writeBytes,
+            disk_read_bytes = sample.diskReadBytes,
+            disk_write_bytes = sample.diskWriteBytes,
             read_operations = sample.readOperations,
             write_operations = sample.writeOperations,
             minor_page_faults = sample.minorPageFaults,
@@ -439,6 +442,9 @@ class WatcherDatabase private constructor(
                 metaspaceUsedMb,
                 youngGcCount,
                 oldGcCount,
+                diskReadBytes,
+                diskWriteBytes,
+                startTimeMs,
             ->
             val heapIsAvailable = heapAvailable == 1L
             RetainedProcessSample(
@@ -459,6 +465,9 @@ class WatcherDatabase private constructor(
                 metaspaceUsedMb = metaspaceUsedMb,
                 youngGcCount = youngGcCount,
                 oldGcCount = oldGcCount,
+                diskReadBytes = diskReadBytes,
+                diskWriteBytes = diskWriteBytes,
+                startTimeMs = startTimeMs,
             )
         }.executeAsList()
 
@@ -474,7 +483,28 @@ class WatcherDatabase private constructor(
     private fun hydrateBuilds(rows: List<io.github.cdsap.daemonitor.store.db.Builds>): List<Build> {
         val bazelIds = rows.filter { it.tool.equals(BuildTool.BAZEL.name, ignoreCase = true) }.map { it.build_id }
         val detailsById = if (bazelIds.isEmpty()) emptyMap() else bazelBuildDetailsByIds(bazelIds)
-        return rows.map { it.toDomain(detailsById[it.build_id]) }
+        val xcodeIds = rows.filter { it.tool.equals(BuildTool.XCODE.name, ignoreCase = true) }.map { it.build_id }
+        val sessionsById = if (xcodeIds.isEmpty()) emptyMap() else withConnection { connection ->
+            val exists = connection.createStatement().use { statement ->
+                statement.executeQuery("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'build_observation_sessions'").use { it.next() }
+            }
+            if (!exists) return@withConnection emptyMap()
+            xcodeIds.distinct().chunked(200).flatMap { ids ->
+                val placeholders = ids.joinToString(",") { "?" }
+                connection.prepareStatement("SELECT session_id, summary_json FROM build_observation_sessions WHERE ecosystem = 'xcode' AND session_id IN ($placeholders)").use { statement ->
+                    ids.forEachIndexed { index, id -> statement.setString(index + 1, id) }
+                    statement.executeQuery().use { result ->
+                        buildList {
+                            while (result.next()) {
+                                val id = result.getString(1)
+                                BuildSessionSummaryParser.parse(result.getString(2), id)?.let { add(id to it) }
+                            }
+                        }
+                    }
+                }
+            }.toMap()
+        }
+        return rows.map { it.toDomain(detailsById[it.build_id]).copy(sessionSummary = sessionsById[it.build_id]) }
     }
 
     override fun bazelBuildDetailsByIds(buildIds: List<String>): Map<String, BazelBuildDetailsRecord> {

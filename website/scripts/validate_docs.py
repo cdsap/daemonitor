@@ -112,6 +112,10 @@ def validate_screenshot_parity(errors: list[str]) -> None:
             CONTENT_DIR / "assets/screenshots/tui/cli-monitor.png",
         ),
     ]
+    pairs.extend(
+        (REPO_ROOT / "docs/images" / name, CONTENT_DIR / "assets/screenshots/desktop" / name)
+        for name in ("host-context-1.4.1.png", "process-io-1.4.1.png", "xcode-session-1.4.1.png")
+    )
     for src, dst in pairs:
         if not src.is_file():
             errors.append(f"missing source screenshot: {src.relative_to(REPO_ROOT)}")

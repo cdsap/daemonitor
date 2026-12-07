@@ -12,6 +12,65 @@ import kotlin.test.assertTrue
 
 class GoCoreSnapshotParserTest {
     @Test
+    fun `host categorical metrics preserve transitions availability and provenance`() {
+        for ((pressure, thermal) in listOf("normal" to "nominal", "warn" to "moderate", "critical" to "heavy", "unknown" to "unknown")) {
+            val host = GoCoreSnapshotParser.parseHost("""{
+                "sampled_at_ms":9000,"scope":"host",
+                "memory_pressure_level":{"availability":"available","value":"$pressure","sampled_at_ms":8000,"source":"sysctl"},
+                "thermal_state":{"availability":"available","value":"$thermal","sampled_at_ms":7000,"source":"notify"}
+            }""")
+            assertEquals("host", host.scope)
+            assertEquals(pressure, host.memoryPressure.value)
+            assertEquals(8000L, host.memoryPressure.sampledAtMs)
+            assertEquals("sysctl", host.memoryPressure.source)
+            assertEquals(thermal, host.thermalState.value)
+            assertEquals(7000L, host.thermalState.sampledAtMs)
+            assertEquals("notify", host.thermalState.source)
+        }
+        val process = GoCoreSnapshotParser.parseProcesses("""{"processes":[{"pid":1,"type":"XCODE_COMPILER",
+            "resource_scope":"process","active_processor_count":8,
+            "resource":{"scope":"linux_cgroup","cpu_quota_cores":{"availability":"available","value":1.5,"source":"cgroup_v2","sampled_at_ms":123},
+            "memory_limit_bytes":{"availability":"available","value":9007199254740993}}
+        }]}""").single()
+        assertEquals("process", process.resourceScope)
+        assertEquals(8L, process.activeProcessorCount)
+        assertEquals("linux_cgroup", process.resourceConstraints.scope)
+        assertEquals(1.5, process.resourceConstraints.cpuQuotaCores.value)
+        assertEquals("cgroup_v2", process.resourceConstraints.cpuQuotaCores.source)
+        assertEquals(123L, process.resourceConstraints.cpuQuotaCores.sampledAtMs)
+        assertEquals(9007199254740993L, process.resourceConstraints.memoryLimitBytes.value)
+        for (availability in listOf("unsupported", "probe_failed", "not_collected")) {
+            val host = GoCoreSnapshotParser.parseHost("""{"memory_pressure_level":{"availability":"$availability","value":"normal","source":"probe"}}""")
+            assertNull(host.memoryPressure.value)
+            assertEquals(availability, host.memoryPressure.availability)
+            assertEquals("probe", host.memoryPressure.source)
+            assertEquals("not_collected", host.thermalState.availability)
+            assertNull(host.thermalState.sampledAtMs)
+        }
+    }
+
+    @Test
+    fun `macOS disk counters remain distinct from unsupported logical counters`() {
+        val processes = GoCoreSnapshotParser.parseProcesses("""{"processes":[
+            {"pid":11,"type":"XCODE_BUILD","start_time_ms":100,
+             "disk_read_bytes":33554432,"disk_write_bytes":33554432},
+            {"pid":12,"type":"GRADLE_DAEMON","start_time_ms":200,
+             "read_bytes":1000,"write_bytes":2000,"disk_read_bytes":0},
+            {"pid":13,"type":"XCODE_BUILD","start_time_ms":300,
+             "disk_read_bytes":null,"disk_write_bytes":null}
+        ]}""")
+        assertEquals(33554432L, processes[0].diskReadBytes)
+        assertEquals(33554432L, processes[0].diskWriteBytes)
+        assertNull(processes[0].readBytes)
+        assertNull(processes[0].writeBytes)
+        assertEquals(1000L, processes[1].readBytes)
+        assertEquals(2000L, processes[1].writeBytes)
+        assertEquals(0L, processes[1].diskReadBytes)
+        assertNull(processes[1].diskWriteBytes)
+        assertNull(processes[2].diskReadBytes)
+    }
+
+    @Test
     fun `retains exact longs and scientific metrics without matching nested fields`() {
         val process = GoCoreSnapshotParser.parseProcesses("""{"processes":[{
             "nested":{"pid":99},"pid":9007199254740993,"type":"GRADLE_DAEMON",

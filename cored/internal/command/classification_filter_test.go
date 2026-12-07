@@ -10,6 +10,40 @@ import (
 	"github.com/cdsap/daemonitor/cored/internal/render"
 )
 
+func TestEmptyProcessesWithFilters(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		args []string
+	}{
+		{"unfiltered", nil},
+		{"ecosystem", []string{"--ecosystem", "bazel"}},
+		{"build-system", []string{"--build-system", "bazel"}},
+		{"runtime", []string{"--runtime", "native"}},
+		{"toolchain", []string{"--toolchain", "swift"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			opts, err := ParseArgs(append([]string{"ps"}, tc.args...))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var procs []model.Process
+			if len(tc.args) > 0 {
+				procs = []model.Process{{PID: 1, Type: "GRADLE_DAEMON", BuildSystem: model.BuildSystemGradle, Runtime: model.RuntimeJVM, Toolchain: model.ToolchainKotlin}}
+			}
+			snap := model.Snapshot{SampledAtMs: 1, Processes: filterProcesses(procs, opts)}
+			for _, details := range []bool{false, true} {
+				var buf bytes.Buffer
+				if err := writeProcesses(&buf, snap, opts.Output, details); err != nil {
+					t.Fatal(err)
+				}
+				if got, want := buf.String(), "sampled_at_ms=1 processes=0\nNo matching processes are currently running.\n"; got != want {
+					t.Fatalf("details=%v: got %q, want %q", details, got, want)
+				}
+			}
+		})
+	}
+}
+
 func TestParseArgsAndFilterByBuildSystemRuntimeToolchain(t *testing.T) {
 	opts, err := ParseArgs([]string{"ps", "--build-system", "bazel", "--runtime", "jvm", "--toolchain", "kotlin", "--json"})
 	if err != nil {

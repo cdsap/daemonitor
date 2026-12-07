@@ -4,9 +4,13 @@ package platform
 
 import (
 	"context"
+	"crypto/rand"
+	"io"
 	"os"
 	"testing"
 	"unsafe"
+
+	"golang.org/x/sys/unix"
 
 	"github.com/cdsap/daemonitor/cored/internal/telemetry"
 )
@@ -49,6 +53,51 @@ func TestDarwinCollectProcessPopulatesRusageMetricsWithoutCGO(t *testing.T) {
 	}
 }
 
+// Exercise storage I/O rather than accepting gopsutil's unsupported logical zeros.
+func TestDarwinDiskCountersWithRealIO(t *testing.T) {
+	file, err := os.CreateTemp(t.TempDir(), "disk-io")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer file.Close()
+	if _, err := unix.FcntlInt(file.Fd(), unix.F_NOCACHE, 1); err != nil {
+		t.Fatal(err)
+	}
+	collect := func() telemetry.ProcessPlatformMetrics {
+		return New().CollectProcess(context.Background(), telemetry.ProcessIdentity{PID: int32(os.Getpid())})
+	}
+	before := collect()
+	block := make([]byte, 8*1024*1024)
+	if _, err := rand.Read(block); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := file.Write(block); err != nil {
+		t.Fatal(err)
+	}
+	if err := file.Sync(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := file.Seek(0, 0); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := io.Copy(io.Discard, file); err != nil {
+		t.Fatal(err)
+	}
+	after := collect()
+	for name, pair := range map[string][2]telemetry.IntMetric{
+		"read":  {before.DiskReadBytesTotal, after.DiskReadBytesTotal},
+		"write": {before.DiskWriteBytesTotal, after.DiskWriteBytesTotal},
+	} {
+		if pair[0].Value == nil || pair[1].Value == nil || *pair[1].Value <= *pair[0].Value {
+			t.Fatalf("disk %s did not increase: %+v -> %+v", name, pair[0], pair[1])
+		}
+		t.Logf("disk %s delta = %d bytes", name, *pair[1].Value-*pair[0].Value)
+	}
+	if after.LogicalReadBytesTotal.Value != nil || after.LogicalWriteBytesTotal.Value != nil {
+		t.Fatal("unsupported logical counters must remain unavailable")
+	}
+}
+
 func TestDarwinCapabilitiesAdvertisePhysicalFootprintAndPeakResident(t *testing.T) {
 	caps := New().Capabilities()
 	byName := map[string]telemetry.Availability{}
@@ -79,6 +128,13 @@ func TestDarwinCollectHostPopulatesPressureThermalAndSwapWithoutCGO(t *testing.T
 	if host.ThermalState.Availability != telemetry.Available || host.ThermalState.Value == nil || *host.ThermalState.Value == "" {
 		t.Fatalf("ThermalState = %+v, want Available non-empty", host.ThermalState)
 	}
+	t.Logf("host scope=%s pressure=%s source=%s observed=%d thermal=%s source=%s observed=%d",
+		host.Scope, *host.MemoryPressureLevel.Value, host.MemoryPressureLevel.Source, host.MemoryPressureLevel.SampledAtMs,
+		*host.ThermalState.Value, host.ThermalState.Source, host.ThermalState.SampledAtMs)
+	if host.Scope != telemetry.ScopeHost || host.MemoryPressureLevel.SampledAtMs <= 0 || host.ThermalState.SampledAtMs <= 0 {
+		t.Fatalf("missing host scope or observation times: %+v", host)
+	}
+
 	if host.SwapTotalBytes.Availability != telemetry.Available || host.SwapTotalBytes.Value == nil {
 		t.Fatalf("SwapTotalBytes = %+v, want Available", host.SwapTotalBytes)
 	}

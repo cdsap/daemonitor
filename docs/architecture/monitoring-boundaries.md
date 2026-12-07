@@ -79,6 +79,21 @@ Domain values and policies do not import JSON, SQLite, OS collectors, presentati
 
 Query consumers use the read-only `BuildQuery` port. Composition roots explicitly provide mixed-history and Bazel detail readers. `BuildOnlyHistory` is a named reduced-history adapter; capability selection must not depend on casting an arbitrary build reader to unrelated interfaces.
 
+## Current launchers and historical migration plans
+
+Native `daemonitor-cli` (CLI/TUI) and Desktop are the supported launchers. Desktop
+defaults to Go and retains its explicit `--jvm-collector` fallback. The JVM CLI
+module and Desktop headless launcher were retired by #729/#730. Kotlin IPC
+adapters now live in `:core-ipc`; root Desktop and `:core` remain separate modules.
+References to JVM CLI/headless wiring in the
+[Go isolation spike](../plans/2026-12-02-go-application-isolation-spike.md) and
+[Kotlin isolation spike](../plans/2026-12-03-kotlin-application-isolation-spike.md)
+describe historical migration context, not supported entrypoints.
+
+See the [1.4.1 evidence ledger](../release/1.4.1-evidence.md) for release-specific
+verification gaps. Architecture descriptions and existing fixtures do not prove
+package readiness or an actual 1.4.0 database upgrade.
+
 ## Quality checks and remaining work
 
 CI checks Go formatting, vet, pinned Staticcheck, stateful-package races, and Kotlin domain imports alongside the existing test/package matrix. The source-quality job also runs
@@ -90,7 +105,14 @@ platform-selected imports. Test imports are excluded from the production graph
 so integration tests can compose real adapters. The Kotlin check remains
 `python3 scripts/check-domain-boundaries.py`. Windows-only ACL code stays in the Windows adapter rather than being removed as unused on Unix.
 
-The next structural changes are a shared Go/Kotlin behavior-fixture corpus for classification/attribution/redaction, shared headless polling policy, extraction of remaining ecosystem ingestion policies, and a Kotlin formatter/static-analysis baseline. Keep those changes separate from persistence behavior and UI restructuring. These boundaries do not require separate services, event sourcing, or a domain aggregate for every metrics DTO.
+The shared Go/Kotlin behavior fixtures live under `core/src/test/resources/compatibility`
+and are consumed by both languages. Desktop retains `--jvm-collector`; the JVM CLI
+and headless entrypoints were retired by #729/#730 and must remain absent.
+Remaining structural work includes extraction of ecosystem ingestion policies,
+lighter Kotlin dependency boundaries, and a Kotlin formatter/static-analysis
+baseline. Those are separate from the release correctness patch. These boundaries
+do not require separate services, event sourcing, or a domain aggregate for every
+metrics DTO. See [the 1.4.1 verification record](../verification/1.4.1-architecture-upgrade.md).
 
 ## Connection, host and storage identity
 

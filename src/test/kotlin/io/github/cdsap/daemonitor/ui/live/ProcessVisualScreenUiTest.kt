@@ -3,6 +3,7 @@ package io.github.cdsap.daemonitor.ui.live
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
@@ -18,6 +19,12 @@ import io.github.cdsap.daemonitor.domain.model.GradleProcess
 import io.github.cdsap.daemonitor.domain.model.LiveJvmHeap
 import io.github.cdsap.daemonitor.domain.model.ProcessType
 import io.github.cdsap.daemonitor.ui.common.WatcherTheme
+import io.github.cdsap.daemonitor.coreipc.wireGoCore
+import io.github.cdsap.daemonitor.json.Json
+import io.github.cdsap.daemonitor.json.JsonObject
+import io.github.cdsap.daemonitor.store.WatcherDatabase
+import java.nio.file.Files
+import kotlin.test.assertEquals
 import kotlin.test.Test
 
 @OptIn(ExperimentalTestApi::class)
@@ -124,7 +131,7 @@ class ProcessVisualScreenUiTest {
         val timeline = timelineFor(processes).map { sample ->
             sample.copy(
                 extendedByPid = mapOf(
-                    100L to ProcessMetricSample(readBytes = 8_192, writeBytes = 1_024, threadCount = 42),
+                    100L to ProcessMetricSample(readBytes = sample.atMs * 8, writeBytes = sample.atMs, threadCount = 42, startTimeMs = 100),
                 ),
             )
         }
@@ -138,8 +145,68 @@ class ProcessVisualScreenUiTest {
         onNodeWithTag("visual-mode-io").performClick()
         onNodeWithTag("visual-mode-io").assertExists()
         onNodeWithText("Total RSS").assertDoesNotExist()
-        onAllNodesWithText("Gradle daemon · checkout · PID 100 · Read").onFirst().assertExists()
-        onAllNodesWithText("Gradle daemon · checkout · PID 100 · Write").onFirst().assertExists()
+        onAllNodesWithText("Gradle daemon · checkout · PID 100 · Logical read").onFirst().assertExists()
+        onAllNodesWithText("Gradle daemon · checkout · PID 100 · Logical write").onFirst().assertExists()
+    }
+
+    @Test
+    fun `captured macOS workload reaches live and retained Visual disk rates`() = runVisualUiTest {
+        // Captured on macOS with proc_pid_rusage v4 and two 32 MiB F_NOCACHE read/write
+        // passes. Counters/timestamps are real; identity, type and RSS are sanitized fixture data.
+        val fixture = javaClass.getResourceAsStream("/io/macos-disk-io.ndjson")!!
+            .bufferedReader().use { it.readLines() }
+        var now = 0L
+        val live = LiveViewModel(clockMs = { now })
+        val retained = VisualTimelineViewModel()
+        val request = retained.selectRange(VisualTimeRange.ONE_HOUR)!!
+        val directory = Files.createTempDirectory("disk-io-visual-")
+        val snapshots = fixture.map { json ->
+            val source = wireGoCore(
+                coreSocket = directory,
+                databasePath = directory.resolve("watcher.db"),
+                defaultDatabase = directory.resolve("watcher.db"),
+                fetch = { _, endpoint ->
+                    if (endpoint == "/v1/health") {
+                        """{"host_id":"fixture-host","core_instance_id":"fixture-instance","storage_id":"fixture-storage"}"""
+                    } else {
+                        json
+                    }
+                },
+            ).processSource!!
+            (Json.parse(json) as JsonObject).long("sampled_at_ms")!! to source.currentProcesses()
+        }
+        try {
+            WatcherDatabase.open(directory.resolve("watcher.db")).use { db ->
+                snapshots.forEach { (at, processes) ->
+                    now = at
+                    live.onPoll(processes)
+                    processes.forEach { db.save(it, at) }
+                }
+                retained.onSamples(request, VisualTimeRange.ONE_HOUR, db.samplesInRange(0, now))
+            }
+        } finally {
+            directory.toFile().deleteRecursively()
+        }
+        val processes = snapshots.last().second
+        fun chart(samples: List<RssTimelineSample>) = VisualChartModel.forMode(
+            VisualChartModel.timelineChart(samples, processes), VisualMetricMode.IO,
+        )
+        val liveChart = chart(live.state.value.rssTimeline)
+        val retainedChart = chart(retained.state.value.samples)
+        assertEquals(liveChart, retainedChart)
+        assertEquals(2, retainedChart.series.size)
+        retainedChart.series.forEach { series ->
+            assertEquals(listOf(null, 1_242_756_740L, 1_525_201_454L),
+                retainedChart.points.map { retainedChart.value(it, series) })
+        }
+        setContent {
+            WatcherTheme { ProcessVisualScreen(liveState(processes, retained.state.value.samples)) }
+        }
+        onNodeWithTag("visual-mode-io").performClick()
+        onAllNodesWithText("Disk read", substring = true).onFirst().assertExists()
+        onAllNodesWithText("Disk write", substring = true).onFirst().assertExists()
+        onAllNodesWithText("B/s", substring = true).onFirst().assertExists()
+        onAllNodesWithText("Logical read", substring = true).assertCountEquals(0)
     }
 
     @Test

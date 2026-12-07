@@ -763,23 +763,14 @@ private fun ProcessDetailInspector(
                         p.voluntaryContextSwitches?.let { "voluntary $it" },
                         p.involuntaryContextSwitches?.let { "involuntary $it" },
                     ).ifEmpty { listOf("unavailable") }.joinToString(", "))
+                    ResourceConstraintFields(p.resourceConstraints)
                     DetailSection("Host context")
                     when (host) {
                         ContextState.Unavailable -> Text("Unavailable for this collector")
                         ContextState.Loading -> Text("Loading host context…")
                         ContextState.Error -> Text("Could not load host context")
                         is ContextState.Loaded -> {
-                            val h = host.value
-                            val used = h.memoryUsedBytes
-                            val total = h.memoryTotalBytes
-                            if (listOf(h.logicalProcessors, h.cpuPercent, h.memoryUsedBytes, h.memoryTotalBytes).all { it == null }) {
-                                Text("No host measurements available")
-                            } else {
-                                DetailRow("Logical processors", h.logicalProcessors?.toString() ?: "unavailable")
-                                DetailRow("Host CPU", h.cpuPercent?.let { String.format(Locale.ROOT, "%.1f%%", it) } ?: "unavailable")
-                                DetailRow("Host memory", if (used != null && total != null) "${used / 1048576} / ${total / 1048576} MB" else "unavailable")
-                            }
-                            DetailRow("Sampled", h.sampledAtMs?.let { java.time.Instant.ofEpochMilli(it).toString() } ?: "unavailable")
+                            HostContextFields(host.value)
                         }
                     }
                     var expanded by remember(p.pid, p.startTimeMs) { mutableStateOf(false) }

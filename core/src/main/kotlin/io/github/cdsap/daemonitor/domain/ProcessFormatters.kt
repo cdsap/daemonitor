@@ -78,7 +78,11 @@ fun GradleProcess.displayLabel(): String = when (type) {
 }
 
 fun displayProjectLabel(process: GradleProcess): String? {
-    return projectBasename(process.projectPath) ?: projectBasename(process.workingDirectory)
+    projectBasename(process.projectPath)?.let { return it }
+    // A service/compiler cwd may be the Xcode bundle or a shared build directory.
+    // It does not establish a project association.
+    if (process.type in setOf(ProcessType.XCODE_BUILD_SERVICE, ProcessType.XCODE_COMPILER, ProcessType.XCODE_TOOL)) return null
+    return projectBasename(process.workingDirectory)
 }
 
 /** Basename for either slash convention, including paths with trailing separators. */

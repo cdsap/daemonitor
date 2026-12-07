@@ -42,3 +42,27 @@ func TestCommandExecutable(t *testing.T) {
 		}
 	}
 }
+
+func TestSpaceFlagValue(t *testing.T) {
+	for _, tc := range []struct{ cmd, want string }{
+		{`xcodebuild -derivedDataPath "/tmp/DD A" build`, "/tmp/DD A"},
+		{`xcodebuild -derivedDataPath '/tmp/DD A' build`, "/tmp/DD A"},
+		{`xcodebuild -derivedDataPath /tmp/DD build`, "/tmp/DD"},
+		{`xcodebuild -derivedDataPath -scheme App`, ""},
+		{`xcodebuild -derivedDataPath "/tmp/unfinished path`, ""},
+		{`xcodebuild -other-derivedDataPath /tmp/DD`, ""},
+	} {
+		if got := SpaceFlagValue(tc.cmd, "-derivedDataPath"); got != tc.want {
+			t.Errorf("%q: got %q want %q", tc.cmd, got, tc.want)
+		}
+	}
+}
+
+func TestFormattedXcodeArgsPreserveFlagPaths(t *testing.T) {
+	for _, path := range []string{"/tmp/My App", "/tmp/Developer's App", `/tmp/An "App"`, `/tmp/both ' and " quotes`} {
+		cmd := FormatArgs([]string{"xcodebuild", "-project", path, "build"})
+		if got := SpaceFlagValue(cmd, "-project"); got != path {
+			t.Errorf("got %q want %q", got, path)
+		}
+	}
+}

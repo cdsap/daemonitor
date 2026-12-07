@@ -128,26 +128,26 @@ internal fun waitForGoCoreHealthy(
     socket: Path,
     fetch: (Path, String) -> String,
     timeoutMs: Long,
-): Boolean {
-    val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs)
-    while (System.nanoTime() < deadline) {
-        if (isGoCoreHealthy(socket, fetch)) return true
-        Thread.sleep(50)
-    }
-    return isGoCoreHealthy(socket, fetch)
-}
+): Boolean = pollUntil(timeoutMs) { isGoCoreHealthy(socket, fetch) }
 
 internal fun waitForGoCoreStopped(
     socket: Path,
     fetch: (Path, String) -> String,
     timeoutMs: Long,
+): Boolean = pollUntil(timeoutMs) { !isGoCoreHealthy(socket, fetch) }
+
+internal fun pollUntil(
+    timeoutMs: Long,
+    nanoTime: () -> Long = System::nanoTime,
+    sleep: (Long) -> Unit = Thread::sleep,
+    predicate: () -> Boolean,
 ): Boolean {
-    val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs)
-    while (System.nanoTime() < deadline) {
-        if (!isGoCoreHealthy(socket, fetch)) return true
-        Thread.sleep(50)
+    val deadline = nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs)
+    while (nanoTime() < deadline) {
+        if (predicate()) return true
+        sleep(50)
     }
-    return !isGoCoreHealthy(socket, fetch)
+    return predicate()
 }
 
 /** Host-arch binary name for the current OS. */

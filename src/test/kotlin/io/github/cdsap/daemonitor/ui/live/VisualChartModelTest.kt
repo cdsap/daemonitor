@@ -2,6 +2,7 @@ package io.github.cdsap.daemonitor.ui.live
 
 import io.github.cdsap.daemonitor.domain.model.GradleProcess
 import io.github.cdsap.daemonitor.domain.model.LiveJvmHeap
+import io.github.cdsap.daemonitor.persistence.RetainedProcessSample
 import io.github.cdsap.daemonitor.domain.model.ProcessType
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -185,6 +186,100 @@ class VisualChartModelTest {
                 it.pid == 1L && (it.metric == TimelineMetric.HEAP_USED || it.metric == TimelineMetric.HEAP_LIMIT)
             },
         )
+    }
+
+    @Test
+    fun `live macOS disk counters produce labelled rates without logical substitution`() {
+        var now = 1_000L
+        val live = LiveViewModel(clockMs = { now })
+        val native = process(1, type = ProcessType.XCODE_BUILD, rss = 100, heapLimit = null)
+            .copy(diskReadBytes = 10_000, diskWriteBytes = 20_000)
+        live.onPoll(listOf(native))
+        now = 3_500
+        live.onPoll(listOf(native.copy(diskReadBytes = 15_000, diskWriteBytes = 30_000)))
+        val chart = VisualChartModel.forMode(
+            VisualChartModel.timelineChart(live.state.value.rssTimeline, listOf(native)),
+            VisualMetricMode.IO,
+        )
+        assertEquals("B/s", VisualMetricMode.IO.axisUnit)
+        assertEquals(2, chart.series.size)
+        val read = chart.series.single { it.label.endsWith("Disk read") }
+        val write = chart.series.single { it.label.endsWith("Disk write") }
+        assertEquals(null, chart.value(chart.points.first(), read))
+        assertEquals(2_000L, chart.points.last().valuesBySeriesId[read.id])
+        assertEquals(4_000L, chart.points.last().valuesBySeriesId[write.id])
+    }
+
+    @Test
+    fun `io rates keep gaps resets reused pids and unknown identities unavailable`() {
+        val vm = VisualTimelineViewModel()
+        val request = vm.selectRange(VisualTimeRange.ONE_HOUR)!!
+        fun row(at: Long, start: Long, read: Long?) =
+            RetainedProcessSample(
+                timestampMs = at, pid = 1, rssMemoryMb = 10,
+                startTimeMs = start, diskReadBytes = read,
+            )
+        vm.onSamples(request, VisualTimeRange.ONE_HOUR, listOf(
+            row(1_000, 100, 1_000), row(2_500, 100, 4_000),
+            row(3_000, 100, null), row(4_000, 100, 5_000),
+            row(5_000, 100, 10), row(6_000, 100, 10),
+            row(7_000, 200, 50_000), row(9_000, 200, 56_000),
+            row(10_000, 0, 60_000), row(11_000, 0, 70_000),
+        ))
+        val chart = VisualChartModel.forMode(
+            VisualChartModel.timelineChart(vm.state.value.samples, emptyList()), VisualMetricMode.IO,
+        )
+        val read = chart.series.single { it.label.endsWith("Disk read") }
+        assertEquals(listOf(null, 2_000L, null, null, null, 0L, null, 3_000L, null, null),
+            chart.points.map { it.valuesBySeriesId[read.id] })
+        assertTrue(chart.series.none { it.label.contains("Logical") })
+    }
+
+    @Test
+    fun `mixed disk and logical rates retain their own semantics`() {
+        val vm = VisualTimelineViewModel()
+        val request = vm.selectRange(VisualTimeRange.ONE_HOUR)!!
+        vm.onSamples(request, VisualTimeRange.ONE_HOUR, listOf(1_000L, 3_000L).flatMap { at ->
+            listOf(
+                RetainedProcessSample(
+                    at, 1, 10, startTimeMs = 100,
+                    diskReadBytes = at * 2, diskWriteBytes = at * 3,
+                    readBytes = at * 10, writeBytes = at * 20,
+                ),
+                RetainedProcessSample(
+                    at, 2, 10, startTimeMs = 200, readBytes = at * 5,
+                ),
+            )
+        })
+        val chart = VisualChartModel.forMode(
+            VisualChartModel.timelineChart(vm.state.value.samples, emptyList()), VisualMetricMode.IO,
+        )
+        assertEquals(5, chart.series.size)
+        fun rate(pid: Long, label: String) = chart.points.last().valuesBySeriesId[
+            chart.series.single { it.pid == pid && it.label.endsWith(label) }.id]
+        assertEquals(2_000L, rate(1, "Disk read"))
+        assertEquals(3_000L, rate(1, "Disk write"))
+        assertEquals(10_000L, rate(1, "Logical read"))
+        assertEquals(20_000L, rate(1, "Logical write"))
+        assertEquals(5_000L, rate(2, "Logical read"))
+    }
+
+    @Test
+    fun `disappearing processes and non advancing timestamps break rate baselines`() {
+        fun sample(at: Long, bytes: Long?) = RssTimelineSample(
+            atMs = at, totalRssMb = 10,
+            extendedByPid = if (bytes == null) emptyMap() else mapOf(
+                1L to ProcessMetricSample(diskReadBytes = bytes, startTimeMs = 100),
+            ),
+        )
+        val chart = VisualChartModel.forMode(VisualChartModel.timelineChart(
+            listOf(sample(1_000, 10), sample(2_000, null), sample(3_000, 100),
+                sample(3_000, 200), sample(2_500, 300), sample(4_000, 3_300)),
+            emptyList(), windowEndMs = 4_000,
+        ), VisualMetricMode.IO)
+        val read = chart.series.single()
+        assertEquals(listOf(null, null, null, null, null, 2_000L),
+            chart.points.map { chart.value(it, read) })
     }
 
     private fun process(
