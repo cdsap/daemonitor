@@ -186,10 +186,19 @@ type Health struct {
 
 // Capabilities is the `/v1/capabilities` response body.
 type Capabilities struct {
-	SchemaVersion int                `json:"schema_version"`
-	Platform      string             `json:"platform"`
-	SampledAtMs   int64              `json:"sampled_at_ms"`
-	Metrics       []CapabilityMetric `json:"metrics"`
+	SchemaVersion int                  `json:"schema_version"`
+	Platform      string               `json:"platform"`
+	SampledAtMs   int64                `json:"sampled_at_ms"`
+	Metrics       []CapabilityMetric   `json:"metrics"`
+	Lifecycle     *LifecycleCapability `json:"lifecycle,omitempty"`
+}
+
+// LifecycleCapability is additive. Its absence means this core has no timeline endpoint.
+type LifecycleCapability struct {
+	SchemaVersions []int `json:"schema_versions"`
+	MaxWindowMs    int64 `json:"max_window_ms"`
+	MaxLanes       int   `json:"max_lanes"`
+	GapThresholdMs int64 `json:"gap_threshold_ms"`
 }
 
 // HostMetrics is a compact host view for TUI/clients that only need the common
@@ -276,4 +285,51 @@ type Events struct {
 	SinceMs       int64          `json:"since_ms"`
 	Count         int            `json:"count"`
 	Events        []ProcessEvent `json:"events"`
+}
+
+const (
+	LifecycleSchemaVersion  = 1
+	MaxLifecycleWindowMs    = int64(7 * 24 * 60 * 60 * 1000)
+	MaxLifecycleLanes       = 500
+	LifecycleGapThresholdMs = int64(120_000)
+)
+
+// LifecycleLane is one incarnation on one host. CreateTimeMs is the OS start.
+// FirstObservedMs is when Daemonitor first saw it. ExitTimeMs is never filled:
+// disappearance is a missed poll, not an exit timestamp.
+type LifecycleLane struct {
+	SchemaVersion             int            `json:"schema_version"`
+	ProcessInstanceID         string         `json:"process_instance_id"`
+	HostID                    string         `json:"host_id"`
+	PID                       int32          `json:"pid"`
+	CreateTimeMs              int64          `json:"create_time_ms"`
+	FirstObservedMs           int64          `json:"first_observed_ms"`
+	LastObservedMs            int64          `json:"last_observed_ms"`
+	State                     string         `json:"state"`
+	DisappearanceDetectedAtMs *int64         `json:"disappearance_detected_at_ms,omitempty"`
+	ExitTimeMs                *int64         `json:"exit_time_ms"`
+	ProcessType               string         `json:"process_type,omitempty"`
+	Ecosystem                 string         `json:"ecosystem,omitempty"`
+	Association               string         `json:"association"`
+	Sessions                  []string       `json:"sessions"`
+	Gaps                      []LifecycleGap `json:"gaps"`
+	Limitations               []string       `json:"limitations"`
+}
+
+// LifecycleGap is an interval with no samples. The process is not treated as exited.
+type LifecycleGap struct {
+	FromMs  int64  `json:"from_ms"`
+	UntilMs int64  `json:"until_ms"`
+	State   string `json:"state"`
+}
+
+// Lifecycle is the `/v1/lifecycle` response body.
+type Lifecycle struct {
+	SchemaVersion int             `json:"schema_version"`
+	HostID        string          `json:"host_id"`
+	SinceMs       int64           `json:"since_ms"`
+	UntilMs       int64           `json:"until_ms"`
+	Count         int             `json:"count"`
+	Limitations   []string        `json:"limitations"`
+	Lanes         []LifecycleLane `json:"lanes"`
 }
