@@ -186,10 +186,24 @@ type Health struct {
 
 // Capabilities is the `/v1/capabilities` response body.
 type Capabilities struct {
-	SchemaVersion int                `json:"schema_version"`
-	Platform      string             `json:"platform"`
-	SampledAtMs   int64              `json:"sampled_at_ms"`
-	Metrics       []CapabilityMetric `json:"metrics"`
+	SchemaVersion int                    `json:"schema_version"`
+	Platform      string                 `json:"platform"`
+	SampledAtMs   int64                  `json:"sampled_at_ms"`
+	Metrics       []CapabilityMetric     `json:"metrics"`
+	Diagnostics   *DiagnosticsCapability `json:"diagnostics,omitempty"`
+}
+
+// DiagnosticsCapability is additive. Its absence means the core has no diagnostics endpoint.
+type DiagnosticsCapability struct {
+	SchemaVersions []int                `json:"schema_versions"`
+	MaxWindowMs    int64                `json:"max_window_ms"`
+	MaxSamples     int                  `json:"max_samples"`
+	Rules          []DiagnosticRuleInfo `json:"rules"`
+}
+
+type DiagnosticRuleInfo struct {
+	ID      string `json:"id"`
+	Version int    `json:"version"`
 }
 
 // HostMetrics is a compact host view for TUI/clients that only need the common
