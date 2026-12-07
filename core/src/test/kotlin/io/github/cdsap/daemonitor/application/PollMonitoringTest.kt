@@ -354,6 +354,31 @@ class PollMonitoringTest {
     }
 
     @Test
+    fun `HTTP browsing never saves remote samples or imports builds`() {
+        val samples = RecordingSampleWriter()
+        val builds = RecordingBuildWriter()
+        val logSource = FakeDaemonLogSource(emptyList())
+        var reads = 0
+        val monitoring = PollMonitoring(
+            processSource = FakeProcessSource(listOf(gradleDaemon(pid = 7))),
+            logSource = logSource,
+            samples = samples,
+            buildProcessingMode = MonitoringMode.HttpReadOnly(object : BuildSource {
+                override fun recentBuilds(limit: Int): List<Build> { reads++; return emptyList() }
+            }).buildProcessingMode(
+                builds = builds, aggregator = BuildAggregator(),
+                retentionPolicy = RetentionPolicy.DEFAULT,
+                retentionDays = { 7 }, clock = { 5_000 },
+            ),
+        )
+        monitoring.pollOnce()
+        assertEquals(1, reads)
+        assertTrue(samples.saved.isEmpty())
+        assertTrue(builds.saved.isEmpty())
+        assertTrue(logSource.readCalls.isEmpty())
+    }
+
+    @Test
     fun `shared core db skips sample persistence and remote build import`() {
         val samples = RecordingSampleWriter()
         val builds = RecordingBuildWriter()

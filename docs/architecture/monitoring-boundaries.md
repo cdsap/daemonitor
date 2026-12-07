@@ -113,3 +113,66 @@ lighter Kotlin dependency boundaries, and a Kotlin formatter/static-analysis
 baseline. Those are separate from the release correctness patch. These boundaries
 do not require separate services, event sourcing, or a domain aggregate for every
 metrics DTO. See [the 1.4.1 verification record](../verification/1.4.1-architecture-upgrade.md).
+
+## Connection, host and storage identity
+
+Health adds three opaque identifiers without changing existing metrics or the
+shared schema version:
+
+- `host_id` is a digest of the OS host identifier (hostname fallback). It is a
+  stable label, not a locality claim; cloned machines may have the same label.
+  Existing process/session host labels are unchanged.
+- `core_instance_id` is a random identifier created for each server instance.
+- `storage_id` is a random identifier persisted in the additive
+  `core_storage_identity` singleton table. Restarting the core preserves it;
+  opening another database creates a different identifier. A database copy may
+  retain it, so it alone does not establish shared storage.
+
+The core records all three identifiers in that table on startup, rotating the
+instance proof. Before granting shared SQLite access, Kotlin requires explicit
+local transport and probes only the **configured local database** in SQLite
+read-only mode. All three fields must match health. Missing files, missing
+metadata, incomplete health, matching path strings and matching host labels
+cannot grant ownership. `db_path` is diagnostic only; clients never open it.
+This metadata probe is the sole SQL access allowed before shared storage has
+been established. It creates no database and runs no migrations. Ordinary
+history/sample reads use the shared database only after verification.
+
+The default app-owned IPC connection is local. An explicit Desktop
+`--core-socket` or native `--socket` has unknown provenance and is observation
+only, even when the endpoint looks local or equals the default path. Connection
+owners that know the transport can supply explicit local/SSH provenance through
+the bootstrap APIs. SSH is always remote, including a Unix socket forwarded by
+SSH; it must never be relabeled local based on endpoint spelling or host ID.
+Unknown/SSH connections cannot autostart a local core, restart one for retention
+changes, or grant local process-control permission.
+
+Kotlin uses HTTP-only observation when shared storage is unverified. It neither
+imports builds nor saves remote process samples, and its query backing is an
+empty private in-memory database. Desktop retained History/range queries are
+therefore empty in this mode; live data, logs, host metrics and daemon-scoped
+recent builds use HTTP. Native CLI history/session browsing stays over HTTP.
+Explicit session API operations still write to the selected core; browsing does
+not mirror them locally. The old explicit `RemoteBuilds` import policy remains
+available to internal callers but IPC wiring never selects it automatically.
+
+Each observation connection pins the health identity. Requests check identity
+before and after fetching data; any mismatch or failed identity check invalidates
+that connection permanently. Adapters, log offsets, selections, history and
+queued detail results are discarded, and reconnecting creates new adapters and
+selection state. A restarted core is a new connection even on the same host,
+socket and database. Native session mutations additionally send a core-instance
+precondition that the server checks before invoking the endpoint. Native local
+termination requires the pinned live identity to match the configured local DB,
+then retains the existing PID/start-time check. A peer-reported core PID is never
+used to terminate a local process.
+
+Previously, missing health/DB fields fell back to a matching default path, and a
+separate path enabled automatic sample/build import. That legacy behavior is
+removed. A legacy core without all identity fields cannot provide observation
+data to the new Desktop/native bootstrap; upgrade/restart `daemonitor-cored`.
+Desktop can instead explicitly select the supported `--jvm-collector` mode.
+There is no automatic transition from an identity failure to local collection
+or database writes. Old clients can still consume the additive v1 health API.
+These IDs are consistency guards under the existing trusted IPC boundary, not
+credentials or authentication of a hostile endpoint.

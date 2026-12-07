@@ -2,6 +2,7 @@ package io.github.cdsap.daemonitor.coreipc
 
 import io.github.cdsap.daemonitor.application.ProcessSource
 import io.github.cdsap.daemonitor.application.HostContextSource
+import io.github.cdsap.daemonitor.application.ObservationConnection
 import io.github.cdsap.daemonitor.domain.model.GradleProcess
 
 /**
@@ -13,7 +14,12 @@ import io.github.cdsap.daemonitor.domain.model.GradleProcess
  */
 class GoCoreProcessSource internal constructor(
     private val client: GoCoreIpc,
-) : ProcessSource, HostContextSource {
+) : ProcessSource, HostContextSource, ObservationConnection, AutoCloseable {
+    private val connection = client as? ObservationConnection
+    override val connectionId: String = connection?.connectionId ?: java.util.UUID.randomUUID().toString()
+    override val isCurrent: Boolean get() = connection?.isCurrent == true
+    override fun close() { (client as? AutoCloseable)?.close() }
+
     override fun host() = GoCoreSnapshotParser.parseHost(client.get("/v1/host"))
 
     override fun capabilities() = GoCoreSnapshotParser.parseCapabilities(client.get("/v1/capabilities"))

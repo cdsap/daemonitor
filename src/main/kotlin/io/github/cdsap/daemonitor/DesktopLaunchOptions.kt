@@ -56,8 +56,8 @@ data class DesktopLaunchOptions(
               -h, --help       Show this help.
               --db PATH        Store data in this SQLite database.
               --core-socket PATH
-                               Use this daemonitor-cored socket (default: app-dir socket;
-                               starts bundled cored when needed).
+                               Use an existing daemonitor-cored socket for observation
+                               (may be forwarded; no local DB import or process control).
               --jvm-collector  Force the in-process JVM collector (skip Go core).
 
             By default, attaches to daemonitor-cored (auto-starts when packaged/on PATH).
