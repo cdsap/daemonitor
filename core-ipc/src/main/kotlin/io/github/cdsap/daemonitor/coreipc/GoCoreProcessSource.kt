@@ -1,6 +1,8 @@
 package io.github.cdsap.daemonitor.coreipc
 
 import io.github.cdsap.daemonitor.application.ProcessSource
+import io.github.cdsap.daemonitor.application.ProcessTimelineSource
+import io.github.cdsap.daemonitor.application.ProcessTimelineQuery
 import io.github.cdsap.daemonitor.application.HostContextSource
 import io.github.cdsap.daemonitor.application.ObservationConnection
 import io.github.cdsap.daemonitor.domain.model.GradleProcess
@@ -14,7 +16,8 @@ import io.github.cdsap.daemonitor.domain.model.GradleProcess
  */
 class GoCoreProcessSource internal constructor(
     private val client: GoCoreIpc,
-) : ProcessSource, HostContextSource, ObservationConnection, AutoCloseable {
+) : ProcessSource, HostContextSource, ProcessTimelineSource, ObservationConnection, AutoCloseable {
+    override fun timeline(query: ProcessTimelineQuery) = readTimeline(client, query)
     private val connection = client as? ObservationConnection
     override val connectionId: String = connection?.connectionId ?: java.util.UUID.randomUUID().toString()
     override val isCurrent: Boolean get() = connection?.isCurrent == true

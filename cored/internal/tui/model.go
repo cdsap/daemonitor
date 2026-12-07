@@ -73,10 +73,12 @@ func (o SortOrder) String() string {
 
 // Config seeds the TUI model.
 type Config struct {
-	Client       *client.Client
-	PollInterval time.Duration
-	NoColor      bool
-	Now          func() time.Time
+	TimelineWindow  time.Duration
+	TimelineFilters model.TimelineQuery
+	Client          *client.Client
+	PollInterval    time.Duration
+	NoColor         bool
+	Now             func() time.Time
 	// Terminate stops a process; defaults to TerminateProcess.
 	Terminate TerminateFunc
 }
@@ -92,11 +94,18 @@ const (
 
 // Model is Bubble Tea presentation state for the process monitor.
 type Model struct {
-	client       *client.Client
-	pollInterval time.Duration
-	noColor      bool
-	now          func() time.Time
-	terminate    TerminateFunc
+	timelineWindow  time.Duration
+	timelineFilters model.TimelineQuery
+	timelineOpen    bool
+	timelineLoading bool
+	timeline        model.Timeline
+	timelineError   string
+	timelineOffset  int
+	client          *client.Client
+	pollInterval    time.Duration
+	noColor         bool
+	now             func() time.Time
+	terminate       TerminateFunc
 
 	width             int
 	height            int
@@ -166,17 +175,19 @@ func NewModel(cfg Config) Model {
 		terminate = TerminateProcess
 	}
 	return Model{
-		client:       cfg.Client,
-		pollInterval: interval,
-		noColor:      cfg.NoColor,
-		now:          now,
-		terminate:    terminate,
-		width:        80,
-		height:       24,
-		sortField:    SortRSS,
-		sortOrder:    SortDesc,
-		loading:      true,
-		hierarchy:    newProcessHierarchy(),
+		timelineWindow:  cfg.TimelineWindow,
+		timelineFilters: cfg.TimelineFilters,
+		client:          cfg.Client,
+		pollInterval:    interval,
+		noColor:         cfg.NoColor,
+		now:             now,
+		terminate:       terminate,
+		width:           80,
+		height:          24,
+		sortField:       SortRSS,
+		sortOrder:       SortDesc,
+		loading:         true,
+		hierarchy:       newProcessHierarchy(),
 	}
 }
 
@@ -206,9 +217,23 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.inFlight = false
 		m.loading = false
 		m.lastError = client.ErrIdentityChanged.Error()
+		m.timeline = model.Timeline{}
+		m.timelineError = client.ErrIdentityChanged.Error()
+		m.timelineLoading = false
 		return m, nil
 	}
 	switch msg := msg.(type) {
+	case timelineLoadedMsg:
+		if !m.timelineOpen {
+			return m, nil
+		}
+		m.timelineLoading = false
+		m.timeline = msg.result
+		m.timelineError = ""
+		if msg.err != nil {
+			m.timelineError = msg.err.Error()
+		}
+		return m, nil
 	case tea.WindowSizeMsg:
 		m.width = msg.Width
 		m.height = msg.Height
@@ -280,6 +305,26 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 
 func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	key := msg.String()
+	if m.timelineOpen {
+		switch key {
+		case "q", "ctrl+c":
+			return m, tea.Quit
+		case "esc", "t":
+			m.timelineOpen = false
+			m.timeline = model.Timeline{}
+			return m, nil
+		case "up", "k":
+			m.timelineOffset = max(0, m.timelineOffset-1)
+		case "down", "j":
+			m.timelineOffset++
+		case "r":
+			if !m.timelineLoading {
+				m.timelineLoading = true
+				return m, m.fetchTimeline()
+			}
+		}
+		return m, nil
+	}
 	if m.detailsOpen {
 		switch key {
 		case "esc", "q":
@@ -340,6 +385,11 @@ func (m Model) handleKey(msg tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch key {
 	case "q", "ctrl+c":
 		return m, tea.Quit
+	case "t":
+		m.timelineOpen = true
+		m.timelineLoading = true
+		m.timelineOffset = 0
+		return m, m.fetchTimeline()
 	case "x":
 		if idx := m.selectedIndex(); idx >= 0 && !m.killing {
 			m.pendingKill = &killRequest{targets: []model.Process{m.displayRows[idx].target}}

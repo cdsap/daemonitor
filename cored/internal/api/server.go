@@ -140,6 +140,7 @@ func (s *Server) Run(ctx context.Context) error {
 	mux.HandleFunc("/v1/processes/history", s.handleHistory)
 	mux.HandleFunc("/v1/processes/jvm-flags", s.handleJVMFlags)
 	mux.HandleFunc("/v1/events", s.handleEvents)
+	mux.HandleFunc("/v1/processes/timeline", s.handleTimeline)
 	mux.HandleFunc("/v1/daemon-logs", s.handleDaemonLogs)
 	mux.HandleFunc("/v1/daemon-logs/", s.handleDaemonLogTail)
 	mux.HandleFunc("/v1/builds", s.handleBuilds)
@@ -444,6 +445,7 @@ func (s *Server) handleCapabilities(w http.ResponseWriter, _ *http.Request) {
 		Platform:      poll.Platform(),
 		SampledAtMs:   time.Now().UnixMilli(),
 		Metrics:       metrics,
+		Timeline:      &model.TimelineCapability{SchemaVersions: []int{1}, MaxWindowMs: model.TimelineMaxWindowMs, MaxRecords: model.TimelineMaxRecords},
 	})
 }
 

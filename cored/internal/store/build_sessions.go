@@ -53,6 +53,7 @@ CREATE TABLE IF NOT EXISTS build_session_process_links (
   PRIMARY KEY (session_id, pid, start_time_ms)
 );
 CREATE INDEX IF NOT EXISTS build_session_process_links_session ON build_session_process_links(session_id);
+CREATE INDEX IF NOT EXISTS build_session_process_links_incarnation ON build_session_process_links(pid, start_time_ms, session_id);
 `)
 	return err
 }

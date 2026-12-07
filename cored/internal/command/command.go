@@ -25,6 +25,10 @@ import (
 
 // Options are global CLI flags.
 type Options struct {
+	HostID             string
+	InstanceID         string
+	SessionID          string
+	Role               string
 	Socket             string
 	SocketExplicit     bool
 	PollInterval       time.Duration
@@ -56,11 +60,13 @@ type Options struct {
 }
 
 var knownCommands = map[string]bool{
-	"top": true, "ps": true, "history": true, "builds": true, "logs": true, "health": true,
+	"timeline": true,
+	"top":      true, "ps": true, "history": true, "builds": true, "logs": true, "health": true,
 	"metrics": true, "events": true, "host": true, "export": true, "observe": true, "sessions": true,
 }
 
 var flagsWithValue = map[string]bool{
+	"--host-id": true, "-host-id": true, "--instance-id": true, "-instance-id": true, "--session-id": true, "-session-id": true, "--role": true, "-role": true,
 	"-socket": true, "--socket": true,
 	"-poll-interval": true, "--poll-interval": true,
 	"-since": true, "--since": true,
@@ -117,6 +123,10 @@ func ParseArgs(argv []string) (Options, error) {
 		Limit:        0,
 	}
 	fs.StringVar(&opts.Socket, "socket", opts.Socket, "Local IPC endpoint (Unix socket path or Windows named pipe)")
+	fs.StringVar(&opts.HostID, "host-id", "", "Timeline host (default: connected host)")
+	fs.StringVar(&opts.InstanceID, "instance-id", "", "Exact timeline incarnation ID")
+	fs.StringVar(&opts.SessionID, "session-id", "", "Timeline session ID")
+	fs.StringVar(&opts.Role, "role", "", "Timeline process role, e.g. GRADLE_DAEMON")
 	fs.DurationVar(&opts.PollInterval, "poll-interval", opts.PollInterval, "TUI refresh interval")
 	fs.BoolVar(&opts.NoColor, "no-color", false, "Disable color")
 	fs.BoolVar(&opts.NoAutostart, "no-autostart", false, "Do not start daemonitor-cored automatically")
@@ -218,6 +228,7 @@ Commands:
   metrics list     Show the metric capability/discovery matrix
   metrics          Show bounded process metrics
   events           Show bounded redacted lifecycle events
+  timeline         Show incarnation-scoped process lifecycle evidence
   host             Show host metrics
   export           Export bounded telemetry as JSONL to --output
   observe -- CMD   Run CMD inside a persisted observation session and print summary
@@ -235,6 +246,10 @@ Options:
   --details                Show all process metrics for ps in plain output
   --format FORMAT          Output format: plain, json, jsonl, or csv
   --since DURATION         History window, for example 1h or 15m
+  --host-id ID             Timeline host (default: connected host)
+  --instance-id ID         Exact process incarnation for timeline
+  --session-id ID          Filter timeline by persisted session association
+  --role ROLE              Filter timeline by persisted process role
   --limit N                Maximum rows to return
   --pid PID                Filter by process or daemon PID
   --project TEXT           Filter by project path or name
@@ -292,7 +307,7 @@ func Run(ctx context.Context, opts Options, stdout, stderr io.Writer) int {
 		return runTUI(ctx, opts, stderr)
 	case "observe":
 		return runObserve(ctx, opts, rest, stdout, stderr)
-	case "ps", "history", "builds", "logs", "health", "metrics", "events", "host", "export", "sessions":
+	case "ps", "history", "builds", "logs", "health", "metrics", "events", "host", "export", "sessions", "timeline":
 		if opts.Watch && cmd != "ps" {
 			fmt.Fprintln(stderr, "daemonitor-cli: --watch is only valid with ps")
 			return 2
@@ -339,9 +354,11 @@ func runTUI(ctx context.Context, opts Options, stderr io.Writer) int {
 		return 1
 	}
 	if err := tui.Run(ctx, tui.Config{
-		Client:       res.Client,
-		PollInterval: opts.PollInterval,
-		NoColor:      opts.NoColor,
+		Client:          res.Client,
+		PollInterval:    opts.PollInterval,
+		NoColor:         opts.NoColor,
+		TimelineWindow:  opts.Since,
+		TimelineFilters: model.TimelineQuery{HostID: opts.HostID, InstanceID: opts.InstanceID, SessionID: opts.SessionID, Role: opts.Role, Ecosystem: opts.Ecosystem, Limit: opts.Limit},
 	}); err != nil {
 		fmt.Fprintf(stderr, "daemonitor-cli: %v\n", err)
 		return 1
@@ -363,6 +380,8 @@ func runOneShot(ctx context.Context, opts Options, cmd string, args []string, st
 	c := res.Client
 
 	switch cmd {
+	case "timeline":
+		return runTimeline(ctx, c, opts, stdout, stderr)
 	case "ps":
 		snap, err := c.Processes(ctx)
 		if err != nil {

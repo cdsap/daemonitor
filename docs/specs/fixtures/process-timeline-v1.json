@@ -1,0 +1,12 @@
+{
+  "schema_version": 1,
+  "query": {"schema_version":1,"host_id":"host","since_ms":50,"until_ms":300,"limit":100},
+  "lanes": [
+    {"instance_id":"host:42:10","host_id":"host","pid":42,"create_time_ms":10,"role":"GRADLE_DAEMON","ecosystem":"GRADLE","first_observed_ms":100,"last_observed_ms":100,"disappearance_detected_ms":200,"state":"disappeared",
+     "relationships":[{"session_id":"a","ecosystem":"gradle","association":"ambiguous"},{"session_id":"b","ecosystem":"gradle","association":"ambiguous"}],
+     "events":[{"schema_version":1,"event_type":"process.first_observed","timestamp_ms":100,"process_instance_id":"host:42:10","pid":42,"process_type":"GRADLE_DAEMON","source":"process_poll"},{"schema_version":1,"event_type":"process.disappearance_detected","timestamp_ms":200,"process_instance_id":"host:42:10","pid":42,"process_type":"GRADLE_DAEMON","source":"process_poll"}]},
+    {"instance_id":"host:42:150","host_id":"host","pid":42,"create_time_ms":150,"role":"GRADLE_DAEMON","ecosystem":"GRADLE","first_observed_ms":200,"last_observed_ms":200,"disappearance_detected_ms":null,"state":"active","relationships":[],
+     "events":[{"schema_version":1,"event_type":"process.first_observed","timestamp_ms":200,"process_instance_id":"host:42:150","pid":42,"process_type":"GRADLE_DAEMON","source":"process_poll"}]}
+  ],
+  "limitations":["intervals_between_observations_unknown","disappearance_is_detection_not_exit","unobserved_processes_not_reconstructed","state_is_latest_persisted_observation","session_links_may_be_unavailable_until_finalization"]
+}

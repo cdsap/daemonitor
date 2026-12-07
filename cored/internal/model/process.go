@@ -186,10 +186,11 @@ type Health struct {
 
 // Capabilities is the `/v1/capabilities` response body.
 type Capabilities struct {
-	SchemaVersion int                `json:"schema_version"`
-	Platform      string             `json:"platform"`
-	SampledAtMs   int64              `json:"sampled_at_ms"`
-	Metrics       []CapabilityMetric `json:"metrics"`
+	Timeline      *TimelineCapability `json:"timeline,omitempty"`
+	SchemaVersion int                 `json:"schema_version"`
+	Platform      string              `json:"platform"`
+	SampledAtMs   int64               `json:"sampled_at_ms"`
+	Metrics       []CapabilityMetric  `json:"metrics"`
 }
 
 // HostMetrics is a compact host view for TUI/clients that only need the common

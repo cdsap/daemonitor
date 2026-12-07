@@ -27,6 +27,7 @@ var footerVariants = []string{
 }
 
 var helpLines = []string{
+	"Timeline  t lifecycle lanes (30m default; --since/--host-id/--role filters)",
 	"Move      ↑/↓ or j/k  ·  g/G first/last  ·  enter details  ·  esc back",
 	"View      v flat/grouped  ·  h/l collapse/expand group  ·  E/C expand/collapse all  ·  z/Z section",
 	"Sort      s next column  ·  S reverse direction",

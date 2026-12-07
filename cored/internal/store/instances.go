@@ -48,6 +48,9 @@ CREATE TABLE IF NOT EXISTS process_instances (
 	if _, err := s.db.Exec(`CREATE INDEX IF NOT EXISTS process_instances_alive ON process_instances(disappeared_at_ms)`); err != nil {
 		return err
 	}
+	if _, err := s.db.Exec(`CREATE INDEX IF NOT EXISTS process_instances_host_first ON process_instances(host_id, first_observed_ms, id)`); err != nil {
+		return err
+	}
 	if _, err := s.db.Exec(`
 CREATE TABLE IF NOT EXISTS process_events (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -93,7 +96,7 @@ func (s *Store) ObserveProcesses(hostID string, sampledAtMs int64, processes []m
 	aliveRows, err := tx.Query(`
 SELECT id, pid, process_type, command_line
 FROM process_instances
-WHERE disappeared_at_ms IS NULL`)
+WHERE host_id = ? AND disappeared_at_ms IS NULL`, hostID)
 	if err != nil {
 		return err
 	}

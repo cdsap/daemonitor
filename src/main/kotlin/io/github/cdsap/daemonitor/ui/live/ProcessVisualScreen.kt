@@ -54,7 +54,10 @@ fun ProcessVisualScreen(
     state: LiveUiState,
     visualState: VisualTimelineState = VisualTimelineState(),
     onTimeRange: (VisualTimeRange) -> Unit = {},
+    lifecycleState: ProcessLifecycleState = ProcessLifecycleState(),
+    onLoadLifecycle: (ProcessLifecycleFilter) -> Unit = {},
 ) {
+    var lifecycle by remember { mutableStateOf(false) }
     val latestState by rememberUpdatedState(state)
     // While this tab is composed (active), keep a 30s-refreshed snapshot for the chart panels.
     var panelState by remember { mutableStateOf(state) }
@@ -77,6 +80,14 @@ fun ProcessVisualScreen(
 
     Column(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         ScreenHeader("Process visualizer")
+        Row(Modifier.padding(horizontal = Space.lg), horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+            FilterChip(selected = !lifecycle, onClick = { lifecycle = false }, label = { Text("Resources") })
+            FilterChip(selected = lifecycle, onClick = { lifecycle = true }, label = { Text("Process lifecycles") })
+        }
+        if (lifecycle) {
+            ProcessLifecycleScreen(lifecycleState, onLoadLifecycle)
+            return@Column
+        }
         TimeRangeControl(visualState.range, onTimeRange)
         when {
             visualState.range == VisualTimeRange.LIVE && panelState.isLoading ->

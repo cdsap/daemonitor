@@ -137,10 +137,13 @@ internal fun DaemonitorContent(
                 },
                 visualContent = {
                     val visualState by service.visualTimelineViewModel.state.collectAsState()
+                    val lifecycleState by service.processLifecycleViewModel.state.collectAsState()
                     ProcessVisualScreen(
                         state = liveState,
                         visualState = visualState,
                         onTimeRange = service::setVisualTimeRange,
+                        lifecycleState = lifecycleState,
+                        onLoadLifecycle = service::loadProcessLifecycle,
                     )
                 },
                 historyContent = {

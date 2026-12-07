@@ -3,6 +3,10 @@ package io.github.cdsap.daemonitor
 import io.github.cdsap.daemonitor.application.DaemonBuildSource
 import io.github.cdsap.daemonitor.application.DaemonLogTailResult
 import io.github.cdsap.daemonitor.application.HostContextSource
+import io.github.cdsap.daemonitor.application.ProcessTimelineSource
+import io.github.cdsap.daemonitor.application.ProcessTimelineQuery
+import io.github.cdsap.daemonitor.ui.live.ProcessLifecycleViewModel
+import io.github.cdsap.daemonitor.ui.live.ProcessLifecycleFilter
 import io.github.cdsap.daemonitor.application.ObservationConnection
 import io.github.cdsap.daemonitor.application.PollMonitoring
 import io.github.cdsap.daemonitor.application.update.UpdateService
@@ -55,6 +59,7 @@ class WatcherService(
         if (connection?.isCurrent != false) return true
         liveViewModel.onConnectionInvalidated()
         visualTimelineViewModel.selectRange(VisualTimeRange.LIVE)
+        processLifecycleViewModel.invalidate()
         historyViewModel.onBuilds(emptyList())
         historyViewModel.onProjects(emptyList())
         return false
@@ -62,6 +67,30 @@ class WatcherService(
 
     val liveViewModel = LiveViewModel()
     val visualTimelineViewModel = VisualTimelineViewModel()
+    val processLifecycleViewModel = ProcessLifecycleViewModel()
+
+    fun loadProcessLifecycle(filter: ProcessLifecycleFilter) {
+        val request = processLifecycleViewModel.begin()
+        monitoringService.launchIo {
+            val result = runCatching {
+                val source = hostContextSource as? ProcessTimelineSource
+                    ?: error("Process lifecycles require a core with timeline support")
+                require(filter.durationMs in 1..ProcessTimelineQuery.MAX_WINDOW_MS)
+                val until = clock()
+                source.timeline(ProcessTimelineQuery(
+                    hostId = filter.hostId, sinceMs = until - filter.durationMs, untilMs = until,
+                    role = filter.role, ecosystem = filter.ecosystem, instanceId = filter.instanceId, sessionId = filter.sessionId,
+                ))
+            }
+            val failure = result.exceptionOrNull()
+            if (failure is CancellationException) throw failure
+            withContext(uiDispatcher) {
+                if (acceptConnection()) processLifecycleViewModel.complete(
+                    request, result.getOrNull(), failure?.message,
+                )
+            }
+        }
+    }
     val historyViewModel = HistoryViewModel()
 
     private val initialSettings = settingsService.load()
