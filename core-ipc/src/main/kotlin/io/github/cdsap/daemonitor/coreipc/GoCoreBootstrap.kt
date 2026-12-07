@@ -20,7 +20,7 @@ import kotlin.io.path.isRegularFile
 sealed class GoCorePreference {
     data object PreferGo : GoCorePreference()
     data object JvmCollector : GoCorePreference()
-    data class ExplicitSocket(val path: Path) : GoCorePreference()
+    data class ExplicitSocket(val path: Path, val transport: CoreTransport = CoreTransport.UNKNOWN) : GoCorePreference()
 }
 
 data class GoCoreResolveResult(
@@ -33,13 +33,12 @@ data class GoCoreResolveResult(
  * Resolve Go-core wiring for launch.
  *
  * - [GoCorePreference.JvmCollector] → empty wiring (JVM collector).
- * - [GoCorePreference.ExplicitSocket] → require that socket (start cored if binary found; else fail soft
- *   only when health never comes up — callers that need hard-fail can check [GoCoreWiring.processSource]).
+ * - [GoCorePreference.ExplicitSocket] → require that socket; unknown/SSH transports never start a local core.
  * - [GoCorePreference.PreferGo] → default app socket; start cored if needed; JVM fallback on failure.
  *
  * [retentionDays] is clamped with [RetentionPolicy.DEFAULT] and passed as `-retention` when starting
- * (or restarting) cored. When a healthy cored reports a different `retention_ms` (or omits it),
- * PreferGo/ExplicitSocket restarts that process so the user's Settings window is preserved.
+ * (or restarting) cored. Retention changes may restart only an explicitly local core with
+ * verified shared storage. Unverified/legacy connections never authorize local process actions.
  */
 fun resolveGoCore(
     preference: GoCorePreference,
@@ -65,6 +64,7 @@ fun resolveGoCore(
         is GoCorePreference.ExplicitSocket -> preference.path
         else -> defaultSocket
     }
+    val transport = (preference as? GoCorePreference.ExplicitSocket)?.transport ?: CoreTransport.LOCAL
     val requireCore = preference is GoCorePreference.ExplicitSocket
     val days = RetentionPolicy.DEFAULT.clamp(retentionDays)
     val expectedRetentionMs = days * RetentionPolicy.MILLIS_PER_DAY
@@ -73,26 +73,26 @@ fun resolveGoCore(
         val healthBody = runCatching { fetch(socket, "/v1/health") }.getOrNull()
         val health = healthBody?.let(GoCoreSnapshotParser::parseHealth)
         val actualRetentionMs = health?.retentionMs
-        if (actualRetentionMs == expectedRetentionMs) {
-            return GoCoreResolveResult(wireGoCore(socket, databasePath, defaultDatabase, fetch))
+        if (actualRetentionMs == expectedRetentionMs || !coreOwnsDatabase(databasePath, transport, health)) {
+            return GoCoreResolveResult(wireGoCore(socket, databasePath, defaultDatabase, fetch, transport))
         }
         error.println(
             "daemonitor-cored retention mismatch" +
                 " (running=${actualRetentionMs?.let { "${it}ms" } ?: "unknown"}," +
                 " settings=${days}d); restarting…",
         )
-        stopCore(socket, health?.pid)
+        stopCore(socket, null)
         waitForGoCoreStopped(socket, fetch, waitHealthyMs)
     }
 
-    val binary = findBinary()
+    val binary = if (transport == CoreTransport.LOCAL) findBinary() else null
     var started = false
     if (binary != null) {
         Files.createDirectories(socket.parent)
         error.println("Starting daemonitor-cored ($binary)…")
         started = startCore(binary, socket, databasePath, days)
         if (started && waitForGoCoreHealthy(socket, fetch, waitHealthyMs)) {
-            return GoCoreResolveResult(wireGoCore(socket, databasePath, defaultDatabase, fetch), startedCore = true)
+            return GoCoreResolveResult(wireGoCore(socket, databasePath, defaultDatabase, fetch, transport), startedCore = true)
         }
     }
 
@@ -102,7 +102,7 @@ fun resolveGoCore(
                 if (binary == null) " (daemonitor-cored binary not found)" else " (started but health check failed)",
         )
         // Still wire so poll surfaces GoCoreUnavailableException with a clear message.
-        return GoCoreResolveResult(wireGoCore(socket, databasePath, defaultDatabase, fetch), startedCore = started)
+        return GoCoreResolveResult(wireGoCore(socket, databasePath, defaultDatabase, fetch, transport), startedCore = started)
     }
 
     error.println(
@@ -222,24 +222,19 @@ internal fun startDaemonitorCored(
 /**
  * Stop a running `daemonitor-cored` for [socket].
  *
- * Prefers [pid] from `/v1/health` when present; otherwise matches process command lines that
- * include both `daemonitor-cored` and the socket path.
+ * Uses only local process command lines matching cored and the socket; peer PIDs are never used.
  */
-internal fun stopDaemonitorCored(socket: Path, pid: Long?): Boolean {
+internal fun stopDaemonitorCored(socket: Path, @Suppress("UNUSED_PARAMETER") pid: Long?): Boolean {
     var stopped = false
-    if (pid != null && pid > 0) {
-        ProcessHandle.of(pid).ifPresent { handle ->
-            handle.destroy()
-            stopped = true
-        }
-    }
     val socketAbs = socket.toAbsolutePath().toString()
     ProcessHandle.allProcesses().use { processes ->
         processes.forEach { handle ->
-            val cmd = handle.info().commandLine().orElseGet {
-                handle.info().command().orElse("")
+            val executable = handle.info().command().orElse("")
+            val args = handle.info().arguments().orElse(emptyArray())
+            val socketArgument = args.indices.any { index ->
+                args[index] == "-socket" && args.getOrNull(index + 1) == socketAbs
             }
-            if (cmd.contains("daemonitor-cored") && cmd.contains(socketAbs)) {
+            if (Path.of(executable.ifEmpty { "." }).fileName.toString() == daemonitorCoredBinaryName() && socketArgument) {
                 handle.destroy()
                 stopped = true
             }

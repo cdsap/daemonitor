@@ -15,23 +15,19 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 class ReadmeScreenshotsTest {
-    private val readme = Files.readString(Path.of("README.md"))
-
     @Test
-    fun `README screenshots are native-size PNGs with meaningful alt text`() {
-        val screenshots = mapOf(
-            "docs/images/live-monitor.png" to "Daemonitor Live monitor showing Gradle and Bazel processes, metrics, status badges, process details, and MCP status",
-            "docs/images/process-visual.png" to "Daemonitor Visual tab showing Memory/CPU/I/O metric modes, time-window controls, and per-process RSS with live heap and configured heap (-Xmx) timelines for Gradle and Bazel",
-            "docs/images/build-history.png" to "Daemonitor build history showing Gradle and Bazel rows with status and source tags, BEP source, agent attribution, metrics, and build details",
-        )
-
-        screenshots.forEach { (relativePath, altText) ->
+    fun `checked-in screenshots stay native-size PNGs`() {
+        // README points at the docs site and no longer embeds these images.
+        listOf(
+            "docs/images/live-monitor.png",
+            "docs/images/process-visual.png",
+            "docs/images/build-history.png",
+        ).forEach { relativePath ->
             val path = Path.of(relativePath)
             assertTrue(Files.isRegularFile(path), "$relativePath should be checked in")
             val image: BufferedImage = assertNotNull(ImageIO.read(path.toFile()), "$relativePath should be a readable image")
             assertEquals(1180, image.width)
             assertEquals(760, image.height)
-            assertTrue(readme.contains("![$altText]($relativePath)"), "$relativePath should be embedded with meaningful alt text")
         }
 
         val tui = Path.of("docs/images/cli-monitor.png")
@@ -39,11 +35,6 @@ class ReadmeScreenshotsTest {
         val tuiImage: BufferedImage = assertNotNull(ImageIO.read(tui.toFile()), "TUI screenshot should be readable")
         assertEquals(860, tuiImage.width)
         assertEquals(466, tuiImage.height)
-        assertTrue(
-            readme.contains(
-                "![Daemonitor CLI process table showing Gradle and Bazel processes with RSS, CPU, and uptime](docs/images/cli-monitor.png)",
-            ),
-        )
     }
 
     @Test

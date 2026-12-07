@@ -165,7 +165,13 @@ class ProcessVisualScreenUiTest {
                 coreSocket = directory,
                 databasePath = directory.resolve("watcher.db"),
                 defaultDatabase = directory.resolve("watcher.db"),
-                fetch = { _, endpoint -> if (endpoint == "/v1/health") "{}" else json },
+                fetch = { _, endpoint ->
+                    if (endpoint == "/v1/health") {
+                        """{"host_id":"fixture-host","core_instance_id":"fixture-instance","storage_id":"fixture-storage"}"""
+                    } else {
+                        json
+                    }
+                },
             ).processSource!!
             (Json.parse(json) as JsonObject).long("sampled_at_ms")!! to source.currentProcesses()
         }

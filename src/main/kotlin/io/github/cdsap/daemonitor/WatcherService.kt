@@ -3,6 +3,7 @@ package io.github.cdsap.daemonitor
 import io.github.cdsap.daemonitor.application.DaemonBuildSource
 import io.github.cdsap.daemonitor.application.DaemonLogTailResult
 import io.github.cdsap.daemonitor.application.HostContextSource
+import io.github.cdsap.daemonitor.application.ObservationConnection
 import io.github.cdsap.daemonitor.application.PollMonitoring
 import io.github.cdsap.daemonitor.application.update.UpdateService
 import io.github.cdsap.daemonitor.domain.model.GradleProcess
@@ -47,6 +48,18 @@ class WatcherService(
     private val daemonBuildSource: DaemonBuildSource? = null,
     private val processSampleRepository: RetainedProcessSampleRepository? = null,
 ) {
+    private val connection get() = hostContextSource as? ObservationConnection
+
+    /** Reject all publications from an invalidated connection, including already queued results. */
+    private fun acceptConnection(): Boolean {
+        if (connection?.isCurrent != false) return true
+        liveViewModel.onConnectionInvalidated()
+        visualTimelineViewModel.selectRange(VisualTimeRange.LIVE)
+        historyViewModel.onBuilds(emptyList())
+        historyViewModel.onProjects(emptyList())
+        return false
+    }
+
     val liveViewModel = LiveViewModel()
     val visualTimelineViewModel = VisualTimelineViewModel()
     val historyViewModel = HistoryViewModel()
@@ -137,6 +150,7 @@ class WatcherService(
         val builds = historyService.history()
         val projects = historyService.projects()
         withContext(uiDispatcher) {
+            if (!acceptConnection()) return@withContext
             historyViewModel.onBuilds(builds)
             historyViewModel.onProjects(projects)
         }
@@ -146,6 +160,7 @@ class WatcherService(
         val result = monitoringService.poll()
         val selectedTail = selectedDaemonTail(result)
         withContext(uiDispatcher) {
+            if (!acceptConnection()) return@withContext
             liveViewModel.onPoll(result.processes, selectedTail, result.daemonLogs)
         }
         if (result.buildsChanged) {
@@ -159,6 +174,7 @@ class WatcherService(
             onResult = { result ->
                 val selectedTail = selectedDaemonTail(result)
                 withContext(uiDispatcher) {
+                    if (!acceptConnection()) return@withContext
                     liveViewModel.onPoll(result.processes, selectedTail, result.daemonLogs)
                 }
                 if (result.buildsChanged) {
@@ -169,6 +185,7 @@ class WatcherService(
             onFailure = { error ->
                 val errorType = error::class.simpleName ?: "UnknownError"
                 withContext(uiDispatcher) {
+                    acceptConnection()
                     liveViewModel.onPollFailure(clock(), errorType)
                 }
             },
@@ -176,6 +193,7 @@ class WatcherService(
     }
 
     fun select(pid: Long) {
+        if (!acceptConnection()) return
         val source = hostContextSource
         val generation = liveViewModel.select(pid, source != null) ?: return
         val process = (liveViewModel.state.value.detail as? DetailState.Selected)?.process?.takeIf { it.pid == pid } ?: return
@@ -184,13 +202,14 @@ class WatcherService(
         if (source != null) {
             monitoringService.launchIo {
                 val result = try { ContextState.Loaded(source.capabilities()) } catch (e: CancellationException) { throw e } catch (_: Exception) { ContextState.Error }
-                withContext(uiDispatcher) { liveViewModel.onCapabilities(generation, result) }
+                withContext(uiDispatcher) { if (acceptConnection()) liveViewModel.onCapabilities(generation, result) }
             }
             monitoringService.launchIo {
                 while (isActive) {
                     if (!withContext(uiDispatcher) { liveViewModel.isContextSelection(generation) }) break
                     val result = try { ContextState.Loaded(source.host()) } catch (e: CancellationException) { throw e } catch (_: Exception) { ContextState.Error }
                     val active = withContext(uiDispatcher) {
+                        if (!acceptConnection()) return@withContext false
                         liveViewModel.onHost(generation, result)
                         liveViewModel.isContextSelection(generation)
                     }
@@ -203,7 +222,7 @@ class WatcherService(
         monitoringService.launchIo {
             val tail = runtime.tailFor(listOfNotNull(selectedLog), pid)
             withContext(uiDispatcher) {
-                if (liveViewModel.isContextSelection(generation) && liveViewModel.state.value.daemonLog == selectedLog) {
+                if (acceptConnection() && liveViewModel.isContextSelection(generation) && liveViewModel.state.value.daemonLog == selectedLog) {
                     liveViewModel.onTail(pid, tail)
                 }
             }
@@ -229,7 +248,7 @@ class WatcherService(
                 if (e is CancellationException) throw e
                 null
             }
-            withContext(uiDispatcher) { liveViewModel.onRecentBuilds(generation, process, builds) }
+            withContext(uiDispatcher) { if (acceptConnection()) liveViewModel.onRecentBuilds(generation, process, builds) }
         }
     }
 
@@ -245,6 +264,7 @@ class WatcherService(
                 emptyList()
             }
             withContext(uiDispatcher) {
+                if (!acceptConnection()) return@withContext
                 visualTimelineViewModel.onSamples(request, range, samples)
             }
         }
@@ -275,10 +295,12 @@ class WatcherService(
             uiDispatcher: CoroutineDispatcher = Dispatchers.Main,
             ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
             daemonBuildSource: DaemonBuildSource? = null,
+            hostContextSource: HostContextSource? = null,
             processSampleRepository: RetainedProcessSampleRepository? = null,
         ): WatcherService {
             return WatcherService(
                 runtime = runtime,
+                hostContextSource = hostContextSource,
                 historyService = HistoryService(buildRepository),
                 settingsService = SettingsService(settingsRepository, retentionRepository, clock),
                 mcpController = McpServiceController.create(mcpServerFactory),

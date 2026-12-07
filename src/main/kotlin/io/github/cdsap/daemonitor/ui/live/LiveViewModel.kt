@@ -144,6 +144,13 @@ class LiveViewModel(
         _state.value = _state.value.copy(recentBuilds = builds?.let { RecentBuildsState.Loaded(it) } ?: RecentBuildsState.Unavailable)
     }
 
+    /** Invalidate selection tokens and all cached peer data together. */
+    fun onConnectionInvalidated() {
+        selectionVersion++
+        daemonLogs = emptyList()
+        _state.value = LiveUiState(isLoading = false)
+    }
+
     fun clearSelection() {
         selectionVersion++
         _state.value = _state.value.copy(

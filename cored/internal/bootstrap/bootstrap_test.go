@@ -111,8 +111,8 @@ func TestConnectWrapsErrorsAndUsesCustomStderr(t *testing.T) {
 	startErr := errors.New("boom")
 	var stderr bytes.Buffer
 	_, err := Connect(context.Background(), Options{
-		Socket:     sock,
-		Autostart:  true,
+		Socket:    sock,
+		Autostart: true, Transport: LocalTransport,
 		FindBinary: func() (string, error) { return "/fake/daemonitor-cored", nil },
 		StartCore:  func(string, string, string) error { return startErr },
 		Stderr:     &stderr,
@@ -127,8 +127,8 @@ func TestConnectWrapsErrorsAndUsesCustomStderr(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	_, err = Connect(ctx, Options{
-		Socket:     sock,
-		Autostart:  true,
+		Socket:    sock,
+		Autostart: true, Transport: LocalTransport,
 		Wait:       time.Second,
 		FindBinary: func() (string, error) { return "/fake/daemonitor-cored", nil },
 		StartCore:  func(string, string, string) error { return nil },
@@ -164,7 +164,7 @@ func TestConnectAutostartsConfiguredRuntime(t *testing.T) {
 	})
 	var stderr bytes.Buffer
 	res, err := Connect(ctx, Options{
-		Socket: cfg.SocketPath, DBPath: cfg.DBPath, Autostart: true, Wait: time.Second,
+		Socket: cfg.SocketPath, DBPath: cfg.DBPath, Transport: LocalTransport, Autostart: true, Wait: time.Second,
 		FindBinary: func() (string, error) { return "packaged-core", nil },
 		StartCore: func(binary, socket, db string) error {
 			if binary != "packaged-core" || socket != cfg.SocketPath || db != cfg.DBPath {
@@ -191,4 +191,18 @@ func TestConnectAutostartsConfiguredRuntime(t *testing.T) {
 		t.Fatalf("health=%+v err=%v", h, err)
 	}
 	res.Client.HTTP.CloseIdleConnections()
+}
+
+func TestForwardedAndUnknownConnectionsNeverAutostart(t *testing.T) {
+	for _, transport := range []Transport{UnknownTransport, SSHTransport} {
+		calls := 0
+		_, err := Connect(context.Background(), Options{
+			Socket: ipctest.TempEndpoint(t, "forwarded-missing"), Transport: transport, Autostart: true,
+			FindBinary: func() (string, error) { calls++; return "core", nil },
+			StartCore:  func(string, string, string) error { calls++; return nil },
+		})
+		if err == nil || calls != 0 {
+			t.Fatalf("transport=%v calls=%d err=%v", transport, calls, err)
+		}
+	}
 }
