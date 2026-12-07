@@ -199,6 +199,7 @@ func (s *Service) RefreshHost(ctx context.Context) {
 }
 
 type View struct {
+	HostID                         string
 	Snapshot                       model.Snapshot
 	Host                           telemetry.HostMetrics
 	HostAt                         time.Time
@@ -211,7 +212,7 @@ type View struct {
 func (s *Service) Current() View {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return View{Snapshot: clone(s.last), Host: clone(s.lastHost), HostAt: s.lastHostAt,
+	return View{HostID: s.config.HostID, Snapshot: clone(s.last), Host: clone(s.lastHost), HostAt: s.lastHostAt,
 		LastPersistedAtMs: s.lastPersistedAtMs, PersistenceError: s.persistenceError,
 		ProcessReady:     s.last.SampledAtMs > 0,
 		PersistenceReady: s.last.SampledAtMs > 0 && s.lastPersistedAtMs >= s.last.SampledAtMs && s.persistenceError == ""}

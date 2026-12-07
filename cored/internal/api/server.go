@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/cdsap/daemonitor/cored/internal/analysis"
 	"github.com/cdsap/daemonitor/cored/internal/bazelprofile"
 	"github.com/cdsap/daemonitor/cored/internal/bep"
 	"github.com/cdsap/daemonitor/cored/internal/buildinfo"
@@ -493,8 +494,11 @@ func (s *Server) handleHost(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleProcesses(w http.ResponseWriter, _ *http.Request) {
-	snap := s.monitoringService().Current().Snapshot
-	writeJSON(w, snap)
+	view := s.monitoringService().Current()
+	writeJSON(w, struct {
+		model.Snapshot
+		HostContext analysis.LiveHostContext `json:"host_context"`
+	}{view.Snapshot, analysis.CorrelateLiveHost(view.HostID, view.Snapshot, time.Now().UnixMilli())})
 }
 
 func (s *Server) handleHistory(w http.ResponseWriter, r *http.Request) {
