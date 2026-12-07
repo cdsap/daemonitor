@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"sync"
 	"testing"
 	"time"
 
@@ -59,7 +60,10 @@ func TestJVMFlagsFailuresPreserveProcessMetrics(t *testing.T) {
 	for _, failure := range []string{"permission denied", "no such process", "attach disabled", "missing tool", "timeout"} {
 		t.Run(failure, func(t *testing.T) {
 			p := heap.NewProber()
-			p.Timeout = time.Millisecond
+			// The budget has to cover process revalidation on a slow CI host.
+			// One millisecond expires before GC.heap_info runs, so a flags
+			// timeout looks like a lost heap sample.
+			p.Timeout = 2 * time.Second
 			p.LookPath = func(string) (string, error) { return "jcmd", nil }
 			p.Runner = func(ctx context.Context, _ string, args ...string) (string, error) {
 				if len(args) > 1 && args[1] == "GC.heap_info" {
@@ -88,4 +92,22 @@ func TestJVMFlagsFailuresPreserveProcessMetrics(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestSameUIDConcurrentReadsStayConsistent(t *testing.T) {
+	proc, err := process.NewProcess(int32(os.Getpid()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	for i := 0; i < 32; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if !sameUID(context.Background(), proc) {
+				t.Error("concurrent same-uid read denied the current process")
+			}
+		}()
+	}
+	wg.Wait()
 }
