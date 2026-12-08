@@ -100,6 +100,69 @@ class LiveProcessGroupingTest {
     }
 
     @Test
+    fun `xcode roots sum measured footprints and retain process counters`() {
+        for (type in listOf(ProcessType.XCODE_BUILD_SERVICE, ProcessType.XCODE_BUILD)) {
+            val root = process(700, 1, type, rss = 100, cpu = 2.0).copy(
+                physicalFootprintBytes = 1_000,
+                peakResidentBytes = 2_000,
+                diskReadBytes = 3_000,
+                diskWriteBytes = 4_000,
+            )
+            val child = process(701, root.pid, ProcessType.XCODE_COMPILER, rss = 20, cpu = 3.0).copy(
+                physicalFootprintBytes = 500,
+                peakResidentBytes = 6_000,
+                diskReadBytes = 7_000,
+                diskWriteBytes = 8_000,
+            )
+            val grandchild = process(702, child.pid, ProcessType.XCODE_COMPILER, rss = 10, cpu = null)
+            val measuredGrandchild = process(703, child.pid, ProcessType.XCODE_COMPILER, rss = 5, cpu = 1.0)
+                .copy(physicalFootprintBytes = 250)
+            val unrelated = process(710, 1, ProcessType.XCODE_COMPILER).copy(physicalFootprintBytes = 9_000)
+
+            val rows = groupedLiveProcessRows(listOf(root, child, grandchild, measuredGrandchild, unrelated))
+
+            assertEquals(listOf(700L, 701L, 702L, 703L, 710L), rows.map { it.targetPid })
+            assertEquals(listOf(0, 1, 2, 2, 0), rows.map { it.depth })
+            assertEquals(3, rows.first().groupChildCount)
+            assertEquals(
+                root.copy(rssMemoryMb = 135, cpuPercent = 6.0, physicalFootprintBytes = 1_750),
+                rows.first().process,
+            )
+            assertEquals(listOf(child, grandchild, measuredGrandchild, unrelated), rows.drop(1).map { it.process })
+        }
+    }
+
+    @Test
+    fun `xcode footprint sums preserve unavailable and measured zero values`() {
+        for (type in listOf(ProcessType.XCODE_BUILD_SERVICE, ProcessType.XCODE_BUILD)) {
+            val root = process(700, 1, type)
+            val child = process(701, root.pid, ProcessType.XCODE_COMPILER)
+            for (footprint in listOf(null, 0L, 500L)) {
+                val measuredChild = child.copy(physicalFootprintBytes = footprint)
+                val rows = groupedLiveProcessRows(listOf(root, measuredChild))
+                assertEquals(footprint, rows.first().process.physicalFootprintBytes)
+                assertEquals(measuredChild, rows[1].process)
+            }
+            val measuredRoot = root.copy(physicalFootprintBytes = 1_000)
+            val rows = groupedLiveProcessRows(listOf(measuredRoot, child))
+            assertEquals(1_000L, rows.first().process.physicalFootprintBytes)
+            assertEquals(child, rows[1].process)
+            assertEquals(measuredRoot, groupedLiveProcessRows(listOf(measuredRoot)).single().process)
+        }
+    }
+
+    @Test
+    fun `non xcode roots keep their own footprint`() {
+        for (type in listOf(ProcessType.GRADLE_DAEMON, ProcessType.BAZEL_SERVER)) {
+            val root = process(700, 1, type).copy(physicalFootprintBytes = 1_000)
+            val child = process(701, root.pid, ProcessType.JAVA_GRADLE_RELATED).copy(physicalFootprintBytes = 500)
+            val rows = groupedLiveProcessRows(listOf(root, child))
+            assertEquals(1_000L, rows.first().process.physicalFootprintBytes)
+            assertEquals(child, rows[1].process)
+        }
+    }
+
+    @Test
     fun `xcodebuild roots preserve targets without adopting shared or orphan processes`() {
         val a = process(700, 1, ProcessType.XCODE_BUILD)
         val b = process(710, 1, ProcessType.XCODE_BUILD)
