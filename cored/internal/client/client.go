@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/cdsap/daemonitor/cored/internal/analysis"
 	"github.com/cdsap/daemonitor/cored/internal/builds"
 	"github.com/cdsap/daemonitor/cored/internal/ipc"
 	"github.com/cdsap/daemonitor/cored/internal/logs"
@@ -158,6 +159,34 @@ func (c *Client) Lifecycle(ctx context.Context, query LifecycleQuery) (model.Lif
 	var lanes model.Lifecycle
 	err := c.getJSON(ctx, "/v1/lifecycle?"+params.Encode(), &lanes)
 	return lanes, err
+}
+
+// DiagnosticsQuery is one complete incarnation selector for GET /v1/diagnostics.
+type DiagnosticsQuery struct {
+	HostID       string
+	PID          int32
+	CreateTimeMs int64
+	SinceMs      int64
+	UntilMs      int64
+	Limit        int
+}
+
+// Diagnostics fetches rule assessments. An empty list means no rules ran.
+func (c *Client) Diagnostics(ctx context.Context, query DiagnosticsQuery) (analysis.DiagnosticsResponse, error) {
+	params := url.Values{}
+	params.Set("schema_version", strconv.Itoa(analysis.EvidenceSchemaVersion))
+	params.Set("host_id", query.HostID)
+	params.Set("pid", strconv.FormatInt(int64(query.PID), 10))
+	params.Set("create_time_ms", strconv.FormatInt(query.CreateTimeMs, 10))
+	params.Set("since_ms", strconv.FormatInt(query.SinceMs, 10))
+	params.Set("until_ms", strconv.FormatInt(query.UntilMs, 10))
+	params.Set("limit", strconv.Itoa(query.Limit))
+	var report analysis.DiagnosticsResponse
+	err := c.getJSON(ctx, "/v1/diagnostics?"+params.Encode(), &report)
+	if report.Diagnostics == nil {
+		report.Diagnostics = []analysis.Diagnostic{}
+	}
+	return report, err
 }
 
 // Events fetches lifecycle events at or after sinceMs.
