@@ -43,3 +43,15 @@ Daemonitor identifies each process incarnation by **host id + PID + OS create ti
 ```
 
 CPU percent priors in `poll.Collector` are keyed by `(pid, create_time_ms)`, matching heap probe cache identity.
+
+## Timeline
+
+`GET /v1/lifecycle` returns one lane per incarnation. The lane key is `host_id + pid + create_time_ms`. PID reuse and a different host stay on separate lanes.
+
+`create_time_ms` is the OS start. `first_observed_ms` is the first poll that saw the process. `disappearance_detected_at_ms` is the poll that noticed an absence. `exit_time_ms` is always null. A gap between samples is `unknown`; a process that was never observed is omitted.
+
+Required query parameters, each exactly once: `schema_version=1`, `host_id`, `since_ms`, `until_ms`, `limit` (1–500). Optional: `pid`, `create_time_ms`, `process_type`, `ecosystem`, `session`. The window is at most 7 days. More lanes than `limit` is an error.
+
+A process linked to more than one session is `ambiguous`. Disappearance detection is scoped to the host being observed, so one host's poll does not retire another host's lanes.
+
+`daemonitor-cli lifecycle` prints the same lanes for the connected core's host. Desktop and TUI lane drawing stays with the diagnostics clients.

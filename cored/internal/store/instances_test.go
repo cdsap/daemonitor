@@ -117,6 +117,41 @@ func TestResurrectionDoesNotReemitFirstObserved(t *testing.T) {
 	}
 }
 
+func TestDisappearanceIsScopedToHost(t *testing.T) {
+	s, err := store.Open(filepath.Join(t.TempDir(), "hosts.sqlite"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+
+	alive := func(pid int32) []model.Process {
+		return []model.Process{{PID: pid, Type: "GRADLE_DAEMON", CommandLine: "java", StartTimeMs: 10}}
+	}
+	if err := s.ObserveProcesses("host-a", 100, alive(1)); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ObserveProcesses("host-b", 100, alive(2)); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ObserveProcesses("host-b", 200, nil); err != nil {
+		t.Fatal(err)
+	}
+	lanes, err := s.LifecycleLanes(store.LifecycleFilter{HostID: "host-a", SinceMs: 1, UntilMs: 1000, Limit: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(lanes) != 1 || lanes[0].PID != 1 || lanes[0].State != "active" {
+		t.Fatalf("host-a lanes=%+v", lanes)
+	}
+	other, err := s.LifecycleLanes(store.LifecycleFilter{HostID: "host-b", SinceMs: 1, UntilMs: 1000, Limit: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(other) != 1 || other[0].State != "disappeared" || other[0].ExitTimeMs != nil {
+		t.Fatalf("host-b lanes=%+v", other)
+	}
+}
+
 func TestSkipUnknownCreateTime(t *testing.T) {
 	s, err := store.Open(filepath.Join(t.TempDir(), "nocreate.sqlite"))
 	if err != nil {

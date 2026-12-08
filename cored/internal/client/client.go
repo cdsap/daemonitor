@@ -134,6 +134,47 @@ func (c *Client) HistoryFiltered(ctx context.Context, query HistoryQuery) (model
 	return hist, err
 }
 
+// LifecycleQuery selects incarnation lanes from GET /v1/lifecycle.
+type LifecycleQuery struct {
+	HostID       string
+	SinceMs      int64
+	UntilMs      int64
+	Limit        int
+	PID          int64
+	CreateTimeMs int64
+	ProcessType  string
+	Ecosystem    string
+	SessionID    string
+}
+
+// Lifecycle fetches incarnation lanes for one host and window.
+func (c *Client) Lifecycle(ctx context.Context, query LifecycleQuery) (model.Lifecycle, error) {
+	params := url.Values{}
+	params.Set("schema_version", strconv.Itoa(model.LifecycleSchemaVersion))
+	params.Set("host_id", query.HostID)
+	params.Set("since_ms", strconv.FormatInt(query.SinceMs, 10))
+	params.Set("until_ms", strconv.FormatInt(query.UntilMs, 10))
+	params.Set("limit", strconv.Itoa(query.Limit))
+	if query.PID > 0 {
+		params.Set("pid", strconv.FormatInt(query.PID, 10))
+	}
+	if query.CreateTimeMs > 0 {
+		params.Set("create_time_ms", strconv.FormatInt(query.CreateTimeMs, 10))
+	}
+	if query.ProcessType != "" {
+		params.Set("process_type", query.ProcessType)
+	}
+	if query.Ecosystem != "" {
+		params.Set("ecosystem", query.Ecosystem)
+	}
+	if query.SessionID != "" {
+		params.Set("session", query.SessionID)
+	}
+	var lanes model.Lifecycle
+	err := c.getJSON(ctx, "/v1/lifecycle?"+params.Encode(), &lanes)
+	return lanes, err
+}
+
 // Events fetches lifecycle events at or after sinceMs.
 func (c *Client) Events(ctx context.Context, sinceMs int64, limit int) (model.Events, error) {
 	path := "/v1/events?since_ms=" + strconv.FormatInt(sinceMs, 10) +

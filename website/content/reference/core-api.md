@@ -20,6 +20,7 @@
 | `GET` | `/v1/processes/history` | Stable | Retained historical process samples (`since_ms`, `limit`, `type`, `pid`) |
 | `GET` | `/v1/processes/jvm-flags` | Internal | Inspect JVM flags for monitored JVM processes |
 | `GET` | `/v1/events` | Stable | Process lifecycle events (`since_ms`, `limit`) |
+| `GET` | `/v1/lifecycle` | Stable | Incarnation lanes for one host (`schema_version`, `host_id`, `since_ms`, `until_ms`, `limit`; optional `pid`, `create_time_ms`, `process_type`, `ecosystem`, `session`). Exit time is always null |
 | `GET` | `/v1/daemon-logs` | Internal | Discovered Gradle daemon `.out.log` files |
 | `GET` | `/v1/daemon-logs/{pid}/tail` | Internal | Redacted tail lines and parsed events for a daemon PID (`400`/`404` on invalid/missing PID) |
 | `GET` | `/v1/builds` | Stable | Correlated build history (`limit`, `pid`, `start_time_ms`, `daemon_pid`, `daemon_identity`, `project`, `status`, `since_ms`, `include_logs`) |
@@ -34,6 +35,7 @@
 
 - **`/v1/processes/history`**: `since_ms` (default `now - 15m`), `limit` (default `100`, max `5000`), `type`, `pid`.
 - **`/v1/events`**: `since_ms` (default `0`), `limit` (default `100`, max `5000`).
+- **`/v1/lifecycle`**: `schema_version=1`, `host_id`, `since_ms`, `until_ms`, and `limit` (`1`–`500`) are each required once. The window is at most 7 days. More lanes than `limit` is `400`.
 - **`/v1/builds`**: `limit` (default `100`, max `5000`), `pid` + `start_time_ms` (daemon-scoped), `project`, `status`, `since_ms`, `include_logs=true`.
 
 ## Example: querying `/v1/health` over Unix socket
