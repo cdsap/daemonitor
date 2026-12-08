@@ -10,11 +10,20 @@ import (
 
 	"github.com/cdsap/daemonitor/cored/internal/app"
 	"github.com/cdsap/daemonitor/cored/internal/buildinfo"
+	"github.com/cdsap/daemonitor/cored/internal/client"
 	"github.com/cdsap/daemonitor/cored/internal/ipc"
+	"github.com/cdsap/daemonitor/cored/internal/remote"
 	"github.com/cdsap/daemonitor/cored/internal/runtimeconfig"
 )
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "remote-bridge" {
+		if err := runRemoteBridge(); err != nil {
+			fmt.Fprintf(os.Stderr, "daemonitor-cored: %v\n", err)
+			os.Exit(1)
+		}
+		return
+	}
 	cfg := runtimeconfig.Default()
 	flag.StringVar(&cfg.SocketPath, "socket", cfg.SocketPath, "Local IPC endpoint (Unix socket path or Windows named pipe)")
 	flag.StringVar(&cfg.DBPath, "db", cfg.DBPath, "SQLite database path (defaults to app watcher.db)")
@@ -44,4 +53,25 @@ func main() {
 		fmt.Fprintf(os.Stderr, "daemonitor-cored: %v\n", err)
 		os.Exit(1)
 	}
+}
+
+func runRemoteBridge() error {
+	cfg := runtimeconfig.Default()
+	fs := flag.NewFlagSet("remote-bridge", flag.ContinueOnError)
+	fs.StringVar(&cfg.SocketPath, "socket", cfg.SocketPath, "local IPC endpoint")
+	fs.StringVar(&cfg.DBPath, "db", cfg.DBPath, "local SQLite database used to pin core identity")
+	if err := fs.Parse(os.Args[2:]); err != nil {
+		return err
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	c := client.New(cfg.SocketPath)
+	health, err := c.Health(ctx)
+	if err != nil {
+		return err
+	}
+	if err := c.Bind(health, cfg.DBPath); err != nil {
+		return err
+	}
+	return remote.Serve(ctx, os.Stdin, os.Stdout, c.Get)
 }
