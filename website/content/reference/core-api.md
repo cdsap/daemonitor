@@ -20,7 +20,7 @@
 | `GET` | `/v1/processes/history` | Stable | Retained historical process samples (`since_ms`, `limit`, `type`, `pid`) |
 | `GET` | `/v1/processes/jvm-flags` | Internal | Inspect JVM flags for monitored JVM processes |
 | `GET` | `/v1/events` | Stable | Process lifecycle events (`since_ms`, `limit`) |
-| `GET` | `/v1/lifecycle` | Stable | Incarnation lanes for one host (`schema_version`, `host_id`, `since_ms`, `until_ms`, `limit`; optional `pid`, `create_time_ms`, `process_type`, `ecosystem`, `session`). Exit time is always null |
+| `GET` | `/v1/lifecycle` | Stable | Incarnation lanes for one host (`schema_version`, `host_id`, `since_ms`, `until_ms`, `limit`; optional `pid`, `create_time_ms`, `process_type`, `ecosystem`, `session`). Timestamps are the core clock. Exit time is always null |
 | `GET` | `/v1/diagnostics` | Stable | Rule assessments for one incarnation (`schema_version`, `host_id`, `pid`, `create_time_ms`, `since_ms`, `until_ms`, `limit`). An empty `diagnostics` list means no rules ran |
 | `GET` | `/v1/daemon-logs` | Internal | Discovered Gradle daemon `.out.log` files |
 | `GET` | `/v1/daemon-logs/{pid}/tail` | Internal | Redacted tail lines and parsed events for a daemon PID (`400`/`404` on invalid/missing PID) |

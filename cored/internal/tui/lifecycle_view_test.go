@@ -62,3 +62,40 @@ func TestLifecycleDetailLinesKeepExitUnknownAndLanesSeparate(t *testing.T) {
 		t.Fatalf("empty=%s", empty)
 	}
 }
+
+func TestLifecycleDetailLinesKeepCoreClockTimestamps(t *testing.T) {
+	gone := int64(4102444815000)
+	exit := int64(424242)
+	text := strings.Join(lifecycleDetailLines(Model{
+		detailLifecycleLoaded: true,
+		detailLifecycle: model.Lifecycle{
+			Lanes: []model.LifecycleLane{{
+				ProcessInstanceID:         "host-a:7:4102444800000",
+				HostID:                    "host-a",
+				PID:                       7,
+				CreateTimeMs:              4102444800000,
+				FirstObservedMs:           4102444805000,
+				LastObservedMs:            4102444810000,
+				State:                     "disappeared",
+				DisappearanceDetectedAtMs: &gone,
+				ExitTimeMs:                &exit,
+				Association:               "none",
+			}},
+		},
+	}), "\n")
+	for _, want := range []string{
+		"4102444800000",
+		"4102444805000",
+		"4102444810000",
+		"4102444815000 (missed poll, not an exit)",
+		"Exit time",
+		"unknown",
+	} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("missing %q in %s", want, text)
+		}
+	}
+	if strings.Contains(text, "424242") {
+		t.Fatalf("client replaced the core clock with an exit time: %s", text)
+	}
+}
