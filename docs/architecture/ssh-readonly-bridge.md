@@ -60,4 +60,4 @@ Session open and close, observation-session routes, and any other path are rejec
 
 ## What this change does not prove
 
-This change does not open a live SSH session from macOS to Linux. Support for a real host pair still needs that run, recorded on the issue. Windows SSH stays out of scope. The bridge does not install, start, or stop a remote core, and it does not listen on a public port.
+This change does not open a live SSH session from macOS to Linux. The checks that can run in one process, and the gaps that still need two real hosts, are recorded in `ssh-real-host-evidence.md`. Windows SSH stays out of scope. The bridge does not install, start, or stop a remote core, and it does not listen on a public port.
