@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/cdsap/daemonitor/cored/internal/analysis"
@@ -422,6 +423,31 @@ func (c *Client) postJSONRaw(ctx context.Context, path string, body any, dest an
 		return nil
 	}
 	return json.NewDecoder(resp.Body).Decode(dest)
+}
+
+// Get forwards one allowlisted bridge read. The caller must already have rejected every other method and path.
+func (c *Client) Get(ctx context.Context, method, path string) (int, []byte, error) {
+	if method != http.MethodGet || !strings.HasPrefix(path, "/v1/") {
+		return 0, nil, fmt.Errorf("method or path is not allowed")
+	}
+	if err := c.verifyIdentity(ctx); err != nil {
+		return 0, nil, err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://daemonitor"+path, nil)
+	if err != nil {
+		return 0, nil, err
+	}
+	c.setIdentityHeader(req)
+	resp, err := c.HTTP.Do(req)
+	if err != nil {
+		return 0, nil, err
+	}
+	defer resp.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(resp.Body, (1<<20)+1))
+	if err != nil {
+		return 0, nil, err
+	}
+	return resp.StatusCode, body, nil
 }
 
 func (c *Client) getJSON(ctx context.Context, path string, dest any) error {
