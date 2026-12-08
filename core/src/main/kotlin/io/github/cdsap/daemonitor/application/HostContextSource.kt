@@ -6,6 +6,27 @@ import io.github.cdsap.daemonitor.domain.model.PlatformMetric
 interface HostContextSource {
     fun host(): HostContext
     fun capabilities(): List<MetricCapability>
+
+    /**
+     * Diagnostic assessments for one incarnation.
+     * The JVM collector leaves this unavailable; it does not invent rule results.
+     */
+    fun diagnostics(pid: Long, createTimeMs: Long, sinceMs: Long, untilMs: Long): DiagnosticReport =
+        DiagnosticReport.Unavailable
+}
+
+/** One rule result from GET /v1/diagnostics. An empty ready list means no rules ran. */
+data class ProcessDiagnostic(
+    val ruleId: String,
+    val assessment: String,
+    val severity: String,
+    val explanation: String,
+    val limitations: List<String>,
+)
+
+sealed interface DiagnosticReport {
+    data object Unavailable : DiagnosticReport
+    data class Ready(val rules: List<ProcessDiagnostic>) : DiagnosticReport
 }
 
 data class HostContext(

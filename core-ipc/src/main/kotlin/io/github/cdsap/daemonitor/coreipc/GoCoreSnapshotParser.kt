@@ -2,6 +2,7 @@ package io.github.cdsap.daemonitor.coreipc
 
 import io.github.cdsap.daemonitor.application.DaemonLog
 import io.github.cdsap.daemonitor.application.HostContext
+import io.github.cdsap.daemonitor.application.ProcessDiagnostic
 import io.github.cdsap.daemonitor.domain.model.PlatformMetric
 import io.github.cdsap.daemonitor.domain.model.ResourceConstraints
 import io.github.cdsap.daemonitor.application.MetricCapability
@@ -26,6 +27,21 @@ import io.github.cdsap.daemonitor.json.JsonString
 import java.nio.file.Path
 
 internal object GoCoreSnapshotParser {
+    fun parseDiagnostics(json: String): List<ProcessDiagnostic> {
+        val root = Json.parse(json) as JsonObject
+        val items = root.array("diagnostics") ?: error("diagnostics payload has no diagnostics list")
+        return items.values.map { item ->
+            val obj = item as JsonObject
+            ProcessDiagnostic(
+                ruleId = obj.string("rule_id").orEmpty(),
+                assessment = obj.string("assessment").orEmpty(),
+                severity = obj.string("severity").orEmpty(),
+                explanation = obj.string("explanation").orEmpty(),
+                limitations = obj.array("limitations")?.values?.mapNotNull { (it as? JsonString)?.value }.orEmpty(),
+            )
+        }
+    }
+
     fun parseHost(json: String): HostContext {
         val root = Json.parse(json) as JsonObject
         fun metric(name: String): JsonObject? =

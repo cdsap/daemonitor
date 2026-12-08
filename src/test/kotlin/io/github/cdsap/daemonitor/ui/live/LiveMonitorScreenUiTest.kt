@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import io.github.cdsap.daemonitor.domain.LiveMetricLabels
 import io.github.cdsap.daemonitor.domain.displayProjectLabel
 import io.github.cdsap.daemonitor.application.DaemonLog
+import io.github.cdsap.daemonitor.application.ProcessDiagnostic
 import java.nio.file.Path
 import io.github.cdsap.daemonitor.domain.model.Build
 import io.github.cdsap.daemonitor.domain.model.FinalStatus
@@ -1018,8 +1019,8 @@ class LiveMonitorScreenUiTest {
             onNodeWithText("YGCT (S)").assertDoesNotExist()
             val pidBounds = onNodeWithText("50527").fetchSemanticsNode().boundsInRoot
             assertTrue(pidBounds.width >= 40f, "PID column too narrow at 1180dp: $pidBounds")
-            // All 5 Bazel detail tabs exist and fit cleanly in the compact tab bar.
-            listOf("overview", "jvm", "os-io", "process", "bazel").forEach { tag ->
+            // Bazel detail tabs, including diagnostics, exist and fit in the compact tab bar.
+            listOf("overview", "diagnostics", "jvm", "os-io", "process", "bazel").forEach { tag ->
                 onNodeWithTag("process-detail-tab-$tag").assertIsDisplayed()
             }
         }
@@ -1159,5 +1160,42 @@ class LiveMonitorScreenUiTest {
         onNodeWithText("checkout-service").assertExists()
         onNodeWithText("gradle-app").assertExists()
         onNodeWithText("app").assertExists()
+    }
+
+    @Test
+    fun `diagnostics tab shows an empty rule list as not healthy and a detected rule with its limitation`() {
+        val process = sampleProcess(pid = 7)
+        val empty = LiveUiState(
+            processes = listOf(process),
+            detail = DetailState.Selected(process),
+            diagnostics = ContextState.Loaded(emptyList()),
+            isLoading = false,
+            isEmpty = false,
+        )
+        runSkikoComposeUiTest(Size(1180f, 760f), Density(1f)) {
+            mainClock.autoAdvance = false
+            setContent { WatcherTheme { LiveMonitorScreen(empty, onSelect = {}) } }
+            onNodeWithTag("process-detail-tab-diagnostics").performClick()
+            onNodeWithText("No rules ran. This is not a healthy verdict.").assertIsDisplayed()
+        }
+        val detected = empty.copy(
+            diagnostics = ContextState.Loaded(listOf(ProcessDiagnostic(
+                ruleId = "rss_growth",
+                assessment = "DETECTED",
+                severity = "WARNING",
+                explanation = "rss grew",
+                limitations = listOf("missed_short_lived_processes"),
+            ))),
+        )
+        runSkikoComposeUiTest(Size(1180f, 760f), Density(1f)) {
+            mainClock.autoAdvance = false
+            setContent { WatcherTheme { LiveMonitorScreen(detected, onSelect = {}) } }
+            onNodeWithTag("process-detail-tab-diagnostics").performClick()
+            onNodeWithText("rss_growth").assertIsDisplayed()
+            onNodeWithText("DETECTED").assertIsDisplayed()
+            onNodeWithText("WARNING").assertIsDisplayed()
+            onNodeWithText("rss grew").assertIsDisplayed()
+            onNodeWithText("missed_short_lived_processes").assertIsDisplayed()
+        }
     }
 }

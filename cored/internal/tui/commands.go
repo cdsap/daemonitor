@@ -7,6 +7,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/cdsap/daemonitor/cored/internal/analysis"
 	"github.com/cdsap/daemonitor/cored/internal/client"
 	"github.com/cdsap/daemonitor/cored/internal/logs"
 	"github.com/cdsap/daemonitor/cored/internal/model"
@@ -36,6 +37,8 @@ type detailsLoadedMsg struct {
 	hostErr         error
 	capabilities    model.Capabilities
 	capabilitiesErr error
+	diagnostics     analysis.DiagnosticsResponse
+	diagnosticsErr  error
 	err             error
 }
 
@@ -137,12 +140,32 @@ func (m Model) fetchDetails(p model.Process) tea.Cmd {
 		})
 		host, hostErr := c.Host(ctx)
 		capabilities, capabilitiesErr := c.Capabilities(ctx)
+		diagnostics, diagnosticsErr := fetchDiagnostics(ctx, c, pid, startMs)
 		return detailsLoadedMsg{
 			pid: pid, startMs: startMs, log: logMeta, tail: tail, history: history.Processes,
 			builds: builds, buildsErr: buildsErr, host: host, hostErr: hostErr,
-			capabilities: capabilities, capabilitiesErr: capabilitiesErr, err: err,
+			capabilities: capabilities, capabilitiesErr: capabilitiesErr,
+			diagnostics: diagnostics, diagnosticsErr: diagnosticsErr, err: err,
 		}
 	}
+}
+
+func fetchDiagnostics(ctx context.Context, c *client.Client, pid, startMs int64) (analysis.DiagnosticsResponse, error) {
+	if startMs <= 0 || pid <= 0 || pid > 1<<31-1 {
+		return analysis.DiagnosticsResponse{}, fmt.Errorf("incarnation start time is missing")
+	}
+	health, err := c.Health(ctx)
+	if err != nil {
+		return analysis.DiagnosticsResponse{}, err
+	}
+	if health.HostID == "" {
+		return analysis.DiagnosticsResponse{}, fmt.Errorf("core health has no host_id")
+	}
+	until := time.Now()
+	return c.Diagnostics(ctx, client.DiagnosticsQuery{
+		HostID: health.HostID, PID: int32(pid), CreateTimeMs: startMs,
+		SinceMs: until.Add(-30 * time.Minute).UnixMilli(), UntilMs: until.UnixMilli(), Limit: 500,
+	})
 }
 
 func (m Model) killProcesses(req killRequest) tea.Cmd {

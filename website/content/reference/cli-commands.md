@@ -20,6 +20,7 @@ Flags may appear before or after the subcommand (for example, `daemonitor-cli ps
 | `daemonitor-cli metrics` | Output normalized metric records (`schema_version: 1`) from process history | `plain`, `json`, `jsonl`, `csv` | Defaults: `--since 15m`, `--limit 500` (max `5000`). Filters: `--pid`, `--ecosystem`, `--project` |
 | `daemonitor-cli events` | Query process lifecycle events (`first_observed`, `disappearance_detected`, `configuration_observed`) | `plain`, `json`, `jsonl`, `csv` | Defaults: `--since 15m`, `--limit 500` (max `5000`). Filter: `--pid` |
 | `daemonitor-cli lifecycle` | Show incarnation lanes for the connected core's host. OS create time stays distinct from first observation, and exit time is always unknown | `plain`, `json`, `jsonl` | Defaults: `--since 15m`, `--limit 500` (max `500`). Filters: `--pid`, `--ecosystem`. Queries `GET /v1/lifecycle` |
+| `daemonitor-cli diagnose` | Show diagnostic assessments for one incarnation. An empty list means no rules ran, which is not a healthy verdict | `plain`, `json`, `jsonl` | Requires `--pid`. Defaults: `--since 30m` (max `30m`), `--limit 500` (max `5000`). Pass `--start-time-ms` when the live snapshot has zero or several incarnations for that PID. Queries `GET /v1/diagnostics` |
 | `daemonitor-cli host` | Display host CPU, memory, swap, load, and OS pressure/thermal/PSI metrics | `plain`, `json`, `jsonl` | Queries `GET /v1/host` |
 | `daemonitor-cli export --output PATH` | Write JSONL bundle (metrics + lifecycle events + host record) to `PATH` (mode `0600`) | JSONL file | `--output` required (else exit `2`). Defaults: `--since 15m`, `--limit 500` (max `5000`) |
 | `daemonitor-cli observe -- CMD [ARGS...]` | Run `CMD` inside an explicit observation session and print summary to `stderr` | `plain`, `json`, `jsonl` (+ optional `--output` JSON file) | Auto-detects `--ecosystem` and `--project`; returns child status (`127` start error); see observation limitations below |
@@ -39,7 +40,8 @@ Flags may appear before or after the subcommand (for example, `daemonitor-cli ps
 | `--output PATH` | string | `""` | Output file path (`0600`) for `export` (required) or `observe` (optional JSON copy) |
 | `--since DURATION` | duration | Command default (`15m`) | Lookback window (`>= 0` and `<= 168h` / 7 days) |
 | `--limit N` | int | Command default | Maximum records returned (`>= 0`) |
-| `--pid PID` | int64 | `0` | Filter by process ID or daemon PID |
+| `--pid PID` | int64 | `0` | Filter by process ID or daemon PID. Required by `diagnose` |
+| `--start-time-ms` | int64 | `0` | OS create time of one process incarnation. Required by `diagnose` when the PID is not a single live process |
 | `--project TEXT` | string | `""` | Case-insensitive substring match on project basename or command line |
 | `--status STATUS` | string | `""` | Filter `builds` by final status (`SUCCESS`, `FAILED`, `COMPLETED_NO_OUTCOME`, `INTERRUPTED`) |
 | `--ecosystem NAME` | string | `""` | Filter processes (`ps`, `history`, `metrics`, `export`) or `sessions` by `gradle`, `bazel`, `xcode`, `amper`, or `unknown` |

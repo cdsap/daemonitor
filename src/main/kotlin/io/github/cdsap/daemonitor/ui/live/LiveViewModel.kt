@@ -4,6 +4,7 @@ import io.github.cdsap.daemonitor.application.DaemonLogTailResult
 import io.github.cdsap.daemonitor.application.DaemonLog
 import io.github.cdsap.daemonitor.application.HostContext
 import io.github.cdsap.daemonitor.application.MetricCapability
+import io.github.cdsap.daemonitor.application.ProcessDiagnostic
 import io.github.cdsap.daemonitor.domain.model.GradleProcess
 import io.github.cdsap.daemonitor.domain.model.ProcessResourceAggregator
 import io.github.cdsap.daemonitor.domain.model.ProcessType
@@ -78,6 +79,7 @@ class LiveViewModel(
             detail = detail,
             host = if (detail is DetailState.Ended && current.host == ContextState.Loading) ContextState.Unavailable else current.host,
             capabilities = if (detail is DetailState.Ended && current.capabilities == ContextState.Loading) ContextState.Unavailable else current.capabilities,
+            diagnostics = if (detail is DetailState.Ended && current.diagnostics == ContextState.Loading) ContextState.Unavailable else current.diagnostics,
             daemonLog = when (detail) {
                 is DetailState.Selected -> logFor(detail.process)
                 is DetailState.Ended -> current.daemonLog
@@ -104,6 +106,7 @@ class LiveViewModel(
             detail = DetailState.Selected(process),
             host = if (contextAvailable) ContextState.Loading else ContextState.Unavailable,
             capabilities = if (contextAvailable) ContextState.Loading else ContextState.Unavailable,
+            diagnostics = if (contextAvailable) ContextState.Loading else ContextState.Unavailable,
             daemonLog = logFor(process),
             recentBuilds = RecentBuildsState.Loading,
             tailState = LogTailState.Loading,
@@ -137,6 +140,12 @@ class LiveViewModel(
         }
     }
 
+    fun onDiagnostics(generation: Long, result: ContextState<List<ProcessDiagnostic>>) {
+        if (generation == selectionVersion && _state.value.detail is DetailState.Selected) {
+            _state.value = _state.value.copy(diagnostics = result)
+        }
+    }
+
     fun onRecentBuilds(token: Long, process: GradleProcess, builds: List<Build>?) {
         val detail = _state.value.detail
         if (token != selectionVersion || detail !is DetailState.Selected ||
@@ -157,6 +166,7 @@ class LiveViewModel(
             detail = DetailState.NoSelection,
             host = ContextState.Unavailable,
             capabilities = ContextState.Unavailable,
+            diagnostics = ContextState.Unavailable,
             daemonLog = null,
             recentBuilds = RecentBuildsState.Unavailable,
             tailState = LogTailState.NoSelection,
