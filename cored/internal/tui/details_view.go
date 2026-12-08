@@ -46,6 +46,63 @@ func diagnosticDetailLines(m Model) []string {
 	return lines
 }
 
+func lifecycleDetailLines(m Model) []string {
+	lines := []string{"", "INCARNATION LANE"}
+	if !m.detailLifecycleLoaded {
+		state := "unavailable"
+		if m.detailLoading {
+			state = "loading"
+		}
+		return append(lines, detailField("Lifecycle", state))
+	}
+	if m.detailLifecycleError != nil {
+		return append(lines, detailField("Lifecycle", "unavailable: "+oneLine(m.detailLifecycleError.Error())))
+	}
+	if len(m.detailLifecycle.Limitations) > 0 {
+		lines = append(lines, detailField("Limitations", oneLine(strings.Join(m.detailLifecycle.Limitations, ", "))))
+	}
+	if len(m.detailLifecycle.Lanes) == 0 {
+		return append(lines, "No observed incarnation in this window. Unobserved processes are omitted.")
+	}
+	for _, lane := range m.detailLifecycle.Lanes {
+		lines = append(lines,
+			detailField("Instance", lane.ProcessInstanceID),
+			detailField("PID", fmt.Sprint(lane.PID)),
+			detailField("Host", lane.HostID),
+			detailField("OS create", fmt.Sprint(lane.CreateTimeMs)),
+			detailField("First observed", fmt.Sprint(lane.FirstObservedMs)),
+			detailField("Last observed", fmt.Sprint(lane.LastObservedMs)),
+			detailField("State", lane.State),
+			detailField("Exit time", "unknown"),
+		)
+		if lane.DisappearanceDetectedAtMs != nil {
+			lines = append(lines, detailField("Disappearance detected", fmt.Sprintf("%d (missed poll, not an exit)", *lane.DisappearanceDetectedAtMs)))
+		}
+		association := lane.Association
+		if association == "" {
+			association = "none"
+		}
+		lines = append(lines, detailField("Association", association))
+		if len(lane.Sessions) == 0 {
+			lines = append(lines, detailField("Sessions", "none"))
+		} else {
+			lines = append(lines, detailField("Sessions", oneLine(strings.Join(lane.Sessions, ", "))))
+		}
+		if len(lane.Gaps) == 0 {
+			lines = append(lines, detailField("Gaps", "none"))
+		} else {
+			lines = append(lines, detailField("Gaps", fmt.Sprintf("%d unknown", len(lane.Gaps))))
+			for _, gap := range lane.Gaps {
+				lines = append(lines, detailField("Unknown interval", fmt.Sprintf("%d..%d", gap.FromMs, gap.UntilMs)))
+			}
+		}
+		if len(lane.Limitations) > 0 {
+			lines = append(lines, detailField("Lane limitations", oneLine(strings.Join(lane.Limitations, ", "))))
+		}
+	}
+	return lines
+}
+
 func (m Model) renderDetails() string {
 	p := m.detailProcess
 	if p == nil {
@@ -273,6 +330,9 @@ func detailTelemetry(m Model, p model.Process, width int) []string {
 		detailField("Start", formatStart(p.StartTimeMs)),
 		detailField("Sampled", formatStart(p.SampledAtMs)),
 		detailField("End", "n/a (active or unavailable)"),
+	)
+	lines = append(lines, lifecycleDetailLines(m)...)
+	lines = append(lines,
 		"",
 		"HOST RESOURCE CONTEXT",
 	)

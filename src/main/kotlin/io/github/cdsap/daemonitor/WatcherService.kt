@@ -10,6 +10,7 @@ import io.github.cdsap.daemonitor.remote.SshAliasStore
 import io.github.cdsap.daemonitor.remote.SshFrames
 import io.github.cdsap.daemonitor.application.DaemonLogTailResult
 import io.github.cdsap.daemonitor.application.DiagnosticReport
+import io.github.cdsap.daemonitor.application.LifecycleReport
 import io.github.cdsap.daemonitor.application.HostContextSource
 import io.github.cdsap.daemonitor.application.ObservationConnection
 import io.github.cdsap.daemonitor.application.PollMonitoring
@@ -284,6 +285,25 @@ class WatcherService(
                     ContextState.Error
                 }
                 withContext(uiDispatcher) { if (acceptConnection()) liveViewModel.onDiagnostics(generation, result) }
+            }
+            monitoringService.launchIo {
+                val until = clock()
+                val since = until - 30 * 60 * 1000
+                val result = try {
+                    if (process.startTimeMs <= 0) {
+                        ContextState.Unavailable
+                    } else {
+                        when (val report = source.lifecycle(process.pid, process.startTimeMs, since, until)) {
+                            LifecycleReport.Unavailable -> ContextState.Unavailable
+                            is LifecycleReport.Ready -> ContextState.Loaded(report.snapshot)
+                        }
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    ContextState.Error
+                }
+                withContext(uiDispatcher) { if (acceptConnection()) liveViewModel.onLifecycle(generation, result) }
             }
             monitoringService.launchIo {
                 while (isActive) {

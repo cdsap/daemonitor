@@ -4,6 +4,7 @@ import io.github.cdsap.daemonitor.domain.model.GradleProcess
 import io.github.cdsap.daemonitor.application.DaemonLog
 import io.github.cdsap.daemonitor.application.HostContext
 import io.github.cdsap.daemonitor.application.MetricCapability
+import io.github.cdsap.daemonitor.application.LifecycleSnapshot
 import io.github.cdsap.daemonitor.application.ProcessDiagnostic
 import io.github.cdsap.daemonitor.domain.model.Build
 
@@ -94,6 +95,7 @@ data class LiveUiState(
     val host: ContextState<HostContext> = ContextState.Unavailable,
     val capabilities: ContextState<List<MetricCapability>> = ContextState.Unavailable,
     val diagnostics: ContextState<List<ProcessDiagnostic>> = ContextState.Unavailable,
+    val lifecycle: ContextState<LifecycleSnapshot> = ContextState.Unavailable,
     val tailState: LogTailState = LogTailState.NoSelection,
     val daemonLog: DaemonLog? = null,
     val recentBuilds: RecentBuildsState = RecentBuildsState.Unavailable,

@@ -137,6 +137,9 @@ type Model struct {
 	detailDiagnostics          analysis.DiagnosticsResponse
 	detailDiagnosticsError     error
 	detailDiagnosticsLoaded    bool
+	detailLifecycle            model.Lifecycle
+	detailLifecycleError       error
+	detailLifecycleLoaded      bool
 	detailLoading              bool
 	detailError                string
 	detailScroll               int
@@ -264,6 +267,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.detailDiagnostics = msg.diagnostics
 		m.detailDiagnosticsError = msg.diagnosticsErr
 		m.detailDiagnosticsLoaded = true
+		m.detailLifecycle = msg.lifecycle
+		m.detailLifecycleError = msg.lifecycleErr
+		m.detailLifecycleLoaded = true
 		if msg.err != nil {
 			m.detailError = msg.err.Error()
 		} else if msg.buildsErr != nil {
@@ -736,6 +742,9 @@ func (m *Model) resetDetails() {
 	m.detailDiagnostics = analysis.DiagnosticsResponse{}
 	m.detailDiagnosticsError = nil
 	m.detailDiagnosticsLoaded = false
+	m.detailLifecycle = model.Lifecycle{}
+	m.detailLifecycleError = nil
+	m.detailLifecycleLoaded = false
 	m.detailError = ""
 	m.detailLoading = false
 	m.detailScroll = 0
