@@ -57,7 +57,7 @@ type Options struct {
 
 var knownCommands = map[string]bool{
 	"top": true, "ps": true, "history": true, "builds": true, "logs": true, "health": true,
-	"metrics": true, "events": true, "host": true, "export": true, "observe": true, "sessions": true,
+	"metrics": true, "events": true, "lifecycle": true, "host": true, "export": true, "observe": true, "sessions": true,
 }
 
 var flagsWithValue = map[string]bool{
@@ -218,6 +218,7 @@ Commands:
   metrics list     Show the metric capability/discovery matrix
   metrics          Show bounded process metrics
   events           Show bounded redacted lifecycle events
+  lifecycle        Show incarnation lanes for one host (exit time stays unknown)
   host             Show host metrics
   export           Export bounded telemetry as JSONL to --output
   observe -- CMD   Run CMD inside a persisted observation session and print summary
@@ -292,7 +293,7 @@ func Run(ctx context.Context, opts Options, stdout, stderr io.Writer) int {
 		return runTUI(ctx, opts, stderr)
 	case "observe":
 		return runObserve(ctx, opts, rest, stdout, stderr)
-	case "ps", "history", "builds", "logs", "health", "metrics", "events", "host", "export", "sessions":
+	case "ps", "history", "builds", "logs", "health", "metrics", "events", "lifecycle", "host", "export", "sessions":
 		if opts.Watch && cmd != "ps" {
 			fmt.Fprintln(stderr, "daemonitor-cli: --watch is only valid with ps")
 			return 2
@@ -495,6 +496,38 @@ func runOneShot(ctx context.Context, opts Options, cmd string, args []string, st
 			return 1
 		}
 		return 0
+	case "lifecycle":
+		health, err := c.Health(ctx)
+		if err != nil {
+			fmt.Fprintf(stderr, "daemonitor-cli: %v\n", err)
+			return 1
+		}
+		if health.HostID == "" {
+			fmt.Fprintln(stderr, "daemonitor-cli: core health has no host_id")
+			return 1
+		}
+		limit := opts.Limit
+		if limit <= 0 || limit > model.MaxLifecycleLanes {
+			limit = model.MaxLifecycleLanes
+		}
+		until := time.Now()
+		lanes, err := c.Lifecycle(ctx, client.LifecycleQuery{
+			HostID:    health.HostID,
+			SinceMs:   historySince(opts).UnixMilli(),
+			UntilMs:   until.UnixMilli(),
+			Limit:     limit,
+			PID:       opts.PID,
+			Ecosystem: opts.Ecosystem,
+		})
+		if err != nil {
+			fmt.Fprintf(stderr, "daemonitor-cli: %v\n", err)
+			return 1
+		}
+		if err := writeLifecycle(stdout, lanes, opts.Output); err != nil {
+			fmt.Fprintf(stderr, "daemonitor-cli: %v\n", err)
+			return 1
+		}
+		return 0
 	case "events":
 		events, err := c.Events(ctx, historySince(opts).UnixMilli(), boundedLimit(opts.Limit))
 		if err != nil {
@@ -673,6 +706,28 @@ func filterEvents(events model.Events, pid int64) model.Events {
 	events.Events = filtered
 	events.Count = len(filtered)
 	return events
+}
+
+func writeLifecycle(w io.Writer, lanes model.Lifecycle, output string) error {
+	switch output {
+	case "plain":
+		for _, lane := range lanes.Lanes {
+			fmt.Fprintf(w, "pid=%d create_time_ms=%d first_observed_ms=%d state=%s exit_time=unknown association=%s gaps=%d\n",
+				lane.PID, lane.CreateTimeMs, lane.FirstObservedMs, lane.State, lane.Association, len(lane.Gaps))
+		}
+		return nil
+	case "json":
+		return render.WriteJSON(w, lanes)
+	case "jsonl":
+		for _, lane := range lanes.Lanes {
+			if err := render.WriteJSONLine(w, lane); err != nil {
+				return err
+			}
+		}
+		return nil
+	default:
+		return fmt.Errorf("format %s is not supported for lifecycle (supported: plain, json, jsonl)", output)
+	}
 }
 
 func writeEvents(w io.Writer, events model.Events, output string) error {

@@ -93,7 +93,7 @@ func (s *Store) ObserveProcesses(hostID string, sampledAtMs int64, processes []m
 	aliveRows, err := tx.Query(`
 SELECT id, pid, process_type, command_line
 FROM process_instances
-WHERE disappeared_at_ms IS NULL`)
+WHERE disappeared_at_ms IS NULL AND host_id=?`, hostID)
 	if err != nil {
 		return err
 	}

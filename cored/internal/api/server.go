@@ -142,6 +142,7 @@ func (s *Server) Run(ctx context.Context) error {
 	mux.HandleFunc("/v1/diagnostics", s.handleDiagnostics)
 	mux.HandleFunc("/v1/processes/jvm-flags", s.handleJVMFlags)
 	mux.HandleFunc("/v1/events", s.handleEvents)
+	mux.HandleFunc("/v1/lifecycle", s.handleLifecycle)
 	mux.HandleFunc("/v1/daemon-logs", s.handleDaemonLogs)
 	mux.HandleFunc("/v1/daemon-logs/", s.handleDaemonLogTail)
 	mux.HandleFunc("/v1/builds", s.handleBuilds)
@@ -447,6 +448,7 @@ func (s *Server) handleCapabilities(w http.ResponseWriter, _ *http.Request) {
 		SampledAtMs:   time.Now().UnixMilli(),
 		Metrics:       metrics,
 		Diagnostics:   diagnosticsCapability(),
+		Lifecycle:     lifecycleCapability(),
 	})
 }
 
