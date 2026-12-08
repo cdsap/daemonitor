@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/cdsap/daemonitor/cored/internal/analysis"
 	"github.com/cdsap/daemonitor/cored/internal/builds"
 	"github.com/cdsap/daemonitor/cored/internal/ipc"
 	"github.com/cdsap/daemonitor/cored/internal/logs"
@@ -60,6 +61,20 @@ func (c *Client) Capabilities(ctx context.Context) (model.Capabilities, error) {
 	var caps model.Capabilities
 	err := c.getJSON(ctx, "/v1/capabilities", &caps)
 	return caps, err
+}
+
+// HostCorrelation fetches the live-only alignment for one incarnation window.
+func (c *Client) HostCorrelation(ctx context.Context, hostID string, pid int32, createTimeMs, sinceMs, untilMs int64) (analysis.HostCorrelation, error) {
+	params := url.Values{}
+	params.Set("schema_version", strconv.Itoa(analysis.HostCorrelationSchemaVersion))
+	params.Set("host_id", hostID)
+	params.Set("pid", strconv.FormatInt(int64(pid), 10))
+	params.Set("create_time_ms", strconv.FormatInt(createTimeMs, 10))
+	params.Set("since_ms", strconv.FormatInt(sinceMs, 10))
+	params.Set("until_ms", strconv.FormatInt(untilMs, 10))
+	var result analysis.HostCorrelation
+	err := c.getJSON(ctx, "/v1/host-correlation?"+params.Encode(), &result)
+	return result, err
 }
 
 // Host fetches the latest machine-level metrics from `/v1/host`.
