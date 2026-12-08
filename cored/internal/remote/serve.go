@@ -8,9 +8,17 @@ import (
 )
 
 // Serve reads one request per line and writes one response per line.
-// Returning on EOF leaves the remote core running. This process is only the bridge.
+// Canceling ctx stops the read. Returning leaves the remote core running.
+// This process is only the bridge.
 func Serve(ctx context.Context, in io.Reader, out io.Writer, do RoundTrip) error {
-	sc := bufio.NewScanner(in)
+	pr, pw := io.Pipe()
+	go func() {
+		_, _ = io.Copy(pw, in)
+		_ = pw.Close()
+	}()
+	stop := context.AfterFunc(ctx, func() { _ = pw.CloseWithError(ctx.Err()) })
+	defer stop()
+	sc := bufio.NewScanner(pr)
 	sc.Buffer(make([]byte, 64*1024), MaxFrameBytes)
 	for sc.Scan() {
 		if err := ctx.Err(); err != nil {
@@ -28,6 +36,9 @@ func Serve(ctx context.Context, in io.Reader, out io.Writer, do RoundTrip) error
 		if _, err := out.Write(append(line, '\n')); err != nil {
 			return err
 		}
+	}
+	if err := ctx.Err(); err != nil {
+		return err
 	}
 	return sc.Err()
 }

@@ -1,0 +1,18 @@
+# SSH real-host evidence
+
+Issue #748. Checked against main `30f9ab1`.
+
+## What ran
+
+One local core and an in-process stdio bridge. This is not an SSH login and it is not two machines.
+
+- Package `remote` does not import SQLite, the process store, or a signal API. Browsing uses HTTP GET.
+- A canceled bridge read returns. The core keeps its host, instance, and storage identity, and a later local health read still succeeds.
+- Process event and instance counts stay unchanged across allowlisted reads and a rejected mutation. The local collector can still write its own samples on its cadence.
+- An illegal SSH alias is rejected before `ssh` starts. The argv keeps `BatchMode=yes` and `StrictHostKeyChecking=yes`.
+- Oversized, malformed, and wrong-version frames fail. A body over 1 MiB is truncated and the discarded tail is not returned.
+- A canceled frame client does not write a second request. An unbound frame client cannot control local processes.
+
+## What did not run
+
+No macOS-to-Linux SSH session. This machine has no SSH host config. These remain open: two real hosts sharing a database path and overlapping PIDs, clock skew, and Windows SSH. A same-machine `sshd` covers an unknown host key, a changed host key, and an authentication failure. That run is in `ssh-host-key.md` and is not a second host. #748 stays open until the two-host evidence exists.

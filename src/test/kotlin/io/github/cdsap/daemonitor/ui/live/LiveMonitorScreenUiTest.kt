@@ -1265,4 +1265,51 @@ class LiveMonitorScreenUiTest {
             onNodeWithText("No observed incarnation in this window. Unobserved processes are omitted.").assertIsDisplayed()
         }
     }
+
+    @Test
+    fun `overview prints core clock timestamps that are far from the client`() {
+        val create = 4_102_444_800_000L
+        val first = 4_102_444_805_000L
+        val last = 4_102_444_810_000L
+        val gone = 4_102_444_815_000L
+        val process = sampleProcess(pid = 7)
+        val lanes = LiveUiState(
+            processes = listOf(process),
+            detail = DetailState.Selected(process),
+            lifecycle = ContextState.Loaded(LifecycleSnapshot(
+                hostId = "host-a",
+                sinceMs = create,
+                untilMs = gone,
+                limitations = emptyList(),
+                lanes = listOf(
+                    LifecycleLane(
+                        processInstanceId = "host-a:7:$create",
+                        hostId = "host-a",
+                        pid = 7,
+                        createTimeMs = create,
+                        firstObservedMs = first,
+                        lastObservedMs = last,
+                        state = "disappeared",
+                        disappearanceDetectedAtMs = gone,
+                        association = "none",
+                        sessions = emptyList(),
+                        gaps = emptyList(),
+                        limitations = emptyList(),
+                    ),
+                ),
+            )),
+            isLoading = false,
+            isEmpty = false,
+        )
+        runSkikoComposeUiTest(Size(1180f, 760f), Density(1f)) {
+            mainClock.autoAdvance = false
+            setContent { WatcherTheme { LiveMonitorScreen(lanes, onSelect = {}) } }
+            onNodeWithText(create.toString()).assertExists()
+            onNodeWithText(first.toString()).assertExists()
+            onNodeWithText(last.toString()).assertExists()
+            onNodeWithText("$gone (missed poll, not an exit)").assertExists()
+            onNodeWithText("unknown").assertExists()
+            onNodeWithText("exited").assertDoesNotExist()
+        }
+    }
 }

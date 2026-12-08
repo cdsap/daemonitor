@@ -725,11 +725,21 @@ func filterEvents(events model.Events, pid int64) model.Events {
 }
 
 func writeLifecycle(w io.Writer, lanes model.Lifecycle, output string) error {
+	// Timestamps stay on the core clock. A payload exit time is not a client exit.
+	copied := append([]model.LifecycleLane(nil), lanes.Lanes...)
+	for i := range copied {
+		copied[i].ExitTimeMs = nil
+	}
+	lanes.Lanes = copied
 	switch output {
 	case "plain":
 		for _, lane := range lanes.Lanes {
-			fmt.Fprintf(w, "pid=%d create_time_ms=%d first_observed_ms=%d state=%s exit_time=unknown association=%s gaps=%d\n",
-				lane.PID, lane.CreateTimeMs, lane.FirstObservedMs, lane.State, lane.Association, len(lane.Gaps))
+			disappearance := ""
+			if lane.DisappearanceDetectedAtMs != nil {
+				disappearance = fmt.Sprintf(" disappearance_detected_at_ms=%d", *lane.DisappearanceDetectedAtMs)
+			}
+			fmt.Fprintf(w, "pid=%d create_time_ms=%d first_observed_ms=%d last_observed_ms=%d%s state=%s exit_time=unknown association=%s gaps=%d\n",
+				lane.PID, lane.CreateTimeMs, lane.FirstObservedMs, lane.LastObservedMs, disappearance, lane.State, lane.Association, len(lane.Gaps))
 		}
 		return nil
 	case "json":
