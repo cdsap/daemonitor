@@ -176,7 +176,9 @@ func (m Model) killProcesses(req killRequest) tea.Cmd {
 		for _, p := range req.targets {
 			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 			var err error
-			if c != nil && !c.CanControlLocal(ctx) {
+			if m.remoteHost != "" {
+				err = fmt.Errorf("remote host %s does not allow process control", m.remoteHost)
+			} else if c != nil && !c.CanControlLocal(ctx) {
 				err = fmt.Errorf("local process control requires verified local storage and connection identity")
 			} else {
 				err = terminate(ctx, p.PID, p.StartTimeMs)

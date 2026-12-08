@@ -30,7 +30,8 @@ Flags may appear before or after the subcommand (for example, `daemonitor-cli ps
 
 | Option | Type | Default | Description & validation |
 |---|---|---|---|
-| `--socket PATH` | string | OS default IPC path | Override `daemonitor-cored` Unix socket or Windows named pipe |
+| `--socket PATH` | string | OS default IPC path | Override `daemonitor-cored` Unix socket or Windows named pipe. Cannot be combined with `--host` |
+| `--host ALIAS` | string | `""` | SSH config alias for one remote core. Reads go through `daemonitor-cored remote-bridge`. Local autostart, `observe`, and process control stay off |
 | `--poll-interval DURATION` | duration | `2s` | Refresh interval for TUI and `ps --watch`; must be `> 0` |
 | `--no-color` | bool | `false` (`true` if `NO_COLOR` is set) | Disable ANSI color output |
 | `--no-autostart` | bool | `false` | Do not auto-start `daemonitor-cored` if not running |

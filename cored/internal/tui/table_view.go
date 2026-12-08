@@ -75,7 +75,11 @@ func (m Model) renderTable() string {
 		statusText = statusStyle(status, m.noColor).Render(status)
 	}
 	// Ordered by importance: trailing segments are dropped first on narrow terminals.
-	segments := []string{fmt.Sprintf("%d processes", len(m.processes)), rssText + " RSS", statusText}
+	segments := []string{}
+	if m.remoteHost != "" {
+		segments = append(segments, m.remoteHost, "remote")
+	}
+	segments = append(segments, fmt.Sprintf("%d processes", len(m.processes)), rssText+" RSS", statusText)
 	if m.groupedView {
 		segments = append(segments, "Grouped by parent")
 	}
