@@ -83,7 +83,11 @@ import io.github.cdsap.daemonitor.domain.model.Toolchain
 import io.github.cdsap.daemonitor.application.DaemonLog
 import io.github.cdsap.daemonitor.application.HostContext
 import io.github.cdsap.daemonitor.application.MetricCapability
+import io.github.cdsap.daemonitor.application.LifecycleSegmentKind
+import io.github.cdsap.daemonitor.application.LifecycleSnapshot
 import io.github.cdsap.daemonitor.application.ProcessDiagnostic
+import io.github.cdsap.daemonitor.application.lifecycleLaneSegments
+import io.github.cdsap.daemonitor.application.lifecycleLaneWeights
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -306,7 +310,7 @@ fun LiveMonitorScreen(state: LiveUiState, onSelect: (Long) -> Unit) {
                 }
                 Spacer(Modifier.width(Space.lg))
                 Column(modifier = Modifier.weight(1f).fillMaxSize()) {
-                    DetailCard(state.detail, state.processes, state.host, state.capabilities, state.diagnostics, state.recentBuilds, state.daemonLog, modifier = Modifier.weight(2f).fillMaxWidth())
+                    DetailCard(state.detail, state.processes, state.host, state.capabilities, state.diagnostics, state.lifecycle, state.recentBuilds, state.daemonLog, modifier = Modifier.weight(2f).fillMaxWidth())
                     when {
                         showsDaemonLogCard(state.detail) -> {
                             Spacer(Modifier.padding(Space.xs))
@@ -533,6 +537,7 @@ private fun DetailCard(
     host: ContextState<HostContext>,
     capabilities: ContextState<List<MetricCapability>>,
     diagnostics: ContextState<List<ProcessDiagnostic>>,
+    lifecycle: ContextState<LifecycleSnapshot>,
     recentBuilds: RecentBuildsState,
     daemonLog: DaemonLog?,
     modifier: Modifier = Modifier,
@@ -555,6 +560,7 @@ private fun DetailCard(
                     host = host,
                     capabilities = capabilities,
                     diagnostics = diagnostics,
+                    lifecycle = lifecycle,
                     recentBuilds = recentBuilds,
                     daemonLog = daemonLog,
                 )
@@ -566,6 +572,7 @@ private fun DetailCard(
                 host = host,
                 capabilities = capabilities,
                 diagnostics = diagnostics,
+                lifecycle = lifecycle,
                 recentBuilds = recentBuilds,
                 daemonLog = daemonLog,
             )
@@ -576,6 +583,79 @@ private fun DetailCard(
 private enum class InspectorTab(val label: String, val tag: String) {
     OVERVIEW("Overview", "overview"), DIAGNOSTICS("Diagnostics", "diagnostics"), JVM("JVM", "jvm"), OS_IO("OS / I/O", "os-io"),
     PROCESS("Process", "process"), GRADLE("Gradle", "gradle"), BAZEL("Bazel", "bazel"),
+}
+
+@Composable
+private fun IncarnationLanePane(lifecycle: ContextState<LifecycleSnapshot>) {
+    DetailSection("Incarnation lane")
+    when (lifecycle) {
+        ContextState.Unavailable -> Text("Lifecycle unavailable on this collector.")
+        ContextState.Loading -> Text("Loading incarnation lane…")
+        ContextState.Error -> Text("Lifecycle request failed.")
+        is ContextState.Loaded -> {
+            val snapshot = lifecycle.value
+            if (snapshot.limitations.isNotEmpty()) {
+                DetailRow("Limitations", snapshot.limitations.joinToString(", "))
+            }
+            if (snapshot.lanes.isEmpty()) {
+                Text("No observed incarnation in this window. Unobserved processes are omitted.")
+            }
+            snapshot.lanes.forEach { lane ->
+                DetailRow("Exit time", "unknown")
+                lane.disappearanceDetectedAtMs?.let { detected ->
+                    DetailRow("Disappearance detected", "$detected (missed poll, not an exit)")
+                }
+                DetailRow("Association", lane.association.ifBlank { "none" })
+                if (lane.gaps.isEmpty()) {
+                    DetailRow("Gaps", "none")
+                } else {
+                    DetailRow("Gaps", "${lane.gaps.size} unknown")
+                    lane.gaps.forEach { gap ->
+                        DetailRow("Unknown interval", "${gap.fromMs}..${gap.untilMs}")
+                    }
+                }
+                if (lane.limitations.isNotEmpty()) {
+                    DetailRow("Lane limitations", lane.limitations.joinToString(", "))
+                }
+                Column(Modifier.fillMaxWidth().testTag("incarnation-lane-${lane.processInstanceId}")) {
+                    val segments = lifecycleLaneSegments(
+                        snapshot.sinceMs,
+                        snapshot.untilMs,
+                        lane.firstObservedMs,
+                        lane.lastObservedMs,
+                        lane.gaps,
+                    )
+                    val weights = lifecycleLaneWeights(segments)
+                    if (weights.isNotEmpty()) {
+                        Row(Modifier.fillMaxWidth().height(14.dp)) {
+                            segments.zip(weights).forEach { (segment, weight) ->
+                                if (weight > 0f) {
+                                    val color = when (segment.kind) {
+                                        LifecycleSegmentKind.OBSERVED -> MaterialTheme.colorScheme.primary
+                                        LifecycleSegmentKind.UNKNOWN -> MaterialTheme.colorScheme.tertiary
+                                        LifecycleSegmentKind.UNOBSERVED -> MaterialTheme.colorScheme.outlineVariant
+                                    }
+                                    Box(Modifier.weight(weight).fillMaxHeight().background(color))
+                                }
+                            }
+                        }
+                        Text(
+                            "Bar: not observed, observed, unknown gap. Exit time is not on the bar.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                DetailRow("PID", lane.pid.toString())
+                DetailRow("Host", lane.hostId.ifBlank { "n/a" })
+                DetailRow("OS create", lane.createTimeMs.toString())
+                DetailRow("First observed", lane.firstObservedMs.toString())
+                DetailRow("Last observed", lane.lastObservedMs.toString())
+                DetailRow("State", lane.state.ifBlank { "n/a" })
+                DetailRow("Sessions", if (lane.sessions.isEmpty()) "none" else lane.sessions.joinToString(", "))
+            }
+        }
+    }
 }
 
 @Composable
@@ -609,6 +689,7 @@ private fun ProcessDetailInspector(
     host: ContextState<HostContext>,
     capabilities: ContextState<List<MetricCapability>>,
     diagnostics: ContextState<List<ProcessDiagnostic>>,
+    lifecycle: ContextState<LifecycleSnapshot>,
     recentBuilds: RecentBuildsState,
     daemonLog: DaemonLog?,
 ) {
@@ -693,6 +774,7 @@ private fun ProcessDetailInspector(
             when (activeTab) {
                 InspectorTab.DIAGNOSTICS -> DiagnosticsPane(diagnostics)
                 InspectorTab.OVERVIEW -> {
+                    IncarnationLanePane(lifecycle)
                     DetailSection("Classification")
                     DetailRow("Build system", p.buildSystem.displayName())
                     DetailRow("Runtime", p.runtime.displayName())

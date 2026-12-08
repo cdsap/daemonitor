@@ -54,4 +54,4 @@ Required query parameters, each exactly once: `schema_version=1`, `host_id`, `si
 
 A process linked to more than one session is `ambiguous`. Disappearance detection is scoped to the host being observed, so one host's poll does not retire another host's lanes.
 
-`daemonitor-cli lifecycle` prints the same lanes for the connected core's host. Desktop and TUI lane drawing stays with the diagnostics clients.
+`daemonitor-cli lifecycle` prints the same lanes for the connected core's host. The TUI detail pane and the Desktop overview draw the selected incarnation from the same endpoint. Exit time stays unknown on every client. A gap is a missing interval. Disappearance is the poll that noticed an absence.

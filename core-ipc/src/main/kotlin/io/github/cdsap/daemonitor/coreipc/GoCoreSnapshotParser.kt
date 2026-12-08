@@ -2,6 +2,9 @@ package io.github.cdsap.daemonitor.coreipc
 
 import io.github.cdsap.daemonitor.application.DaemonLog
 import io.github.cdsap.daemonitor.application.HostContext
+import io.github.cdsap.daemonitor.application.LifecycleGap
+import io.github.cdsap.daemonitor.application.LifecycleLane
+import io.github.cdsap.daemonitor.application.LifecycleSnapshot
 import io.github.cdsap.daemonitor.application.ProcessDiagnostic
 import io.github.cdsap.daemonitor.domain.model.PlatformMetric
 import io.github.cdsap.daemonitor.domain.model.ResourceConstraints
@@ -41,6 +44,38 @@ internal object GoCoreSnapshotParser {
             )
         }
     }
+
+    fun parseLifecycle(json: String): LifecycleSnapshot {
+        val root = Json.parse(json) as JsonObject
+        val lanes = root.array("lanes") ?: error("lifecycle payload has no lanes list")
+        return LifecycleSnapshot(
+            hostId = root.string("host_id").orEmpty(),
+            sinceMs = root.long("since_ms") ?: 0,
+            untilMs = root.long("until_ms") ?: 0,
+            limitations = stringList(root, "limitations"),
+            lanes = lanes.values.filterIsInstance<JsonObject>().map { lane ->
+                LifecycleLane(
+                    processInstanceId = lane.string("process_instance_id").orEmpty(),
+                    hostId = lane.string("host_id").orEmpty(),
+                    pid = lane.long("pid") ?: 0,
+                    createTimeMs = lane.long("create_time_ms") ?: 0,
+                    firstObservedMs = lane.long("first_observed_ms") ?: 0,
+                    lastObservedMs = lane.long("last_observed_ms") ?: 0,
+                    state = lane.string("state").orEmpty(),
+                    disappearanceDetectedAtMs = lane.long("disappearance_detected_at_ms"),
+                    association = lane.string("association").orEmpty(),
+                    sessions = stringList(lane, "sessions"),
+                    gaps = lane.array("gaps")?.values?.filterIsInstance<JsonObject>()?.map { gap ->
+                        LifecycleGap(gap.long("from_ms") ?: 0, gap.long("until_ms") ?: 0)
+                    }.orEmpty(),
+                    limitations = stringList(lane, "limitations"),
+                )
+            },
+        )
+    }
+
+    private fun stringList(obj: JsonObject, name: String): List<String> =
+        obj.array(name)?.values?.mapNotNull { (it as? JsonString)?.value }.orEmpty()
 
     fun parseHost(json: String): HostContext {
         val root = Json.parse(json) as JsonObject

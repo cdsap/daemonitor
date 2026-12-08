@@ -36,6 +36,9 @@ import androidx.compose.ui.unit.dp
 import io.github.cdsap.daemonitor.domain.LiveMetricLabels
 import io.github.cdsap.daemonitor.domain.displayProjectLabel
 import io.github.cdsap.daemonitor.application.DaemonLog
+import io.github.cdsap.daemonitor.application.LifecycleGap
+import io.github.cdsap.daemonitor.application.LifecycleLane
+import io.github.cdsap.daemonitor.application.LifecycleSnapshot
 import io.github.cdsap.daemonitor.application.ProcessDiagnostic
 import java.nio.file.Path
 import io.github.cdsap.daemonitor.domain.model.Build
@@ -1196,6 +1199,70 @@ class LiveMonitorScreenUiTest {
             onNodeWithText("WARNING").assertIsDisplayed()
             onNodeWithText("rss grew").assertIsDisplayed()
             onNodeWithText("missed_short_lived_processes").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    fun `overview draws separate incarnation lanes and does not invent an exit time`() {
+        val process = sampleProcess(pid = 7)
+        val lanes = LiveUiState(
+            processes = listOf(process),
+            detail = DetailState.Selected(process),
+            lifecycle = ContextState.Loaded(LifecycleSnapshot(
+                hostId = "host-a",
+                sinceMs = 1,
+                untilMs = 500,
+                limitations = listOf("unobserved_processes_are_omitted"),
+                lanes = listOf(
+                    LifecycleLane(
+                        processInstanceId = "host-a:7:100",
+                        hostId = "host-a",
+                        pid = 7,
+                        createTimeMs = 100,
+                        firstObservedMs = 140,
+                        lastObservedMs = 180,
+                        state = "disappeared",
+                        disappearanceDetectedAtMs = 200,
+                        association = "ambiguous",
+                        sessions = listOf("s1", "s2"),
+                        gaps = listOf(LifecycleGap(150, 160)),
+                        limitations = listOf("disappearance_is_not_exit_time"),
+                    ),
+                    LifecycleLane(
+                        processInstanceId = "host-a:7:300",
+                        hostId = "host-a",
+                        pid = 7,
+                        createTimeMs = 300,
+                        firstObservedMs = 300,
+                        lastObservedMs = 400,
+                        state = "active",
+                        disappearanceDetectedAtMs = null,
+                        association = "confirmed",
+                        sessions = emptyList(),
+                        gaps = emptyList(),
+                        limitations = emptyList(),
+                    ),
+                ),
+            )),
+            isLoading = false,
+            isEmpty = false,
+        )
+        runSkikoComposeUiTest(Size(1180f, 760f), Density(1f)) {
+            mainClock.autoAdvance = false
+            setContent { WatcherTheme { LiveMonitorScreen(lanes, onSelect = {}) } }
+            onNodeWithTag("incarnation-lane-host-a:7:100").assertExists()
+            onNodeWithTag("incarnation-lane-host-a:7:300").assertExists()
+            onNodeWithText("200 (missed poll, not an exit)").assertIsDisplayed()
+            onNodeWithText("ambiguous").assertIsDisplayed()
+            onNodeWithText("150..160").assertIsDisplayed()
+            onNodeWithText("disappearance_is_not_exit_time").assertIsDisplayed()
+            onNodeWithText("exited").assertDoesNotExist()
+        }
+        val empty = lanes.copy(lifecycle = ContextState.Loaded(LifecycleSnapshot("host-a", 1, 500, emptyList(), emptyList())))
+        runSkikoComposeUiTest(Size(1180f, 760f), Density(1f)) {
+            mainClock.autoAdvance = false
+            setContent { WatcherTheme { LiveMonitorScreen(empty, onSelect = {}) } }
+            onNodeWithText("No observed incarnation in this window. Unobserved processes are omitted.").assertIsDisplayed()
         }
     }
 }

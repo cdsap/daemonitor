@@ -1,6 +1,7 @@
 package io.github.cdsap.daemonitor.coreipc
 
 import io.github.cdsap.daemonitor.application.DiagnosticReport
+import io.github.cdsap.daemonitor.application.LifecycleReport
 import io.github.cdsap.daemonitor.application.ProcessSource
 import io.github.cdsap.daemonitor.application.HostContextSource
 import io.github.cdsap.daemonitor.application.ObservationConnection
@@ -45,6 +46,27 @@ class GoCoreProcessSource internal constructor(
             "$key=${URLEncoder.encode(value, StandardCharsets.UTF_8)}"
         }
         return DiagnosticReport.Ready(GoCoreSnapshotParser.parseDiagnostics(client.get("/v1/diagnostics?$query")))
+    }
+
+    override fun lifecycle(pid: Long, createTimeMs: Long, sinceMs: Long, untilMs: Long): LifecycleReport {
+        val maxWindowMs = 7L * 24 * 60 * 60 * 1000
+        if (pid <= 0 || pid > Int.MAX_VALUE || createTimeMs <= 0 || sinceMs < 0 || untilMs <= sinceMs || untilMs - sinceMs > maxWindowMs) {
+            return LifecycleReport.Unavailable
+        }
+        val hostId = GoCoreSnapshotParser.parseHealth(client.get("/v1/health")).hostId
+        if (hostId.isNullOrBlank()) return LifecycleReport.Unavailable
+        val query = listOf(
+            "schema_version" to "1",
+            "host_id" to hostId,
+            "pid" to pid.toString(),
+            "create_time_ms" to createTimeMs.toString(),
+            "since_ms" to sinceMs.toString(),
+            "until_ms" to untilMs.toString(),
+            "limit" to "500",
+        ).joinToString("&") { (key, value) ->
+            "$key=${URLEncoder.encode(value, StandardCharsets.UTF_8)}"
+        }
+        return LifecycleReport.Ready(GoCoreSnapshotParser.parseLifecycle(client.get("/v1/lifecycle?$query")))
     }
 
     override fun currentProcesses(): List<GradleProcess> {
