@@ -65,6 +65,10 @@ func (s *SSHSession) Close() error {
 	return nil
 }
 
+// sshStderrLimit keeps a host-key warning intact. Those warnings include the
+// public key line and are longer than a short auth failure.
+const sshStderrLimit = 4096
+
 type limitedBuffer struct {
 	mu  sync.Mutex
 	buf []byte
@@ -73,8 +77,8 @@ type limitedBuffer struct {
 func (b *limitedBuffer) Write(p []byte) (int, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if len(b.buf) < 512 {
-		room := 512 - len(b.buf)
+	if len(b.buf) < sshStderrLimit {
+		room := sshStderrLimit - len(b.buf)
 		if len(p) < room {
 			room = len(p)
 		}
