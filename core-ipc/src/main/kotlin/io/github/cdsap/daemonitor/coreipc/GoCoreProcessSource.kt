@@ -48,29 +48,39 @@ class GoCoreProcessSource internal constructor(
         return DiagnosticReport.Ready(GoCoreSnapshotParser.parseDiagnostics(client.get("/v1/diagnostics?$query")))
     }
 
-    override fun lifecycle(pid: Long, createTimeMs: Long, sinceMs: Long, untilMs: Long): LifecycleReport {
-        val maxWindowMs = 7L * 24 * 60 * 60 * 1000
-        if (pid <= 0 || pid > Int.MAX_VALUE || createTimeMs <= 0 || sinceMs < 0 || untilMs <= sinceMs || untilMs - sinceMs > maxWindowMs) {
-            return LifecycleReport.Unavailable
-        }
-        val hostId = GoCoreSnapshotParser.parseHealth(client.get("/v1/health")).hostId
-        if (hostId.isNullOrBlank()) return LifecycleReport.Unavailable
-        val query = listOf(
-            "schema_version" to "1",
-            "host_id" to hostId,
-            "pid" to pid.toString(),
-            "create_time_ms" to createTimeMs.toString(),
-            "since_ms" to sinceMs.toString(),
-            "until_ms" to untilMs.toString(),
-            "limit" to "500",
-        ).joinToString("&") { (key, value) ->
-            "$key=${URLEncoder.encode(value, StandardCharsets.UTF_8)}"
-        }
-        return LifecycleReport.Ready(GoCoreSnapshotParser.parseLifecycle(client.get("/v1/lifecycle?$query")))
-    }
+    override fun lifecycle(pid: Long, createTimeMs: Long, sinceMs: Long, untilMs: Long): LifecycleReport =
+        remoteLifecycle({ client.get(it) }, pid, createTimeMs, sinceMs, untilMs)
 
     override fun currentProcesses(): List<GradleProcess> {
         val body = client.get("/v1/processes")
         return GoCoreSnapshotParser.parseProcesses(body)
     }
+}
+
+/** Lifecycle query shared by the local core client and a remote bridge. */
+fun remoteLifecycle(
+    get: (String) -> String,
+    pid: Long,
+    createTimeMs: Long,
+    sinceMs: Long,
+    untilMs: Long,
+): LifecycleReport {
+    val maxWindowMs = 7L * 24 * 60 * 60 * 1000
+    if (pid <= 0 || pid > Int.MAX_VALUE || createTimeMs <= 0 || sinceMs < 0 || untilMs <= sinceMs || untilMs - sinceMs > maxWindowMs) {
+        return LifecycleReport.Unavailable
+    }
+    val hostId = GoCoreSnapshotParser.parseHealth(get("/v1/health")).hostId
+    if (hostId.isNullOrBlank()) return LifecycleReport.Unavailable
+    val query = listOf(
+        "schema_version" to "1",
+        "host_id" to hostId,
+        "pid" to pid.toString(),
+        "create_time_ms" to createTimeMs.toString(),
+        "since_ms" to sinceMs.toString(),
+        "until_ms" to untilMs.toString(),
+        "limit" to "500",
+    ).joinToString("&") { (key, value) ->
+        "$key=${URLEncoder.encode(value, StandardCharsets.UTF_8)}"
+    }
+    return LifecycleReport.Ready(GoCoreSnapshotParser.parseLifecycle(get("/v1/lifecycle?$query")))
 }
