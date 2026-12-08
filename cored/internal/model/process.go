@@ -186,12 +186,13 @@ type Health struct {
 
 // Capabilities is the `/v1/capabilities` response body.
 type Capabilities struct {
-	SchemaVersion int                    `json:"schema_version"`
-	Platform      string                 `json:"platform"`
-	SampledAtMs   int64                  `json:"sampled_at_ms"`
-	Metrics       []CapabilityMetric     `json:"metrics"`
-	Diagnostics   *DiagnosticsCapability `json:"diagnostics,omitempty"`
-	Lifecycle     *LifecycleCapability   `json:"lifecycle,omitempty"`
+	SchemaVersion   int                        `json:"schema_version"`
+	Platform        string                     `json:"platform"`
+	SampledAtMs     int64                      `json:"sampled_at_ms"`
+	Metrics         []CapabilityMetric         `json:"metrics"`
+	Diagnostics     *DiagnosticsCapability     `json:"diagnostics,omitempty"`
+	Lifecycle       *LifecycleCapability       `json:"lifecycle,omitempty"`
+	HostCorrelation *HostCorrelationCapability `json:"host_correlation,omitempty"`
 }
 
 // DiagnosticsCapability is additive. Its absence means the core has no diagnostics endpoint.
@@ -213,6 +214,14 @@ type LifecycleCapability struct {
 	MaxWindowMs    int64 `json:"max_window_ms"`
 	MaxLanes       int   `json:"max_lanes"`
 	GapThresholdMs int64 `json:"gap_threshold_ms"`
+}
+
+// HostCorrelationCapability is additive. Retention live_only means historical host samples are not stored.
+type HostCorrelationCapability struct {
+	SchemaVersions []int  `json:"schema_versions"`
+	MaxWindowMs    int64  `json:"max_window_ms"`
+	ToleranceMs    int64  `json:"tolerance_ms"`
+	Retention      string `json:"retention"`
 }
 
 // HostMetrics is a compact host view for TUI/clients that only need the common
