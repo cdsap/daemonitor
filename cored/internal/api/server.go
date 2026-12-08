@@ -137,6 +137,7 @@ func (s *Server) Run(ctx context.Context) error {
 	mux.HandleFunc("/v1/capabilities", s.handleCapabilities)
 	mux.HandleFunc("/v1/self", s.handleSelf)
 	mux.HandleFunc("/v1/host", s.handleHost)
+	mux.HandleFunc("/v1/host-correlation", s.handleHostCorrelation)
 	mux.HandleFunc("/v1/processes", s.handleProcesses)
 	mux.HandleFunc("/v1/processes/history", s.handleHistory)
 	mux.HandleFunc("/v1/diagnostics", s.handleDiagnostics)
@@ -443,12 +444,13 @@ func (s *Server) handleCapabilities(w http.ResponseWriter, _ *http.Request) {
 		})
 	}
 	writeJSON(w, model.Capabilities{
-		SchemaVersion: 1,
-		Platform:      poll.Platform(),
-		SampledAtMs:   time.Now().UnixMilli(),
-		Metrics:       metrics,
-		Diagnostics:   diagnosticsCapability(),
-		Lifecycle:     lifecycleCapability(),
+		SchemaVersion:   1,
+		Platform:        poll.Platform(),
+		SampledAtMs:     time.Now().UnixMilli(),
+		Metrics:         metrics,
+		Diagnostics:     diagnosticsCapability(),
+		Lifecycle:       lifecycleCapability(),
+		HostCorrelation: hostCorrelationCapability(),
 	})
 }
 

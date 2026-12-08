@@ -9,6 +9,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/cdsap/daemonitor/cored/internal/analysis"
 	"github.com/cdsap/daemonitor/cored/internal/client"
 	"github.com/cdsap/daemonitor/cored/internal/logs"
 	"github.com/cdsap/daemonitor/cored/internal/model"
@@ -133,6 +134,9 @@ type Model struct {
 	detailHostError            error
 	detailCapabilities         model.Capabilities
 	detailCapabilitiesError    error
+	detailDiagnostics          analysis.DiagnosticsResponse
+	detailDiagnosticsError     error
+	detailDiagnosticsLoaded    bool
 	detailLoading              bool
 	detailError                string
 	detailScroll               int
@@ -257,6 +261,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.detailHostError = msg.hostErr
 		m.detailCapabilities = msg.capabilities
 		m.detailCapabilitiesError = msg.capabilitiesErr
+		m.detailDiagnostics = msg.diagnostics
+		m.detailDiagnosticsError = msg.diagnosticsErr
+		m.detailDiagnosticsLoaded = true
 		if msg.err != nil {
 			m.detailError = msg.err.Error()
 		} else if msg.buildsErr != nil {
@@ -726,6 +733,9 @@ func (m *Model) resetDetails() {
 	m.detailHostError = nil
 	m.detailCapabilities = model.Capabilities{}
 	m.detailCapabilitiesError = nil
+	m.detailDiagnostics = analysis.DiagnosticsResponse{}
+	m.detailDiagnosticsError = nil
+	m.detailDiagnosticsLoaded = false
 	m.detailError = ""
 	m.detailLoading = false
 	m.detailScroll = 0

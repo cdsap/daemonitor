@@ -50,6 +50,7 @@ type Options struct {
 	Watch              bool
 	Until              time.Duration
 	FailOnRSS          int64
+	StartTimeMs        int64
 	Help               bool
 	Version            bool
 	Args               []string
@@ -58,7 +59,7 @@ type Options struct {
 
 var knownCommands = map[string]bool{
 	"top": true, "ps": true, "history": true, "builds": true, "logs": true, "health": true,
-	"metrics": true, "events": true, "lifecycle": true, "host": true, "export": true, "observe": true, "sessions": true,
+	"metrics": true, "events": true, "lifecycle": true, "diagnose": true, "host": true, "export": true, "observe": true, "sessions": true,
 }
 
 var flagsWithValue = map[string]bool{
@@ -68,6 +69,7 @@ var flagsWithValue = map[string]bool{
 	"-since": true, "--since": true,
 	"-limit": true, "--limit": true,
 	"-pid": true, "--pid": true,
+	"-start-time-ms": true, "--start-time-ms": true,
 	"-project": true, "--project": true,
 	"-status": true, "--status": true,
 	"-ecosystem": true, "--ecosystem": true,
@@ -130,6 +132,7 @@ func ParseArgs(argv []string) (Options, error) {
 	fs.DurationVar(&opts.Since, "since", 0, "History window (for example 1h or 15m)")
 	fs.IntVar(&opts.Limit, "limit", 0, "Maximum rows to return")
 	fs.Int64Var(&opts.PID, "pid", 0, "Filter by process or daemon PID")
+	fs.Int64Var(&opts.StartTimeMs, "start-time-ms", 0, "OS create time of one process incarnation")
 	fs.StringVar(&opts.Project, "project", "", "Filter by project path or name")
 	fs.StringVar(&opts.Status, "status", "", "Filter builds by final status")
 	fs.StringVar(&opts.Ecosystem, "ecosystem", "", "Filter by ecosystem (xcode, gradle, bazel, amper)")
@@ -169,7 +172,7 @@ func ParseArgs(argv []string) (Options, error) {
 	if opts.Host != "" && opts.SocketExplicit {
 		return opts, fmt.Errorf("--host cannot be combined with --socket")
 	}
-	if opts.Limit < 0 || opts.PID < 0 || opts.Since < 0 || opts.Since > maxQueryWindow || opts.Until < 0 || opts.FailOnRSS < 0 || opts.PollInterval <= 0 {
+	if opts.Limit < 0 || opts.PID < 0 || opts.StartTimeMs < 0 || opts.Since < 0 || opts.Since > maxQueryWindow || opts.Until < 0 || opts.FailOnRSS < 0 || opts.PollInterval <= 0 {
 		return opts, fmt.Errorf("limits, durations, and pid must be non-negative; --since must be at most 168h; poll interval must be positive")
 	}
 	if opts.BuildSystem != "" {
@@ -225,6 +228,7 @@ Commands:
   metrics          Show bounded process metrics
   events           Show bounded redacted lifecycle events
   lifecycle        Show incarnation lanes for one host (exit time stays unknown)
+  diagnose         Show diagnostic assessments for one incarnation
   host             Show host metrics
   export           Export bounded telemetry as JSONL to --output
   observe -- CMD   Run CMD inside a persisted observation session and print summary
@@ -245,6 +249,7 @@ Options:
   --since DURATION         History window, for example 1h or 15m
   --limit N                Maximum rows to return
   --pid PID                Filter by process or daemon PID
+  --start-time-ms MS       Select one incarnation by OS create time
   --project TEXT           Filter by project path or name
   --status TEXT            Filter builds by final status
   --ecosystem NAME         Filter by build ecosystem (xcode, gradle, bazel, amper)
@@ -304,7 +309,7 @@ func Run(ctx context.Context, opts Options, stdout, stderr io.Writer) int {
 			return 2
 		}
 		return runObserve(ctx, opts, rest, stdout, stderr)
-	case "ps", "history", "builds", "logs", "health", "metrics", "events", "lifecycle", "host", "export", "sessions":
+	case "ps", "history", "builds", "logs", "health", "metrics", "events", "lifecycle", "diagnose", "host", "export", "sessions":
 		if opts.Host != "" {
 			if err := remoteRejected(cmd); err != nil {
 				fmt.Fprintf(stderr, "daemonitor-cli: %v\n", err)
@@ -537,6 +542,8 @@ func runOneShot(ctx context.Context, opts Options, cmd string, args []string, st
 			return 1
 		}
 		return 0
+	case "diagnose":
+		return runDiagnose(ctx, c, opts, stdout, stderr)
 	case "events":
 		events, err := c.Events(ctx, historySince(opts).UnixMilli(), boundedLimit(opts.Limit))
 		if err != nil {

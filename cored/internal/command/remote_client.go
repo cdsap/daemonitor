@@ -36,7 +36,7 @@ func connectClient(ctx context.Context, opts Options, stderr io.Writer) (*client
 
 func remoteRejected(cmd string) error {
 	switch cmd {
-	case "", "top", "ps", "history", "builds", "logs", "health", "metrics", "events", "lifecycle", "host", "export", "sessions":
+	case "", "top", "ps", "history", "builds", "logs", "health", "metrics", "events", "lifecycle", "diagnose", "host", "export", "sessions":
 		return nil
 	default:
 		return fmt.Errorf("%s is not available on a remote host", cmd)

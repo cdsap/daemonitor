@@ -83,6 +83,7 @@ import io.github.cdsap.daemonitor.domain.model.Toolchain
 import io.github.cdsap.daemonitor.application.DaemonLog
 import io.github.cdsap.daemonitor.application.HostContext
 import io.github.cdsap.daemonitor.application.MetricCapability
+import io.github.cdsap.daemonitor.application.ProcessDiagnostic
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -305,7 +306,7 @@ fun LiveMonitorScreen(state: LiveUiState, onSelect: (Long) -> Unit) {
                 }
                 Spacer(Modifier.width(Space.lg))
                 Column(modifier = Modifier.weight(1f).fillMaxSize()) {
-                    DetailCard(state.detail, state.processes, state.host, state.capabilities, state.recentBuilds, state.daemonLog, modifier = Modifier.weight(2f).fillMaxWidth())
+                    DetailCard(state.detail, state.processes, state.host, state.capabilities, state.diagnostics, state.recentBuilds, state.daemonLog, modifier = Modifier.weight(2f).fillMaxWidth())
                     when {
                         showsDaemonLogCard(state.detail) -> {
                             Spacer(Modifier.padding(Space.xs))
@@ -531,6 +532,7 @@ private fun DetailCard(
     processes: List<GradleProcess>,
     host: ContextState<HostContext>,
     capabilities: ContextState<List<MetricCapability>>,
+    diagnostics: ContextState<List<ProcessDiagnostic>>,
     recentBuilds: RecentBuildsState,
     daemonLog: DaemonLog?,
     modifier: Modifier = Modifier,
@@ -552,6 +554,7 @@ private fun DetailCard(
                     ended = false,
                     host = host,
                     capabilities = capabilities,
+                    diagnostics = diagnostics,
                     recentBuilds = recentBuilds,
                     daemonLog = daemonLog,
                 )
@@ -562,6 +565,7 @@ private fun DetailCard(
                 ended = true,
                 host = host,
                 capabilities = capabilities,
+                diagnostics = diagnostics,
                 recentBuilds = recentBuilds,
                 daemonLog = daemonLog,
             )
@@ -570,8 +574,31 @@ private fun DetailCard(
 }
 
 private enum class InspectorTab(val label: String, val tag: String) {
-    OVERVIEW("Overview", "overview"), JVM("JVM", "jvm"), OS_IO("OS / I/O", "os-io"),
+    OVERVIEW("Overview", "overview"), DIAGNOSTICS("Diagnostics", "diagnostics"), JVM("JVM", "jvm"), OS_IO("OS / I/O", "os-io"),
     PROCESS("Process", "process"), GRADLE("Gradle", "gradle"), BAZEL("Bazel", "bazel"),
+}
+
+@Composable
+private fun DiagnosticsPane(diagnostics: ContextState<List<ProcessDiagnostic>>) {
+    DetailSection("Diagnostics")
+    when (diagnostics) {
+        ContextState.Unavailable -> Text("Diagnostics unavailable on this collector.")
+        ContextState.Loading -> Text("Loading diagnostics…")
+        ContextState.Error -> Text("Diagnostics request failed.")
+        is ContextState.Loaded -> {
+            if (diagnostics.value.isEmpty()) {
+                Text("No rules ran. This is not a healthy verdict.")
+            } else {
+                diagnostics.value.forEach { rule ->
+                    DetailSection(rule.ruleId.ifBlank { "rule" })
+                    DetailRow("Assessment", rule.assessment.ifBlank { "n/a" })
+                    DetailRow("Severity", rule.severity.ifBlank { "n/a" })
+                    if (rule.explanation.isNotBlank()) DetailRow("Explanation", rule.explanation)
+                    if (rule.limitations.isNotEmpty()) DetailRow("Limitations", rule.limitations.joinToString(", "))
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -581,6 +608,7 @@ private fun ProcessDetailInspector(
     ended: Boolean,
     host: ContextState<HostContext>,
     capabilities: ContextState<List<MetricCapability>>,
+    diagnostics: ContextState<List<ProcessDiagnostic>>,
     recentBuilds: RecentBuildsState,
     daemonLog: DaemonLog?,
 ) {
@@ -663,6 +691,7 @@ private fun ProcessDetailInspector(
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).testTag("process-detail-scroll")) {
             when (activeTab) {
+                InspectorTab.DIAGNOSTICS -> DiagnosticsPane(diagnostics)
                 InspectorTab.OVERVIEW -> {
                     DetailSection("Classification")
                     DetailRow("Build system", p.buildSystem.displayName())

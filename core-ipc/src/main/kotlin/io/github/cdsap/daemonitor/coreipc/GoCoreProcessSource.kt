@@ -1,9 +1,12 @@
 package io.github.cdsap.daemonitor.coreipc
 
+import io.github.cdsap.daemonitor.application.DiagnosticReport
 import io.github.cdsap.daemonitor.application.ProcessSource
 import io.github.cdsap.daemonitor.application.HostContextSource
 import io.github.cdsap.daemonitor.application.ObservationConnection
 import io.github.cdsap.daemonitor.domain.model.GradleProcess
+import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
 
 /**
  * [ProcessSource] that reads `/v1/processes` from `daemonitor-cored`
@@ -23,6 +26,26 @@ class GoCoreProcessSource internal constructor(
     override fun host() = GoCoreSnapshotParser.parseHost(client.get("/v1/host"))
 
     override fun capabilities() = GoCoreSnapshotParser.parseCapabilities(client.get("/v1/capabilities"))
+
+    override fun diagnostics(pid: Long, createTimeMs: Long, sinceMs: Long, untilMs: Long): DiagnosticReport {
+        if (pid <= 0 || pid > Int.MAX_VALUE || createTimeMs <= 0 || sinceMs <= 0 || untilMs <= sinceMs || untilMs - sinceMs > 30 * 60 * 1000L) {
+            return DiagnosticReport.Unavailable
+        }
+        val hostId = GoCoreSnapshotParser.parseHealth(client.get("/v1/health")).hostId
+        if (hostId.isNullOrBlank()) return DiagnosticReport.Unavailable
+        val query = listOf(
+            "schema_version" to "1",
+            "host_id" to hostId,
+            "pid" to pid.toString(),
+            "create_time_ms" to createTimeMs.toString(),
+            "since_ms" to sinceMs.toString(),
+            "until_ms" to untilMs.toString(),
+            "limit" to "500",
+        ).joinToString("&") { (key, value) ->
+            "$key=${URLEncoder.encode(value, StandardCharsets.UTF_8)}"
+        }
+        return DiagnosticReport.Ready(GoCoreSnapshotParser.parseDiagnostics(client.get("/v1/diagnostics?$query")))
+    }
 
     override fun currentProcesses(): List<GradleProcess> {
         val body = client.get("/v1/processes")

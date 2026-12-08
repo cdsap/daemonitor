@@ -19,6 +19,33 @@ import (
 	"github.com/cdsap/daemonitor/cored/internal/telemetry"
 )
 
+func diagnosticDetailLines(m Model) []string {
+	lines := []string{"", "DIAGNOSTICS"}
+	if !m.detailDiagnosticsLoaded {
+		state := "unavailable"
+		if m.detailLoading {
+			state = "loading"
+		}
+		return append(lines, detailField("Diagnostics", state))
+	}
+	if m.detailDiagnosticsError != nil {
+		return append(lines, detailField("Diagnostics", "unavailable: "+oneLine(m.detailDiagnosticsError.Error())))
+	}
+	if len(m.detailDiagnostics.Diagnostics) == 0 {
+		return append(lines, "No rules ran. This is not a healthy verdict.")
+	}
+	for _, item := range m.detailDiagnostics.Diagnostics {
+		lines = append(lines, detailField(item.RuleID, string(item.Assessment)+" "+string(item.Severity)))
+		if item.Explanation != "" {
+			lines = append(lines, "  "+oneLine(item.Explanation))
+		}
+		if len(item.Limitations) > 0 {
+			lines = append(lines, "  limitations: "+oneLine(strings.Join(item.Limitations, ", ")))
+		}
+	}
+	return lines
+}
+
 func (m Model) renderDetails() string {
 	p := m.detailProcess
 	if p == nil {
@@ -264,6 +291,7 @@ func detailTelemetry(m Model, p model.Process, width int) []string {
 		lines = append(lines, hostMetricLines("Memory pressure", m.detailHost.MemoryPressureLevel, m.now().UnixMilli(), width)...)
 		lines = append(lines, hostMetricLines("Thermal state", m.detailHost.ThermalState, m.now().UnixMilli(), width)...)
 	}
+	lines = append(lines, diagnosticDetailLines(m)...)
 	lines = append(lines, "", "COLLECTION CAPABILITIES")
 	if m.detailCapabilitiesError != nil {
 		lines = append(lines, detailField("Capabilities", "unavailable: "+oneLine(m.detailCapabilitiesError.Error())))
