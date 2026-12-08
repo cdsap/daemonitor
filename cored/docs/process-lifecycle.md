@@ -52,6 +52,8 @@ CPU percent priors in `poll.Collector` are keyed by `(pid, create_time_ms)`, mat
 
 Required query parameters, each exactly once: `schema_version=1`, `host_id`, `since_ms`, `until_ms`, `limit` (1–500). Optional: `pid`, `create_time_ms`, `process_type`, `ecosystem`, `session`. The window is at most 7 days. More lanes than `limit` is an error.
 
+The query asks SQLite for at most `limit + 1` incarnations. Gap detection keeps the previous sample timestamp and emits an `unknown` interval when the space exceeds the gap threshold. It does not copy the sample history into the response, and it does not turn a long history into an exit time.
+
 A process linked to more than one session is `ambiguous`. Disappearance detection is scoped to the host being observed, so one host's poll does not retire another host's lanes.
 
 `daemonitor-cli lifecycle` prints the same lanes for the connected core's host. The TUI detail pane and the Desktop overview draw the selected incarnation from the same endpoint. Exit time stays unknown on every client. A gap is a missing interval. Disappearance is the poll that noticed an absence.

@@ -262,17 +262,6 @@ ORDER BY timestamp`, lane.HostID, lane.PID, lane.CreateTimeMs, since, until)
 		return nil, err
 	}
 	defer rows.Close()
-	var samples []int64
-	for rows.Next() {
-		var ts int64
-		if err := rows.Scan(&ts); err != nil {
-			return nil, err
-		}
-		samples = append(samples, ts)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
 	from := lane.FirstObservedMs
 	if from < since {
 		from = since
@@ -281,7 +270,31 @@ ORDER BY timestamp`, lane.HostID, lane.PID, lane.CreateTimeMs, since, until)
 	if to > until {
 		to = until
 	}
-	return lifecycleGaps(samples, from, to), nil
+	// Keep only the previous timestamp. A long history must not be copied into memory.
+	var prev int64
+	seen := false
+	var gaps []model.LifecycleGap
+	for rows.Next() {
+		var ts int64
+		if err := rows.Scan(&ts); err != nil {
+			return nil, err
+		}
+		if seen && ts-prev > model.LifecycleGapThresholdMs {
+			gaps = append(gaps, model.LifecycleGap{FromMs: prev, UntilMs: ts, State: "unknown"})
+		}
+		prev = ts
+		seen = true
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if !seen {
+		return lifecycleGaps(nil, from, to), nil
+	}
+	if gaps == nil {
+		return []model.LifecycleGap{}, nil
+	}
+	return gaps, nil
 }
 
 func lifecycleGaps(samples []int64, from, until int64) []model.LifecycleGap {
