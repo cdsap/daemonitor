@@ -254,6 +254,7 @@ CREATE TABLE IF NOT EXISTS process_samples (
 CREATE INDEX IF NOT EXISTS process_samples_ts ON process_samples(timestamp);
 CREATE INDEX IF NOT EXISTS process_samples_pid_ts ON process_samples(pid, timestamp);
 CREATE INDEX IF NOT EXISTS process_samples_command_line ON process_samples(command_line_id);
+CREATE INDEX IF NOT EXISTS process_samples_incarnation_ts ON process_samples(host_id, pid, start_time_ms, timestamp);
 `)
 	return err
 }
@@ -357,6 +358,7 @@ func (s *Store) ensureProcessSamplesAdditiveColumns(cols []string) error {
 CREATE INDEX IF NOT EXISTS process_samples_ts ON process_samples(timestamp);
 CREATE INDEX IF NOT EXISTS process_samples_pid_ts ON process_samples(pid, timestamp);
 CREATE INDEX IF NOT EXISTS process_samples_command_line ON process_samples(command_line_id);
+CREATE INDEX IF NOT EXISTS process_samples_incarnation_ts ON process_samples(host_id, pid, start_time_ms, timestamp);
 `)
 	return err
 }

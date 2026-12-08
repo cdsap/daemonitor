@@ -48,6 +48,9 @@ CREATE TABLE IF NOT EXISTS process_instances (
 	if _, err := s.db.Exec(`CREATE INDEX IF NOT EXISTS process_instances_alive ON process_instances(disappeared_at_ms)`); err != nil {
 		return err
 	}
+	if _, err := s.db.Exec(`CREATE INDEX IF NOT EXISTS process_instances_host_window ON process_instances(host_id, last_observed_ms, first_observed_ms)`); err != nil {
+		return err
+	}
 	if _, err := s.db.Exec(`
 CREATE TABLE IF NOT EXISTS process_events (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
