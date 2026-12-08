@@ -27,6 +27,7 @@ import (
 type Options struct {
 	Socket             string
 	SocketExplicit     bool
+	Host               string
 	PollInterval       time.Duration
 	NoColor            bool
 	NoAutostart        bool
@@ -62,6 +63,7 @@ var knownCommands = map[string]bool{
 
 var flagsWithValue = map[string]bool{
 	"-socket": true, "--socket": true,
+	"-host": true, "--host": true,
 	"-poll-interval": true, "--poll-interval": true,
 	"-since": true, "--since": true,
 	"-limit": true, "--limit": true,
@@ -117,6 +119,7 @@ func ParseArgs(argv []string) (Options, error) {
 		Limit:        0,
 	}
 	fs.StringVar(&opts.Socket, "socket", opts.Socket, "Local IPC endpoint (Unix socket path or Windows named pipe)")
+	fs.StringVar(&opts.Host, "host", "", "SSH alias of one remote core")
 	fs.DurationVar(&opts.PollInterval, "poll-interval", opts.PollInterval, "TUI refresh interval")
 	fs.BoolVar(&opts.NoColor, "no-color", false, "Disable color")
 	fs.BoolVar(&opts.NoAutostart, "no-autostart", false, "Do not start daemonitor-cored automatically")
@@ -162,6 +165,9 @@ func ParseArgs(argv []string) (Options, error) {
 			return opts, fmt.Errorf("--json cannot be combined with --format %s", opts.Output)
 		}
 		opts.Output = "json"
+	}
+	if opts.Host != "" && opts.SocketExplicit {
+		return opts, fmt.Errorf("--host cannot be combined with --socket")
 	}
 	if opts.Limit < 0 || opts.PID < 0 || opts.Since < 0 || opts.Since > maxQueryWindow || opts.Until < 0 || opts.FailOnRSS < 0 || opts.PollInterval <= 0 {
 		return opts, fmt.Errorf("limits, durations, and pid must be non-negative; --since must be at most 168h; poll interval must be positive")
@@ -229,6 +235,7 @@ Observe exit codes: child status normally; 125 for observer failure after child 
 
 Options:
   --socket PATH            Use an explicit core IPC endpoint (Unix socket or Windows named pipe)
+  --host ALIAS             Read one remote core through its SSH alias (no local autostart)
   --poll-interval DURATION TUI refresh interval (default 2s)
   --no-color               Disable color (NO_COLOR also honored)
   --no-autostart           Do not start daemonitor-cored automatically
@@ -292,8 +299,18 @@ func Run(ctx context.Context, opts Options, stdout, stderr io.Writer) int {
 		}
 		return runTUI(ctx, opts, stderr)
 	case "observe":
+		if opts.Host != "" {
+			fmt.Fprintln(stderr, "daemonitor-cli: observe is not available on a remote host")
+			return 2
+		}
 		return runObserve(ctx, opts, rest, stdout, stderr)
 	case "ps", "history", "builds", "logs", "health", "metrics", "events", "lifecycle", "host", "export", "sessions":
+		if opts.Host != "" {
+			if err := remoteRejected(cmd); err != nil {
+				fmt.Fprintf(stderr, "daemonitor-cli: %v\n", err)
+				return 2
+			}
+		}
 		if opts.Watch && cmd != "ps" {
 			fmt.Fprintln(stderr, "daemonitor-cli: --watch is only valid with ps")
 			return 2
@@ -329,20 +346,17 @@ func (opts Options) coreTransport() bootstrap.Transport {
 }
 
 func runTUI(ctx context.Context, opts Options, stderr io.Writer) int {
-	res, err := bootstrap.Connect(ctx, bootstrap.Options{
-		Socket:    opts.Socket,
-		Transport: opts.coreTransport(),
-		Autostart: !opts.NoAutostart,
-		Stderr:    stderr,
-	})
+	c, closeClient, err := connectClient(ctx, opts, stderr)
 	if err != nil {
 		fmt.Fprintln(stderr, err.Error())
 		return 1
 	}
+	defer closeClient()
 	if err := tui.Run(ctx, tui.Config{
-		Client:       res.Client,
+		Client:       c,
 		PollInterval: opts.PollInterval,
 		NoColor:      opts.NoColor,
+		RemoteHost:   opts.Host,
 	}); err != nil {
 		fmt.Fprintf(stderr, "daemonitor-cli: %v\n", err)
 		return 1
@@ -351,17 +365,12 @@ func runTUI(ctx context.Context, opts Options, stderr io.Writer) int {
 }
 
 func runOneShot(ctx context.Context, opts Options, cmd string, args []string, stdout, stderr io.Writer) int {
-	res, err := bootstrap.Connect(ctx, bootstrap.Options{
-		Socket:    opts.Socket,
-		Transport: opts.coreTransport(),
-		Autostart: !opts.NoAutostart,
-		Stderr:    stderr,
-	})
+	c, closeClient, err := connectClient(ctx, opts, stderr)
 	if err != nil {
 		fmt.Fprintln(stderr, err.Error())
 		return 1
 	}
-	c := res.Client
+	defer closeClient()
 
 	switch cmd {
 	case "ps":
@@ -978,16 +987,17 @@ func runWatch(ctx context.Context, opts Options, stdout, stderr io.Writer) int {
 	if opts.Until > 0 {
 		deadline = time.Now().Add(opts.Until)
 	}
-	res, err := bootstrap.Connect(ctx, bootstrap.Options{Socket: opts.Socket, Transport: opts.coreTransport(), Autostart: !opts.NoAutostart, Stderr: stderr})
+	c, closeClient, err := connectClient(ctx, opts, stderr)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return 1
 	}
+	defer closeClient()
 	for {
 		if !deadline.IsZero() && !time.Now().Before(deadline) {
 			return 0
 		}
-		snap, err := res.Client.Processes(ctx)
+		snap, err := c.Processes(ctx)
 		if err != nil {
 			fmt.Fprintf(stderr, "daemonitor-cli: %v\n", err)
 			return 1

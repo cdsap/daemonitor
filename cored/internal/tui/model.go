@@ -76,6 +76,7 @@ type Config struct {
 	Client       *client.Client
 	PollInterval time.Duration
 	NoColor      bool
+	RemoteHost   string
 	Now          func() time.Time
 	// Terminate stops a process; defaults to TerminateProcess.
 	Terminate TerminateFunc
@@ -95,6 +96,7 @@ type Model struct {
 	client       *client.Client
 	pollInterval time.Duration
 	noColor      bool
+	remoteHost   string
 	now          func() time.Time
 	terminate    TerminateFunc
 
@@ -167,6 +169,7 @@ func NewModel(cfg Config) Model {
 	}
 	return Model{
 		client:       cfg.Client,
+		remoteHost:   cfg.RemoteHost,
 		pollInterval: interval,
 		noColor:      cfg.NoColor,
 		now:          now,
