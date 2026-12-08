@@ -3,6 +3,7 @@ package io.github.cdsap.daemonitor
 import io.github.cdsap.daemonitor.application.DaemonBuildSource
 import io.github.cdsap.daemonitor.application.isStrictSshFailure
 import io.github.cdsap.daemonitor.coreipc.parseGoCoreProcesses
+import io.github.cdsap.daemonitor.coreipc.remoteLifecycle
 import io.github.cdsap.daemonitor.remote.FrameExchange
 import io.github.cdsap.daemonitor.remote.HostDirectory
 import io.github.cdsap.daemonitor.remote.HostTarget
@@ -61,6 +62,7 @@ class WatcherService(
     private val remoteFrames: (String) -> FrameExchange = { alias -> SshFrames(alias) },
 ) {
     private var remoteJob: Job? = null
+    @Volatile private var remoteExchange: FrameExchange? = null
     private val connection get() = hostContextSource as? ObservationConnection
 
     /** Reject all publications from an invalidated connection, including already queued results. */
@@ -226,6 +228,7 @@ class WatcherService(
                 withContext(uiDispatcher) { hostDirectory.fail(generation, error.message ?: "ssh failed", retry = false) }
                 return@launchIo
             }
+            remoteExchange = frames
             try {
                 var ready = false
                 while (isActive && hostDirectory.state.value.generation == generation) {
@@ -246,6 +249,7 @@ class WatcherService(
                     delay(2_000)
                 }
             } finally {
+                if (remoteExchange === frames) remoteExchange = null
                 frames.close()
             }
         }
@@ -254,7 +258,28 @@ class WatcherService(
     fun select(pid: Long) {
         if (!acceptConnection()) return
         if (hostDirectory.state.value.target is HostTarget.Remote) {
-            liveViewModel.select(pid, contextAvailable = false)
+            val generation = liveViewModel.select(pid, contextAvailable = false) ?: return
+            val frames = remoteExchange ?: return
+            val process = (liveViewModel.state.value.detail as? DetailState.Selected)?.process?.takeIf { it.pid == pid } ?: return
+            monitoringService.launchIo {
+                val until = clock()
+                val since = until - 30 * 60 * 1000
+                val result = try {
+                    if (process.startTimeMs <= 0) {
+                        ContextState.Unavailable
+                    } else {
+                        when (val report = remoteLifecycle(frames::get, process.pid, process.startTimeMs, since, until)) {
+                            LifecycleReport.Unavailable -> ContextState.Unavailable
+                            is LifecycleReport.Ready -> ContextState.Loaded(report.snapshot)
+                        }
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    ContextState.Error
+                }
+                withContext(uiDispatcher) { if (acceptConnection()) liveViewModel.onLifecycle(generation, result) }
+            }
             return
         }
         val source = hostContextSource
@@ -398,6 +423,7 @@ class WatcherService(
             daemonBuildSource: DaemonBuildSource? = null,
             hostContextSource: HostContextSource? = null,
             processSampleRepository: RetainedProcessSampleRepository? = null,
+            remoteFrames: (String) -> FrameExchange = { alias -> SshFrames(alias) },
         ): WatcherService {
             return WatcherService(
                 runtime = runtime,
@@ -414,6 +440,7 @@ class WatcherService(
                 clock = clock,
                 daemonBuildSource = daemonBuildSource,
                 processSampleRepository = processSampleRepository,
+                remoteFrames = remoteFrames,
             )
         }
     }

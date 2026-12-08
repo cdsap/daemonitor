@@ -24,8 +24,11 @@ import io.github.cdsap.daemonitor.domain.model.GradleProcess
 import io.github.cdsap.daemonitor.domain.model.ProcessType
 import io.github.cdsap.daemonitor.domain.model.Source
 import io.github.cdsap.daemonitor.mcp.DaemonitorMcpServer
+import io.github.cdsap.daemonitor.remote.FrameExchange
+import io.github.cdsap.daemonitor.remote.HostTarget
 import io.github.cdsap.daemonitor.store.SettingsStore
 import io.github.cdsap.daemonitor.store.WatcherDatabase
+import io.github.cdsap.daemonitor.ui.live.ContextState
 import io.github.cdsap.daemonitor.ui.live.LogTailState
 import io.github.cdsap.daemonitor.ui.live.RecentBuildsState
 import io.github.cdsap.daemonitor.ui.live.VisualTimeRange
@@ -428,6 +431,58 @@ class WatcherServiceTest {
             releasePoll.cancel()
             runCatching { service.stop() }
             runCatching { database.close() }
+        }
+    }
+
+    @Test
+    fun `remote selection shows the bridge lifecycle lane and not the desktop clock`(@TempDir tmp: Path) = runTest {
+        val frames = RoutingFrames(
+            processes = """{"processes":[{"pid":7,"type":"GRADLE_DAEMON","start_time_ms":4102444800000,"command_line":"gradle","rss_memory_mb":1}]}""",
+            health = """{"host_id":"host-a","core_instance_id":"core-1","storage_id":"store-1"}""",
+            lifecycle = """{"schema_version":1,"host_id":"host-a","since_ms":0,"until_ms":1800000,"limitations":[],"lanes":[{"process_instance_id":"host-a:7:4102444800000","host_id":"host-a","pid":7,"create_time_ms":4102444800000,"first_observed_ms":4102444805000,"last_observed_ms":4102444810000,"state":"disappeared","disappearance_detected_at_ms":4102444815000,"association":"none","sessions":[],"gaps":[],"limitations":["disappearance_is_not_exit_time"]}]}""",
+        )
+        val database = WatcherDatabase.inMemory()
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val service = WatcherService.forTests(
+            runtime = WatcherRuntime(
+                processSource = ProcessSource { emptyList() },
+                logSource = object : DaemonLogSource {
+                    override fun discover() = emptyList<DaemonLog>()
+                    override fun readNewLines(log: DaemonLog) = emptyList<DaemonLogLine>()
+                    override fun tailFor(log: DaemonLog) = emptyList<String>()
+                },
+                aggregator = BuildAggregator(), builds = database, samples = database,
+            ),
+            buildRepository = database,
+            retentionRepository = database,
+            settingsRepository = SettingsStore(tmp.resolve("settings.properties")),
+            clock = { 1_800_000L },
+            pollAction = { PollMonitoring.PollResult(emptyList(), emptyList(), buildsChanged = false) },
+            mcpServerFactory = { DaemonitorMcpServer(DefaultDaemonitorQueryService(database, database, ProcessSource { emptyList() })) },
+            uiDispatcher = dispatcher,
+            ioDispatcher = dispatcher,
+            remoteFrames = { frames },
+        )
+        try {
+            service.start(backgroundScope)
+            service.selectHost(HostTarget.Remote("lab"))
+            advanceUntilIdle()
+            service.select(7)
+            advanceUntilIdle()
+            val state = service.liveViewModel.state.value
+            val loaded = state.lifecycle as ContextState.Loaded
+            val lane = loaded.value.lanes.single()
+            assertEquals(4_102_444_800_000L, lane.createTimeMs)
+            assertEquals(4_102_444_805_000L, lane.firstObservedMs)
+            assertEquals(4_102_444_810_000L, lane.lastObservedMs)
+            assertEquals(4_102_444_815_000L, lane.disappearanceDetectedAtMs)
+            assertEquals("disappearance_is_not_exit_time", lane.limitations.single())
+            assertTrue(state.host is ContextState.Unavailable)
+            assertTrue(state.diagnostics is ContextState.Unavailable)
+            assertTrue(frames.paths.any { it.startsWith("/v1/lifecycle?") && it.contains("host_id=host-a") && it.contains("create_time_ms=4102444800000") && it.contains("until_ms=1800000") })
+        } finally {
+            service.stop()
+            database.close()
         }
     }
 
