@@ -15,4 +15,4 @@ One local core and an in-process stdio bridge. This is not an SSH login and it i
 
 ## What did not run
 
-No macOS-to-Linux SSH session. This machine has no SSH host config. These remain open: two real hosts sharing a database path and overlapping PIDs, a changed or unknown host key against a live `sshd`, an authentication failure, clock skew, and Windows SSH. #748 stays open until that evidence exists.
+No macOS-to-Linux SSH session. This machine has no SSH host config. These remain open: two real hosts sharing a database path and overlapping PIDs, clock skew, and Windows SSH. A same-machine `sshd` covers an unknown host key, a changed host key, and an authentication failure. That run is in `ssh-host-key.md` and is not a second host. #748 stays open until the two-host evidence exists.
