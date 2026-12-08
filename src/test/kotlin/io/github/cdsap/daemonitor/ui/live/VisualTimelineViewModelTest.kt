@@ -19,6 +19,8 @@ class VisualTimelineViewModelTest {
             samples = listOf(
                 RetainedProcessSample(timestampMs = 1_000, pid = 11, rssMemoryMb = 100, heapUsedMb = 40, heapAvailable = true),
                 RetainedProcessSample(timestampMs = 1_000, pid = 12, rssMemoryMb = 200),
+                // A repeated observation at the same tick must not inflate totals.
+                RetainedProcessSample(timestampMs = 1_000, pid = 11, rssMemoryMb = 100, heapUsedMb = 40, heapAvailable = true),
                 RetainedProcessSample(timestampMs = 2_000, pid = 11, rssMemoryMb = 150, threadCount = 24),
             ),
         )

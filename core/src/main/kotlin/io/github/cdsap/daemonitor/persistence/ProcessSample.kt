@@ -75,4 +75,6 @@ data class RetainedProcessSample(
     val diskReadBytes: Long? = null,
     val diskWriteBytes: Long? = null,
     val startTimeMs: Long = 0,
+    /** Physical footprint in bytes; null means unavailable. */
+    val physicalFootprintBytes: Long? = null,
 )

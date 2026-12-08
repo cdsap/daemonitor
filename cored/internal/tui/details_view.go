@@ -710,7 +710,7 @@ func detailResources(m Model, p model.Process, width int) []string {
 	memory := analysis.Analyze(m.detailHistory, p.PID, p.StartTimeMs)
 	heading := "MEMORY TREND / RSS / heap history"
 	if !p.IsJVM() {
-		heading = "MEMORY TREND / RSS history"
+		heading = "MEMORY TREND / RSS / footprint history"
 	}
 	lines := []string{heading, memoryTrendLine("RSS", memory.RSS, width)}
 	if p.IsJVM() {
@@ -719,6 +719,9 @@ func detailResources(m Model, p model.Process, width int) []string {
 		} else {
 			lines = append(lines, "  Heap  n/a (insufficient valid heap samples)")
 		}
+	}
+	if !p.IsJVM() {
+		lines = append(lines, memoryTrendLine("Footprint", memory.Footprint, width))
 	}
 	lines = append(lines, "  Assessment: "+memoryAssessmentText(memory.Assessment))
 	retentions := analysis.AnalyzeBuildRetention(m.detailHistory, analysisBuilds(m.detailBuilds.Builds), p.PID, p.StartTimeMs)
@@ -1088,6 +1091,9 @@ func memoryTrendLine(label string, metric analysis.Metric, width int) string {
 		return "  " + label + "  n/a"
 	}
 	trend := memorySparkline(metric.Values, width)
+	if metric.Trend != nil {
+		trend = optionalMemorySparkline(metric.Trend, width)
+	}
 	return truncateWidth(fmt.Sprintf("  %-5s %s  %s → %s  %s", label, trend, render.RSSText(metric.BaselineMB), render.RSSText(metric.CurrentMB), signedMemory(metric.AbsoluteGrowthMB)), max(1, width))
 }
 
@@ -1104,6 +1110,39 @@ func memorySparkline(values []int64, width int) string {
 	}
 	trend, _, _ := sparkline(values)
 	return trend
+}
+
+// Use the same scale for valid values while retaining unavailable ticks as dots.
+func optionalMemorySparkline(values []*int64, width int) string {
+	limit := 16
+	if width < 60 {
+		limit = 8
+	}
+	if len(values) > limit {
+		values = values[len(values)-limit:]
+	}
+	var valid []int64
+	for _, value := range values {
+		if value != nil {
+			valid = append(valid, *value)
+		}
+	}
+	var levels []rune
+	if len(valid) > 0 {
+		trend, _, _ := sparkline(valid)
+		levels = []rune(trend)
+	}
+	var b strings.Builder
+	i := 0
+	for _, value := range values {
+		if value == nil {
+			b.WriteRune('·')
+		} else {
+			b.WriteRune(levels[i])
+			i++
+		}
+	}
+	return b.String()
 }
 
 func signedMemory(value int64) string {

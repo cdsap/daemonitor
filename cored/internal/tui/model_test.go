@@ -1112,3 +1112,36 @@ func TestMemorySparklineKeepsWidthAndFlatSeriesBehavior(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestNativeDetailsFootprintTrendPreservesGaps(t *testing.T) {
+	p := model.Process{PID: 9, Type: "XCODE_BUILD", StartTimeMs: 100}
+	m := NewModel(Config{Now: fixedNow, NoColor: true})
+	low, high := int64(100*1024*1024), int64(300*1024*1024)
+	for i, footprint := range []*int64{&low, nil, &high} {
+		m.detailHistory = append(m.detailHistory, model.Process{PID: 9, StartTimeMs: 100, SampledAtMs: int64(i+1) * 1000, RSSMemoryMB: 50, PhysicalFootprintBytes: footprint})
+	}
+	body := strings.Join(detailResources(m, p, 100), "\n")
+	if !strings.Contains(body, "Footprint ▁·█") || strings.Contains(body, "Heap") {
+		t.Fatalf("native footprint trend missing or gaps lost: %s", body)
+	}
+	m.width, m.height, m.detailsOpen, m.detailProcess = 100, 35, true, &p
+	m.detailScroll = 1000
+	body = m.View().Content
+	if !strings.Contains(body, "Footprint ▁·█") || !strings.Contains(body, "RSS") {
+		t.Fatalf("selected native details do not render both memory signals: %s", body)
+	}
+	for _, line := range strings.Split(body, "\n") {
+		if displayLen(line) > m.width {
+			t.Fatalf("detail line exceeds width: %q", line)
+		}
+	}
+	m.detailHistory = m.detailHistory[:2]
+	body = strings.Join(detailResources(m, p, 100), "\n")
+	if !strings.Contains(body, "Footprint  n/a") {
+		t.Fatalf("one footprint sample must stay unavailable: %s", body)
+	}
+	p.Type = "GRADLE_DAEMON"
+	if body = strings.Join(detailResources(m, p, 100), "\n"); strings.Contains(body, "Footprint") || !strings.Contains(body, "Heap  n/a") {
+		t.Fatalf("JVM heap behavior changed: %s", body)
+	}
+}

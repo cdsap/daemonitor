@@ -78,6 +78,7 @@ data class ProcessMetricSample(
     val diskWriteBytes: Long? = null,
     /** Process incarnation; zero/unknown cannot establish a counter-rate baseline. */
     val startTimeMs: Long = 0,
+    val physicalFootprintBytes: Long? = null,
 )
 
 sealed interface ContextState<out T> {

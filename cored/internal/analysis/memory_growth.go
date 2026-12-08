@@ -67,17 +67,20 @@ type Metric struct {
 	GrowthPercent       float64
 	GrowthRateMBPerHour float64
 	Values              []int64
+	// Trend preserves unavailable ticks for optional metrics; nil entries are gaps.
+	Trend []*int64
 }
 
 // Result is the complete time-based memory-growth diagnosis for one process
-// incarnation. Assessment is based on RSS; Heap is an independent optional
-// signal and never treats missing heap samples as zero.
+// incarnation. Assessment is based on RSS; Heap and Footprint are independent optional
+// signals and never treat missing samples as zero.
 type Result struct {
 	SampleCount   int
 	WindowStartMs int64
 	WindowEndMs   int64
 	RSS           Metric
 	Heap          Metric
+	Footprint     Metric
 	Assessment    Assessment
 }
 
@@ -113,6 +116,22 @@ func Analyze(samples []model.Process, pid int32, startTimeMs int64) Result {
 	result.WindowStartMs = filtered[0].SampledAtMs
 	result.WindowEndMs = filtered[len(filtered)-1].SampledAtMs
 	result.RSS = metric(valuesFor(filtered, func(p model.Process) (int64, bool) { return p.RSSMemoryMB, true }), result.WindowEndMs-result.WindowStartMs)
+	// Footprint is an independent native-process signal, available before the
+	// RSS assessment window is large enough. Keep every tick, including gaps.
+	var footprintValues []int64
+	var footprintTrend []*int64
+	for _, sample := range filtered {
+		var mb *int64
+		if sample.PhysicalFootprintBytes != nil && *sample.PhysicalFootprintBytes >= 0 {
+			value := *sample.PhysicalFootprintBytes / (1024 * 1024)
+			mb = &value
+			footprintValues = append(footprintValues, value)
+		}
+		footprintTrend = append(footprintTrend, mb)
+	}
+	result.Footprint = metric(footprintValues, result.WindowEndMs-result.WindowStartMs)
+	result.Footprint.Available = len(footprintValues) >= 2 && result.WindowEndMs > result.WindowStartMs
+	result.Footprint.Trend = footprintTrend
 	if result.SampleCount < minimumSamples || result.WindowEndMs-result.WindowStartMs < minimumWindowMs {
 		result.Assessment = InsufficientData
 		return result

@@ -68,3 +68,17 @@ func TestAnalyzeMemoryGrowthRequiresElapsedWindow(t *testing.T) {
 		t.Fatalf("assessment=%s want %s", got.Assessment, InsufficientData)
 	}
 }
+
+func TestFootprintDoesNotAffectRSSAssessment(t *testing.T) {
+	var samples []model.Process
+	for i := 0; i < 6; i++ {
+		footprint := int64(i+1) * 1024 * 1024 * 1024
+		samples = append(samples, model.Process{PID: 7, StartTimeMs: 100, SampledAtMs: int64(i+1) * 30_000, RSSMemoryMB: 100, PhysicalFootprintBytes: &footprint})
+	}
+	samples[2].PhysicalFootprintBytes = nil
+	samples = append(samples, model.Process{PID: 8, StartTimeMs: 100, SampledAtMs: 200_000, PhysicalFootprintBytes: samples[0].PhysicalFootprintBytes})
+	got := Analyze(samples, 7, 100)
+	if got.Assessment != Stable || !got.Footprint.Available || got.Footprint.SampleCount != 5 || len(got.Footprint.Trend) != 6 || got.Footprint.Trend[2] != nil {
+		t.Fatalf("footprint must retain gaps without changing RSS diagnosis: %+v", got)
+	}
+}

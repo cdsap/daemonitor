@@ -12,6 +12,55 @@ import io.github.cdsap.daemonitor.domain.displayLabel
 class VisualChartModelTest {
 
     @Test
+    fun `live timeline total counts a subtree root and its children once`() {
+        val vm = LiveViewModel(clockMs = { 1_000 })
+        val root = process(1, type = ProcessType.BAZEL_SERVER, rss = 100, heapLimit = null)
+            .copy(startTimeMs = 100, subtreeRssMemoryMb = 150)
+        val child = process(2, type = ProcessType.XCODE_COMPILER, rss = 50, heapLimit = null)
+            .copy(parentPid = 1, ownerPid = 1, ownerStartTimeMs = 100)
+        vm.onPoll(listOf(root, child))
+        val chart = VisualChartModel.timelineChart(vm.state.value.rssTimeline, listOf(root, child))
+        assertEquals(150L, chart.points.single().valuesBySeriesId[VisualChartModel.TOTAL_SERIES_ID])
+        assertEquals(100L, chart.points.single().valuesBySeriesId[VisualChartModel.rssSeriesId(1)])
+        assertEquals(50L, chart.points.single().valuesBySeriesId[VisualChartModel.rssSeriesId(2)])
+    }
+
+    @Test
+    fun `retained native footprint is plotted in MB with unavailable gaps`() {
+        val vm = VisualTimelineViewModel()
+        val request = vm.selectRange(VisualTimeRange.ONE_HOUR)!!
+        vm.onSamples(request, VisualTimeRange.ONE_HOUR, listOf(
+            RetainedProcessSample(1_000, 1, 10, physicalFootprintBytes = 100 * 1024 * 1024),
+            RetainedProcessSample(2_000, 1, 10),
+            RetainedProcessSample(3_000, 1, 10, physicalFootprintBytes = 0),
+            RetainedProcessSample(4_000, 1, 10, physicalFootprintBytes = 300 * 1024 * 1024),
+        ))
+        val native = process(1, type = ProcessType.XCODE_BUILD, rss = 10, heapLimit = null)
+            .copy(physicalFootprintBytes = 999 * 1024 * 1024)
+        val chart = VisualChartModel.forMode(
+            VisualChartModel.timelineChart(vm.state.value.samples, listOf(native), useLiveValueFallbacks = false),
+            VisualMetricMode.MEMORY,
+        )
+        val footprint = chart.series.single { it.metric == TimelineMetric.PHYSICAL_FOOTPRINT }
+        assertTrue(footprint.defaultVisible)
+        assertEquals(listOf(100L, null, 0L, 300L), chart.points.map { chart.value(it, footprint) })
+        assertTrue(chart.series.any { it.metric == TimelineMetric.RSS && it.pid == 1L })
+    }
+
+    @Test
+    fun `live footprint is sampled without falling back across missing ticks`() {
+        var now = 1_000L
+        val vm = LiveViewModel(clockMs = { now })
+        val native = process(1, type = ProcessType.XCODE_BUILD, rss = 10, heapLimit = null)
+        vm.onPoll(listOf(native.copy(physicalFootprintBytes = 42 * 1024 * 1024)))
+        now = 2_000
+        vm.onPoll(listOf(native))
+        val chart = VisualChartModel.timelineChart(vm.state.value.rssTimeline, listOf(native))
+        val footprint = chart.series.single { it.metric == TimelineMetric.PHYSICAL_FOOTPRINT }
+        assertEquals(listOf(42L, null), chart.points.map { chart.value(it, footprint) })
+    }
+
+    @Test
     fun `live type labels and detail titles include bazel server`() {
         assertEquals("Bazel server", ProcessType.BAZEL_SERVER.displayLabel())
         assertEquals("Bazel server / Process detail", ProcessType.BAZEL_SERVER.detailPanelTitle())
