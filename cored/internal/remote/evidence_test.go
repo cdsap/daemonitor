@@ -139,7 +139,7 @@ func TestUnboundFrameClientCannotControlLocal(t *testing.T) {
 	}
 }
 
-func TestBridgeBrowseKeepsCoreIdentityAfterDisconnect(t *testing.T) {
+func TestBridgeReconnectKeepsCoreIdentityAndDropsTheOldSession(t *testing.T) {
 	socket := ipctest.TempEndpoint(t, "r5")
 	db := filepath.Join(t.TempDir(), "core.sqlite")
 	cadence := observe.DefaultCadences()
@@ -217,6 +217,53 @@ func TestBridgeBrowseKeepsCoreIdentityAfterDisconnect(t *testing.T) {
 	}
 	if again.HostID != health.HostID || again.CoreInstanceID != health.CoreInstanceID || again.StorageID != health.StorageID {
 		t.Fatalf("core identity changed after bridge disconnect: %+v", again)
+	}
+	stale, err := http.NewRequest(http.MethodGet, "http://daemonitor/v1/health", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp, err := transport.RoundTrip(stale); err == nil {
+		body, _ := io.ReadAll(resp.Body)
+		resp.Body.Close()
+		t.Fatalf("disconnected bridge returned %d %s", resp.StatusCode, body)
+	}
+
+	bridgeCtx2, stopBridge2 := context.WithCancel(context.Background())
+	defer stopBridge2()
+	remote2 := &http.Client{Transport: Pair(bridgeCtx2, bridge.Get), Timeout: 3 * time.Second}
+	resp, err := remote2.Get("http://daemonitor/v1/health")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if resp.StatusCode != 200 || !strings.Contains(string(body), health.HostID) || !strings.Contains(string(body), health.CoreInstanceID) || !strings.Contains(string(body), health.StorageID) {
+		t.Fatalf("reconnect health=%d %s", resp.StatusCode, body)
+	}
+	reconnected, err := local.Health(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if reconnected.HostID != health.HostID || reconnected.CoreInstanceID != health.CoreInstanceID || reconnected.StorageID != health.StorageID {
+		t.Fatalf("core identity changed after reconnect: %+v", reconnected)
+	}
+}
+
+func TestBridgeForwardsCoreClockUnchanged(t *testing.T) {
+	const body = `{"create_time_ms":4102444800000,"first_observed_ms":4102444805000,"last_observed_ms":4102444810000,"disappearance_detected_at_ms":4102444815000,"exit_time_ms":null}`
+	var out bytes.Buffer
+	in := strings.NewReader("{\"version\":1,\"id\":\"clock\",\"method\":\"GET\",\"path\":\"/v1/lifecycle\"}\n")
+	if err := Serve(context.Background(), in, &out, func(context.Context, string, string) (int, []byte, error) {
+		return 200, []byte(body), nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var resp Response
+	if err := json.Unmarshal(out.Bytes(), &resp); err != nil {
+		t.Fatal(err)
+	}
+	if resp.Status != 200 || resp.Body != body {
+		t.Fatalf("bridge rewrote the core clock: status=%d body=%s", resp.Status, resp.Body)
 	}
 }
 

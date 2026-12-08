@@ -12,6 +12,7 @@ One local core and an in-process stdio bridge. This is not an SSH login and it i
 - An illegal SSH alias is rejected before `ssh` starts. The argv keeps `BatchMode=yes` and `StrictHostKeyChecking=yes`.
 - Oversized, malformed, and wrong-version frames fail. A body over 1 MiB is truncated and the discarded tail is not returned.
 - A canceled frame client does not write a second request. An unbound frame client cannot control local processes.
+- After the bridge disconnects, a second bridge reads the same host, instance, and storage identity. The disconnected transport does not return another response. A lifecycle body whose timestamps are far from this process is forwarded unchanged. That pass-through is not a comparison of two hosts' clocks.
 
 ## What did not run
 
