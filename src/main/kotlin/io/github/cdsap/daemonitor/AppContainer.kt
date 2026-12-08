@@ -38,6 +38,7 @@ class AppContainer(
     mode: MonitoringMode = MonitoringMode.Local,
     private val daemonBuildSource: DaemonBuildSource? = null,
 ) : AutoCloseable {
+    private val sshAliases = io.github.cdsap.daemonitor.remote.SshAliasStore(settingsPath.resolveSibling("ssh-aliases.txt"))
     private val core = CoreContainer(
         databasePath = databasePath,
         settingsPath = settingsPath,
@@ -81,6 +82,7 @@ class AppContainer(
         clock = clock,
         daemonBuildSource = daemonBuildSource,
         processSampleRepository = database,
+        hostDirectory = io.github.cdsap.daemonitor.remote.HostDirectory(sshAliases),
     )
 
     fun createMcpServer(
