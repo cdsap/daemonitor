@@ -29,6 +29,8 @@ ssh
 
 `BatchMode` refuses a password prompt. `StrictHostKeyChecking=yes` rejects unknown and changed host keys. Agent forwarding and extra port forwards are off. The alias is one OpenSSH config host token: letters, digits, `.`, `_`, `@`, `:`, and `-`, not starting with `-`. Metacharacters are rejected before SSH runs.
 
+The remote snapshot client uses the same 3 second bound as a local read. A read that misses that bound fails, and the late bytes are not returned as the next request.
+
 The remote command is the fixed pair `daemonitor-cored remote-bridge`. Nothing from the alias is concatenated into that command.
 
 On the remote machine the bridge reads stdin and writes stdout. It dials the local core socket, pins that core's identity, and then forwards only allowlisted GETs. Closing the SSH session ends the bridge process. It does not stop the core. A core that does not publish identity is refused.

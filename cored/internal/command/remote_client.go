@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"time"
 
 	"github.com/cdsap/daemonitor/cored/internal/bootstrap"
 	"github.com/cdsap/daemonitor/cored/internal/client"
@@ -28,10 +29,17 @@ func connectClient(ctx context.Context, opts Options, stderr io.Writer) (*client
 	if err != nil {
 		return nil, func() {}, err
 	}
+	return sshHTTPClient(opts.Host, session.Transport()), func() { _ = session.Close() }, nil
+}
+
+// remoteSnapshotTimeout matches a local snapshot read. A stalled bridge must not wait forever.
+const remoteSnapshotTimeout = 3 * time.Second
+
+func sshHTTPClient(alias string, transport http.RoundTripper) *client.Client {
 	return &client.Client{
-		Socket: "ssh:" + opts.Host,
-		HTTP:   &http.Client{Transport: session.Transport()},
-	}, func() { _ = session.Close() }, nil
+		Socket: "ssh:" + alias,
+		HTTP:   &http.Client{Transport: transport, Timeout: remoteSnapshotTimeout},
+	}
 }
 
 func remoteRejected(cmd string) error {
