@@ -1,6 +1,13 @@
 package io.github.cdsap.daemonitor
 
 import io.github.cdsap.daemonitor.application.DaemonBuildSource
+import io.github.cdsap.daemonitor.application.isStrictSshFailure
+import io.github.cdsap.daemonitor.coreipc.parseGoCoreProcesses
+import io.github.cdsap.daemonitor.remote.FrameExchange
+import io.github.cdsap.daemonitor.remote.HostDirectory
+import io.github.cdsap.daemonitor.remote.HostTarget
+import io.github.cdsap.daemonitor.remote.SshAliasStore
+import io.github.cdsap.daemonitor.remote.SshFrames
 import io.github.cdsap.daemonitor.application.DaemonLogTailResult
 import io.github.cdsap.daemonitor.application.HostContextSource
 import io.github.cdsap.daemonitor.application.ObservationConnection
@@ -27,6 +34,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
@@ -47,7 +55,10 @@ class WatcherService(
     private val clock: () -> Long = System::currentTimeMillis,
     private val daemonBuildSource: DaemonBuildSource? = null,
     private val processSampleRepository: RetainedProcessSampleRepository? = null,
+    val hostDirectory: HostDirectory = HostDirectory(SshAliasStore()),
+    private val remoteFrames: (String) -> FrameExchange = { alias -> SshFrames(alias) },
 ) {
+    private var remoteJob: Job? = null
     private val connection get() = hostContextSource as? ObservationConnection
 
     /** Reject all publications from an invalidated connection, including already queued results. */
@@ -157,6 +168,7 @@ class WatcherService(
     }
 
     suspend fun pollOnce() {
+        if (hostDirectory.state.value.target is HostTarget.Remote) return
         val result = monitoringService.poll()
         val selectedTail = selectedDaemonTail(result)
         withContext(uiDispatcher) {
@@ -171,7 +183,8 @@ class WatcherService(
 
     internal suspend fun pollSafely() {
         monitoringService.pollSafely(
-            onResult = { result ->
+            onResult = result@{ result ->
+                if (hostDirectory.state.value.target is HostTarget.Remote) return@result
                 val selectedTail = selectedDaemonTail(result)
                 withContext(uiDispatcher) {
                     if (!acceptConnection()) return@withContext
@@ -192,8 +205,56 @@ class WatcherService(
         )
     }
 
+    fun addSshAlias(raw: String) {
+        hostDirectory.addAlias(raw)
+    }
+
+    fun selectHost(target: HostTarget) {
+        val generation = hostDirectory.select(target)
+        remoteJob?.cancel()
+        remoteJob = null
+        liveViewModel.onConnectionInvalidated()
+        val alias = (target as? HostTarget.Remote)?.alias ?: return
+        remoteJob = monitoringService.launchIo {
+            val frames = try {
+                remoteFrames(alias)
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                withContext(uiDispatcher) { hostDirectory.fail(generation, error.message ?: "ssh failed", retry = false) }
+                return@launchIo
+            }
+            try {
+                var ready = false
+                while (isActive && hostDirectory.state.value.generation == generation) {
+                    try {
+                        val processes = parseGoCoreProcesses(frames.get("/v1/processes"))
+                        ready = true
+                        withContext(uiDispatcher) {
+                            if (hostDirectory.accept(generation)) liveViewModel.onPoll(processes)
+                        }
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (error: Exception) {
+                        val message = error.message ?: "ssh failed"
+                        val retry = ready && !isStrictSshFailure(message)
+                        withContext(uiDispatcher) { hostDirectory.fail(generation, message, retry) }
+                        if (!retry) break
+                    }
+                    delay(2_000)
+                }
+            } finally {
+                frames.close()
+            }
+        }
+    }
+
     fun select(pid: Long) {
         if (!acceptConnection()) return
+        if (hostDirectory.state.value.target is HostTarget.Remote) {
+            liveViewModel.select(pid, contextAvailable = false)
+            return
+        }
         val source = hostContextSource
         val generation = liveViewModel.select(pid, source != null) ?: return
         val process = (liveViewModel.state.value.detail as? DetailState.Selected)?.process?.takeIf { it.pid == pid } ?: return
