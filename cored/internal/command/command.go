@@ -524,11 +524,15 @@ func runOneShot(ctx context.Context, opts Options, cmd string, args []string, st
 		if limit <= 0 || limit > model.MaxLifecycleLanes {
 			limit = model.MaxLifecycleLanes
 		}
-		until := time.Now()
+		window := opts.Since
+		if window <= 0 {
+			window = 15 * time.Minute
+		}
+		sinceMs, untilMs := client.CoreWindow(client.CoreClock(health), window)
 		lanes, err := c.Lifecycle(ctx, client.LifecycleQuery{
 			HostID:    health.HostID,
-			SinceMs:   historySince(opts).UnixMilli(),
-			UntilMs:   until.UnixMilli(),
+			SinceMs:   sinceMs,
+			UntilMs:   untilMs,
 			Limit:     limit,
 			PID:       opts.PID,
 			Ecosystem: opts.Ecosystem,

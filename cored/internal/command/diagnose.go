@@ -30,9 +30,12 @@ func runDiagnose(ctx context.Context, c *client.Client, opts Options, stdout, st
 		fmt.Fprintf(stderr, "daemonitor-cli: diagnose --limit must be 1..%d\n", analysis.MaxEvidenceSamples)
 		return 2
 	}
-	since, until, err := diagnoseWindow(opts, time.Now())
-	if err != nil {
-		fmt.Fprintf(stderr, "daemonitor-cli: %v\n", err)
+	window := opts.Since
+	if window == 0 {
+		window = 30 * time.Minute
+	}
+	if window > 30*time.Minute {
+		fmt.Fprintln(stderr, "daemonitor-cli: diagnose --since must be at most 30m")
 		return 2
 	}
 	health, err := c.Health(ctx)
@@ -40,6 +43,7 @@ func runDiagnose(ctx context.Context, c *client.Client, opts Options, stdout, st
 		fmt.Fprintf(stderr, "daemonitor-cli: %v\n", err)
 		return 1
 	}
+	since, until := client.CoreWindow(client.CoreClock(health), window)
 	if health.HostID == "" {
 		fmt.Fprintln(stderr, "daemonitor-cli: core health has no host_id")
 		return 1

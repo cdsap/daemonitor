@@ -165,10 +165,10 @@ func fetchDiagnostics(ctx context.Context, c *client.Client, pid, startMs int64)
 	if health.HostID == "" {
 		return analysis.DiagnosticsResponse{}, fmt.Errorf("core health has no host_id")
 	}
-	until := time.Now()
+	sinceMs, untilMs := client.CoreWindow(client.CoreClock(health), 30*time.Minute)
 	return c.Diagnostics(ctx, client.DiagnosticsQuery{
 		HostID: health.HostID, PID: int32(pid), CreateTimeMs: startMs,
-		SinceMs: until.Add(-30 * time.Minute).UnixMilli(), UntilMs: until.UnixMilli(), Limit: 500,
+		SinceMs: sinceMs, UntilMs: untilMs, Limit: 500,
 	})
 }
 
@@ -183,10 +183,10 @@ func fetchLifecycle(ctx context.Context, c *client.Client, pid, startMs int64) (
 	if health.HostID == "" {
 		return model.Lifecycle{}, fmt.Errorf("core health has no host_id")
 	}
-	until := time.Now()
+	sinceMs, untilMs := client.CoreWindow(client.CoreClock(health), 30*time.Minute)
 	return c.Lifecycle(ctx, client.LifecycleQuery{
 		HostID: health.HostID, PID: pid, CreateTimeMs: startMs,
-		SinceMs: until.Add(-30 * time.Minute).UnixMilli(), UntilMs: until.UnixMilli(),
+		SinceMs: sinceMs, UntilMs: untilMs,
 		Limit: model.MaxLifecycleLanes,
 	})
 }
