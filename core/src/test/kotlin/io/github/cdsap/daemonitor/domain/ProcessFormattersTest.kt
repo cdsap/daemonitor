@@ -29,6 +29,21 @@ class ProcessFormattersTest {
     }
 
     @Test
+    fun `compact bytes match cli session units`() {
+        val original = Locale.getDefault()
+        try {
+            Locale.setDefault(Locale.GERMANY)
+            assertEquals("0 B", formatCompactBytes(0))
+            assertEquals("405 MB", formatCompactBytes(405L * 1024L * 1024L))
+            assertEquals("1 GB", formatCompactBytes(1024L * 1024L * 1024L))
+            assertEquals("1.5 GB", formatCompactBytes((1.5 * 1024.0 * 1024.0 * 1024.0).toLong()))
+            assertEquals("n/a", formatCompactBytes(-1))
+        } finally {
+            Locale.setDefault(original)
+        }
+    }
+
+    @Test
     fun `project basename supports both separators and roots`() {
         assertEquals("demo", projectBasename(" /work/demo/ "))
         assertEquals("demo", projectBasename("C:\\work\\demo\\"))

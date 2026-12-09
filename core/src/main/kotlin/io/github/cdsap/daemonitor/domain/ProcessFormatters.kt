@@ -26,6 +26,18 @@ fun formatBytes(bytes: Long): String = when {
     else -> "$bytes B"
 }
 
+/** Integer KB/MB and whole-number GB, matching `daemonitor-cli` session summaries. */
+fun formatCompactBytes(bytes: Long): String = when {
+    bytes < 0 -> "n/a"
+    bytes >= 1024L * 1024L * 1024L -> {
+        val gb = bytes / (1024.0 * 1024.0 * 1024.0)
+        if (gb == gb.toLong().toDouble()) "${gb.toLong()} GB" else String.format(Locale.ROOT, "%.1f GB", gb)
+    }
+    bytes >= 1024L * 1024L -> "${bytes / (1024L * 1024L)} MB"
+    bytes >= 1024L -> "${bytes / 1024L} KB"
+    else -> "$bytes B"
+}
+
 fun ProcessType.displayLabel(): String = when (this) {
     ProcessType.GRADLE_DAEMON -> "Gradle daemon"
     ProcessType.GRADLE_WRAPPER -> "Gradle wrapper"
