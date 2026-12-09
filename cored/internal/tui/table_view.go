@@ -303,6 +303,9 @@ func renderSectionHeader(sec processSection, width int, noColor bool) string {
 	if sec.summary.TotalCPU != nil {
 		rightText = fmt.Sprintf("%s · %s CPU", rightText, render.CPUText(sec.summary.TotalCPU))
 	}
+	if sec.buildSystem == model.BuildSystemXcode && sec.summary.TotalFootprintBytes != nil {
+		rightText = fmt.Sprintf("%s · %s footprint", rightText, render.BytesCompactText(sec.summary.TotalFootprintBytes))
+	}
 	gap := width - terminalansi.StringWidth(leftText) - terminalansi.StringWidth(rightText)
 	var line string
 	if gap >= 2 {
@@ -422,6 +425,8 @@ func sortMatches(id columnID, sort SortField) bool {
 	switch sort {
 	case SortRSS:
 		return id == colRSS
+	case SortFootprint:
+		return id == colFootprint
 	case SortCPU:
 		return id == colCPU
 	case SortPID:

@@ -64,7 +64,7 @@ Use the **Flat / Grouped** segmented control above the table to switch layouts:
   - Ungrouped processes appear after grouped trees.
 
 !!! note "Table interaction notes"
-    Click any build-system section header to collapse or expand that section. Clicking any process row (or pressing `Up` / `Down`) selects that process in the [Process Inspector](process-inspector.md). For interactive column sorting and process termination, use the [Terminal UI](../tui/interactive-monitoring.md).
+    Click any build-system section header to collapse or expand that section. Clicking any process row (or pressing `Up` / `Down`) selects that process in the [Process Inspector](process-inspector.md). Press `s` to cycle the sort column, including footprint, and `Shift+s` to reverse it. An Xcode section header adds the measured physical-footprint total. Process termination stays in the [Terminal UI](../tui/interactive-monitoring.md).
 
 ## Host context freshness
 

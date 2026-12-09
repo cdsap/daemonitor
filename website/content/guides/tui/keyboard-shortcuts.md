@@ -18,7 +18,7 @@ All keyboard shortcuts below are verified against `cored/internal/tui/model.go`.
 | `Right` / `l` | Expand selected group root | Process table (Grouped mode) |
 | `E` | Expand all `GRADLE_DAEMON` groups | Process table (Grouped mode) |
 | `C` | Collapse all `GRADLE_DAEMON` groups | Process table (Grouped mode) |
-| `s` | Cycle sort column (`RSS`, `CPU`, `PID`, `TYPE`, `UPTIME`, `PROJECT`, plus `HEAP`, `CMT`, `XMX` when JVM processes exist) | Process table |
+| `s` | Cycle sort column (`RSS`, `FOOTPRINT`, `CPU`, `PID`, `TYPE`, `UPTIME`, `PROJECT`, plus `HEAP`, `CMT`, `XMX` when JVM processes exist) | Process table |
 | `S` | Reverse sort direction (`desc` ↔ `asc`) | Process table |
 | `Space` | Pause / resume polling | Process table |
 | `r` | Force immediate refresh | Process table |

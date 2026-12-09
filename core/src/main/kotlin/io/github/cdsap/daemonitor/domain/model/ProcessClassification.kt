@@ -190,6 +190,7 @@ data class ResourceSummary(
     val processCount: Int,
     val totalRssMb: Long,
     val totalCpuPercent: Double?,
+    val totalFootprintBytes: Long? = null,
 )
 
 /**
@@ -218,6 +219,14 @@ object ProcessResourceAggregator {
         var totalRss = 0L
         var totalCpu = 0.0
         var hasCpu = false
+        var totalFootprint = 0L
+        var hasFootprint = false
+        for (p in unique) {
+            if (p.physicalFootprintBytes != null) {
+                totalFootprint += p.physicalFootprintBytes
+                hasFootprint = true
+            }
+        }
 
         for (p in unique) {
             if (p.type == ProcessType.BAZEL_SERVER && p.subtreeRssMemoryMb != null) {
@@ -249,6 +258,7 @@ object ProcessResourceAggregator {
             processCount = unique.size,
             totalRssMb = totalRss,
             totalCpuPercent = if (hasCpu) totalCpu else null,
+            totalFootprintBytes = if (hasFootprint) totalFootprint else null,
         )
     }
 }

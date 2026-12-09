@@ -120,4 +120,54 @@ class BuildSystemSectionModelTest {
         assertTrue(grouped.rows.first().isGroupRoot)
         assertEquals(2, grouped.rows.count { it.depth == 1 })
     }
+
+    @Test
+    fun xcodeSectionSumsMeasuredFootprintOnceAndSortsMissingApartFromZero() {
+        val service = proc(
+            pid = 30, type = ProcessType.XCODE_BUILD_SERVICE, buildSystem = BuildSystem.XCODE,
+            runtime = ProcessRuntime.NATIVE, rssMb = 120, startTimeMs = 300,
+        ).copy(physicalFootprintBytes = 100)
+        val compiler = proc(
+            pid = 31, type = ProcessType.XCODE_COMPILER, buildSystem = BuildSystem.XCODE,
+            runtime = ProcessRuntime.NATIVE, rssMb = 280, parentPid = 30, startTimeMs = 310,
+        ).copy(physicalFootprintBytes = 250)
+        val zero = proc(
+            pid = 32, type = ProcessType.XCODE_TOOL, buildSystem = BuildSystem.XCODE,
+            runtime = ProcessRuntime.NATIVE, rssMb = 10, parentPid = 30, startTimeMs = 320,
+        ).copy(physicalFootprintBytes = 0)
+        val missing = proc(
+            pid = 33, type = ProcessType.XCODE_TOOL, buildSystem = BuildSystem.XCODE,
+            runtime = ProcessRuntime.NATIVE, rssMb = 10, parentPid = 30, startTimeMs = 330,
+        )
+        val duplicate = service.copy()
+        val processes = listOf(service, compiler, zero, missing, duplicate)
+
+        val flat = buildProcessSections(processes, groupedView = false).single()
+        val grouped = buildProcessSections(processes, groupedView = true).single()
+        assertEquals(350L, flat.summary.totalFootprintBytes)
+        assertEquals(420L, flat.summary.totalRssMb)
+        assertEquals(flat.summary, grouped.summary)
+
+        val unique = listOf(service, compiler, zero, missing)
+        val descending = buildProcessSections(
+            unique, groupedView = false, sortField = LiveSortField.FOOTPRINT, sortDescending = true,
+        ).single()
+        assertEquals(listOf(31L, 30L, 32L, 33L), descending.rows.map { it.targetPid })
+
+        val ascending = buildProcessSections(
+            unique, groupedView = false, sortField = LiveSortField.FOOTPRINT, sortDescending = false,
+        ).single()
+        assertEquals(listOf(33L, 32L, 30L, 31L), ascending.rows.map { it.targetPid })
+
+        assertEquals(LiveSortField.CPU, nextLiveSortField(LiveSortField.FOOTPRINT, includeHeap = false))
+        assertEquals(LiveSortField.FOOTPRINT, nextLiveSortField(LiveSortField.RSS, includeHeap = false))
+        assertEquals(LiveSortField.RSS, nextLiveSortField(LiveSortField.UPTIME, includeHeap = false))
+        assertEquals(LiveSortField.HEAP, nextLiveSortField(LiveSortField.TYPE, includeHeap = true))
+
+        val unmeasured = buildProcessSections(
+            listOf(missing.copy(pid = 40), missing.copy(pid = 41, startTimeMs = 410)),
+            groupedView = false,
+        ).single()
+        assertEquals(null, unmeasured.summary.totalFootprintBytes)
+    }
 }

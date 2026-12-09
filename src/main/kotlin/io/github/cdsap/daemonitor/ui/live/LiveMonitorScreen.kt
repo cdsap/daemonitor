@@ -55,6 +55,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
@@ -175,6 +176,8 @@ private val WIDE_COLS = listOf(
 fun LiveMonitorScreen(state: LiveUiState, onSelect: (Long) -> Unit) {
     var groupedView by remember { mutableStateOf(false) }
     var collapsedSections by remember { mutableStateOf(emptySet<BuildSystem>()) }
+    var sortField by remember { mutableStateOf(LiveSortField.RSS) }
+    var sortDescending by remember { mutableStateOf(true) }
     val selectedPid = when (val d = state.detail) {
         is DetailState.Selected -> d.process.pid
         is DetailState.Ended -> d.lastKnown.pid
@@ -186,6 +189,7 @@ fun LiveMonitorScreen(state: LiveUiState, onSelect: (Long) -> Unit) {
             state,
             groupedView = groupedView,
             onGroupedViewChange = { groupedView = it },
+            sortLabel = "${sortField.label} ${if (sortDescending) "desc" else "asc"}",
             onSelectPeakMemoryPid = onSelect,
         )
         if (state.isLoading) {
@@ -230,16 +234,29 @@ fun LiveMonitorScreen(state: LiveUiState, onSelect: (Long) -> Unit) {
                                 when (event.key) {
                                     Key.DirectionDown -> { moveSelection(1); true }
                                     Key.DirectionUp -> { moveSelection(-1); true }
+                                    Key.S -> {
+                                        if (event.isShiftPressed) {
+                                            sortDescending = !sortDescending
+                                        } else {
+                                            sortField = nextLiveSortField(
+                                                sortField,
+                                                includeHeap = state.processes.any { it.isJvm },
+                                            )
+                                        }
+                                        true
+                                    }
                                     else -> false
                                 }
                             },
                     ) {
                         val isWide = maxWidth >= WIDE_TABLE_MIN_WIDTH
-                        val sections = remember(state.processes, groupedView, collapsedSections, isWide) {
+                        val sections = remember(state.processes, groupedView, collapsedSections, isWide, sortField, sortDescending) {
                             buildProcessSections(
                                 processes = state.processes,
                                 groupedView = groupedView,
                                 collapsedSections = collapsedSections,
+                                sortField = sortField,
+                                sortDescending = sortDescending,
                                 isWide = isWide,
                             )
                         }
@@ -334,6 +351,7 @@ private fun SummaryHeader(
     state: LiveUiState,
     groupedView: Boolean,
     onGroupedViewChange: (Boolean) -> Unit,
+    sortLabel: String,
     onSelectPeakMemoryPid: (Long) -> Unit,
 ) {
     Column {
@@ -348,6 +366,12 @@ private fun SummaryHeader(
                     if (degraded) "DEGRADED" else "MONITORING",
                     style = MaterialTheme.typography.labelSmall,
                     color = statusColor,
+                )
+                Text(
+                    "Sort $sortLabel",
+                    modifier = Modifier.testTag("live-sort-label"),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 SingleChoiceSegmentedButtonRow {
                     VIEW_MODE_OPTIONS.forEachIndexed { index, (label, grouped) ->
@@ -423,8 +447,12 @@ private fun BuildSystemSectionHeader(
                 color = MaterialTheme.colorScheme.onSurface,
             )
         }
+        val footprintText = section.summary.totalFootprintBytes
+            ?.takeIf { section.buildSystem == BuildSystem.XCODE }
+            ?.let { " · ${it.metricBytesCompact()} footprint" }
+            .orEmpty()
         Text(
-            "${section.summary.totalRssMb} MB RSS$cpuText",
+            "${section.summary.totalRssMb} MB RSS$cpuText$footprintText",
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
