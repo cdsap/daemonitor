@@ -22,6 +22,7 @@ type SortField int
 
 const (
 	SortRSS SortField = iota
+	SortFootprint
 	SortCPU
 	SortPID
 	SortType
@@ -36,6 +37,8 @@ func (f SortField) String() string {
 	switch f {
 	case SortRSS:
 		return "RSS"
+	case SortFootprint:
+		return "FOOTPRINT"
 	case SortCPU:
 		return "CPU"
 	case SortPID:
@@ -521,6 +524,8 @@ func compareProcesses(a, b model.Process, field SortField) int {
 	switch field {
 	case SortRSS:
 		return cmp.Compare(a.RSSMemoryMB, b.RSSMemoryMB)
+	case SortFootprint:
+		return cmpOptionalInt64(a.PhysicalFootprintBytes, b.PhysicalFootprintBytes)
 	case SortCPU:
 		return cmpFloatPtr(a.CPUPercent, b.CPUPercent)
 	case SortPID:
@@ -569,8 +574,8 @@ func cmpOptionalInt64(a, b *int64) int {
 
 func (m *Model) cycleSortField() {
 	nativeOnly := len(m.processes) > 0 && !render.HasAnyJVMProcess(m.processes)
-	for range 9 {
-		m.sortField = (m.sortField + 1) % 9
+	for range 10 {
+		m.sortField = (m.sortField + 1) % 10
 		if !nativeOnly {
 			return
 		}

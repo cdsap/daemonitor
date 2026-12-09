@@ -61,6 +61,6 @@ Each section selects its own column family based on its runtime composition and 
 
 - Default poll interval is `2s` (`--poll-interval` overrides). Polling pauses automatically when you press `space` or open [Process details](process-details-and-termination.md).
 - Press `r` to force an immediate refresh.
-- Press `s` to cycle the sort column (`RSS → CPU → PID → TYPE → UPTIME → PROJECT`, plus `HEAP → CMT → XMX` when JVM processes are present).
+- Press `s` to cycle the sort column (`RSS → FOOTPRINT → CPU → PID → TYPE → UPTIME → PROJECT`, plus `HEAP → CMT → XMX` when JVM processes are present). A missing footprint sorts as missing, including ahead of a measured zero when the order is ascending.
 - Press `S` to reverse sort direction (`desc` ↔ `asc`).
 - Disable ANSI colors with `--no-color` or by setting the `NO_COLOR` environment variable.

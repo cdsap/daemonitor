@@ -3,9 +3,10 @@ package model
 // ResourceSummary holds double-count-free aggregate metrics for a set of processes
 // (either one build system section or an entire snapshot).
 type ResourceSummary struct {
-	ProcessCount int
-	TotalRSSMB   int64
-	TotalCPU     *float64
+	ProcessCount        int
+	TotalRSSMB          int64
+	TotalCPU            *float64
+	TotalFootprintBytes *int64
 }
 
 type procIdentity struct {
@@ -50,6 +51,14 @@ func AggregateResources(processes []Process) ResourceSummary {
 	var totalRSS int64
 	var totalCPU float64
 	hasCPU := false
+	var totalFootprint int64
+	hasFootprint := false
+	for _, p := range unique {
+		if p.PhysicalFootprintBytes != nil {
+			totalFootprint += *p.PhysicalFootprintBytes
+			hasFootprint = true
+		}
+	}
 
 	for _, p := range unique {
 		if p.Type == "BAZEL_SERVER" && p.SubtreeRSSMemoryMB != nil {
@@ -81,6 +90,10 @@ func AggregateResources(processes []Process) ResourceSummary {
 	if hasCPU {
 		cpu := totalCPU
 		summary.TotalCPU = &cpu
+	}
+	if hasFootprint {
+		footprint := totalFootprint
+		summary.TotalFootprintBytes = &footprint
 	}
 	return summary
 }

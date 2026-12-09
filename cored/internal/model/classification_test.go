@@ -142,6 +142,29 @@ func TestAggregateResourcesAvoidsBazelDoubleCounting(t *testing.T) {
 	}
 }
 
+func TestAggregateResourcesSumsXcodeFootprintOnce(t *testing.T) {
+	root := int64(100)
+	child := int64(250)
+	zero := int64(0)
+	procs := []Process{
+		{PID: 30, StartTimeMs: 300, Type: "XCODE_BUILD_SERVICE", RSSMemoryMB: 120, PhysicalFootprintBytes: &root},
+		{PID: 31, StartTimeMs: 310, Type: "XCODE_COMPILER", RSSMemoryMB: 280, PhysicalFootprintBytes: &child},
+		{PID: 32, StartTimeMs: 320, Type: "XCODE_TOOL", RSSMemoryMB: 10, PhysicalFootprintBytes: &zero},
+		{PID: 33, StartTimeMs: 330, Type: "XCODE_TOOL", RSSMemoryMB: 10},
+		{PID: 30, StartTimeMs: 300, Type: "XCODE_BUILD_SERVICE", RSSMemoryMB: 120, PhysicalFootprintBytes: &root},
+	}
+	got := AggregateResources(procs)
+	if got.ProcessCount != 4 || got.TotalRSSMB != 420 {
+		t.Fatalf("count/rss = %d/%d, want 4/420", got.ProcessCount, got.TotalRSSMB)
+	}
+	if got.TotalFootprintBytes == nil || *got.TotalFootprintBytes != 350 {
+		t.Fatalf("footprint = %v, want 350", got.TotalFootprintBytes)
+	}
+	if missing := AggregateResources([]Process{{PID: 1, Type: "XCODE_BUILD"}}); missing.TotalFootprintBytes != nil {
+		t.Fatalf("unmeasured footprint = %v, want nil", missing.TotalFootprintBytes)
+	}
+}
+
 func TestClassifyRuntimeComposition(t *testing.T) {
 	jvm := Process{Type: "GRADLE_DAEMON", Runtime: RuntimeJVM}
 	native := Process{Type: "XCODE_COMPILER", Runtime: RuntimeNative}

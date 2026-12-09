@@ -43,6 +43,7 @@ func TestMultiBuildSystemSectionsAndMixedBazelLayout(t *testing.T) {
 		"GRADLE (2)",
 		"BAZEL (3)",
 		"XCODE (1)",
+		"405 MB footprint",
 		"KOTLIN TOOLCHAIN (1)",
 		"RUNTIME",
 		"Kotlin worker",

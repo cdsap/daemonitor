@@ -61,9 +61,32 @@ func TestSortByHeapMetrics(t *testing.T) {
 	}
 }
 
+func TestSortByFootprintKeepsZeroDistinctFromMissing(t *testing.T) {
+	zero := int64(0)
+	low := int64(100)
+	high := int64(250)
+	processes := []model.Process{
+		{PID: 30, Type: "XCODE_BUILD_SERVICE", PhysicalFootprintBytes: &low},
+		{PID: 31, Type: "XCODE_COMPILER", PhysicalFootprintBytes: &high},
+		{PID: 32, Type: "XCODE_TOOL", PhysicalFootprintBytes: &zero},
+		{PID: 33, Type: "XCODE_TOOL"},
+	}
+	m := NewModel(Config{Now: fixedNow})
+	m.sortField = SortFootprint
+	m.applySnapshot(model.Snapshot{SampledAtMs: 1_000_000, Processes: processes})
+	if got := pids(m.processes); !equalInt32s(got, []int32{31, 30, 32, 33}) {
+		t.Fatalf("descending footprint order=%v", got)
+	}
+	m.sortOrder = SortAsc
+	m.sortProcesses()
+	if got := pids(m.processes); !equalInt32s(got, []int32{33, 32, 30, 31}) {
+		t.Fatalf("ascending footprint order=%v", got)
+	}
+}
+
 func TestSortCyclesThroughHeapMetrics(t *testing.T) {
 	m := NewModel(Config{Now: fixedNow})
-	for _, want := range []SortField{SortCPU, SortPID, SortType, SortUptime, SortProject, SortHeapUsed, SortHeapCommitted, SortHeapMax, SortRSS} {
+	for _, want := range []SortField{SortFootprint, SortCPU, SortPID, SortType, SortUptime, SortProject, SortHeapUsed, SortHeapCommitted, SortHeapMax, SortRSS} {
 		m.cycleSortField()
 		if m.sortField != want {
 			t.Fatalf("sort field=%s want %s", m.sortField, want)

@@ -15,6 +15,7 @@ enum class SectionColumnPolicy {
 
 enum class LiveSortField(val label: String) {
     RSS("RSS"),
+    FOOTPRINT("Footprint"),
     CPU("CPU"),
     PID("PID"),
     TYPE("Type"),
@@ -102,6 +103,16 @@ private fun columnPolicyFor(
     return columnPolicyFor(composition, isWide)
 }
 
+internal fun nextLiveSortField(current: LiveSortField, includeHeap: Boolean): LiveSortField {
+    val order = if (includeHeap) {
+        LiveSortField.entries
+    } else {
+        LiveSortField.entries.filter { it != LiveSortField.HEAP }
+    }
+    val index = order.indexOf(current).let { if (it < 0) 0 else it }
+    return order[(index + 1) % order.size]
+}
+
 private fun effectiveSortField(field: LiveSortField?, policy: SectionColumnPolicy): LiveSortField? {
     if (field == null) return null
     if (field == LiveSortField.HEAP && (policy == SectionColumnPolicy.NATIVE || policy == SectionColumnPolicy.MIXED)) {
@@ -118,6 +129,7 @@ private fun sortSectionProcesses(
     val comparator = Comparator<GradleProcess> { a, b ->
         val cmp = when (field) {
             LiveSortField.RSS -> a.rssMemoryMb.compareTo(b.rssMemoryMb)
+            LiveSortField.FOOTPRINT -> compareMissingLow(a.physicalFootprintBytes, b.physicalFootprintBytes)
             LiveSortField.CPU -> (a.cpuPercent ?: -1.0).compareTo(b.cpuPercent ?: -1.0)
             LiveSortField.PID -> a.pid.compareTo(b.pid)
             LiveSortField.TYPE -> a.type.name.compareTo(b.type.name)
@@ -129,4 +141,11 @@ private fun sortSectionProcesses(
         if (ordered != 0) ordered else a.pid.compareTo(b.pid)
     }
     return processes.sortedWith(comparator)
+}
+
+private fun compareMissingLow(a: Long?, b: Long?): Int = when {
+    a == null && b == null -> 0
+    a == null -> -1
+    b == null -> 1
+    else -> a.compareTo(b)
 }
