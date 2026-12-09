@@ -45,7 +45,9 @@ class VisualTimelineViewModel {
     private fun List<RetainedProcessSample>.toTimelineSamples(): List<RssTimelineSample> =
         groupBy(RetainedProcessSample::timestampMs)
             .toSortedMap()
-            .map { (timestamp, rows) ->
+            .map { (timestamp, observations) ->
+                // Use one observation per PID for both totals and per-process series.
+                val rows = observations.associateBy { it.pid }.values
                 RssTimelineSample(
                     atMs = timestamp,
                     totalRssMb = rows.sumOf(RetainedProcessSample::rssMemoryMb),
@@ -62,6 +64,7 @@ class VisualTimelineViewModel {
                             readBytes = row.readBytes,
                             diskReadBytes = row.diskReadBytes,
                             diskWriteBytes = row.diskWriteBytes,
+                            physicalFootprintBytes = row.physicalFootprintBytes,
                             startTimeMs = row.startTimeMs,
                             writeBytes = row.writeBytes,
                             pageFaults = sumIfPresent(row.minorPageFaults, row.majorPageFaults),

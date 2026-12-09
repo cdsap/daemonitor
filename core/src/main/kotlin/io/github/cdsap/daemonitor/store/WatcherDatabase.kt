@@ -140,6 +140,7 @@ class WatcherDatabase private constructor(
             write_bytes = sample.writeBytes,
             disk_read_bytes = sample.diskReadBytes,
             disk_write_bytes = sample.diskWriteBytes,
+            physical_footprint_bytes = sample.physicalFootprintBytes,
             read_operations = sample.readOperations,
             write_operations = sample.writeOperations,
             minor_page_faults = sample.minorPageFaults,
@@ -445,6 +446,7 @@ class WatcherDatabase private constructor(
                 diskReadBytes,
                 diskWriteBytes,
                 startTimeMs,
+                physicalFootprintBytes,
             ->
             val heapIsAvailable = heapAvailable == 1L
             RetainedProcessSample(
@@ -468,6 +470,7 @@ class WatcherDatabase private constructor(
                 diskReadBytes = diskReadBytes,
                 diskWriteBytes = diskWriteBytes,
                 startTimeMs = startTimeMs,
+                physicalFootprintBytes = physicalFootprintBytes,
             )
         }.executeAsList()
 

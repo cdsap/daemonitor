@@ -538,6 +538,32 @@ class WatcherDatabaseTest {
     }
 
     @Test
+    fun `retained footprint survives legacy migration and shared database reopen`(@TempDirArg tmp: Path) {
+        val path = tmp.resolve("watcher.db")
+        WatcherDatabase.open(path).use { db -> db.save(sample(1_000, "legacy"), 1_000) }
+        JdbcSqliteDriver("jdbc:sqlite:${path.toAbsolutePath()}").use { driver ->
+            driver.execute(null, "ALTER TABLE process_samples DROP COLUMN physical_footprint_bytes", 0)
+        }
+        WatcherDatabase.open(path).use { db ->
+            assertEquals(null, db.samplesInRange(1_000, 1_000).single().physicalFootprintBytes)
+            db.save(sample(2_000, "native").copy(physicalFootprintBytes = 123_456_789), 2_000)
+            db.save(sample(3_000, "unavailable"), 3_000)
+        }
+        // Match cored's named-column writer; existing Go columns must be reused.
+        JdbcSqliteDriver("jdbc:sqlite:${path.toAbsolutePath()}").use { driver ->
+            driver.execute(null, "UPDATE process_samples SET physical_footprint_bytes = 234567890 WHERE timestamp = 2000", 0)
+        }
+        WatcherDatabase.open(path).use { db ->
+            assertEquals(234_567_890L, db.samplesInRange(2_000, 2_000).single().physicalFootprintBytes)
+            assertEquals(null, db.samplesInRange(3_000, 3_000).single().physicalFootprintBytes)
+            db.save(sample(4_000, "roundtrip").copy(physicalFootprintBytes = 123_456_789), 4_000)
+        }
+        WatcherDatabase.open(path).use { db ->
+            assertEquals(123_456_789L, db.samplesInRange(4_000, 4_000).single().physicalFootprintBytes)
+        }
+    }
+
+    @Test
     fun `retained disk counters survive shared database reopen and legacy migration`(@TempDirArg tmp: Path) {
         val path = tmp.resolve("watcher.db")
         WatcherDatabase.open(path).use { db ->

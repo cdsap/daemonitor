@@ -34,6 +34,7 @@ CREATE TABLE process_samples (
     write_bytes INTEGER,
     disk_read_bytes INTEGER,
     disk_write_bytes INTEGER,
+    physical_footprint_bytes INTEGER,
     read_operations INTEGER,
     write_operations INTEGER,
     minor_page_faults INTEGER,
@@ -228,8 +229,8 @@ CREATE TABLE observation_session_process_summaries (
 CREATE INDEX observation_sessions_opened ON observation_sessions(opened_at_ms);
 
 insertSample:
-INSERT INTO process_samples(timestamp, pid, parent_pid, process_type, command_line_id, command_line, working_directory, project_path, cpu_percent, rss_memory_mb, max_heap_mb, heap_used_mb, heap_committed_mb, heap_max_mb, heap_sampled_at_ms, heap_available, virtual_memory_mb, swap_memory_mb, thread_count, read_bytes, write_bytes, disk_read_bytes, disk_write_bytes, read_operations, write_operations, minor_page_faults, major_page_faults, voluntary_context_switches, involuntary_context_switches, open_file_descriptors, metaspace_used_mb, metaspace_committed_mb, young_gc_count, young_gc_time_ms, old_gc_count, old_gc_time_ms, java_version, java_vendor, active_processor_count, jit_present, jit_compiled_count, jit_failed_count, jit_invalid_count, jit_compilation_time_seconds, classes_present, classes_loaded, classes_unloaded_total, classes_loaded_total, classes_time_seconds, young_gc_time_seconds, full_gc_time_seconds, concurrent_gc_time_seconds, total_gc_time_seconds, start_time_ms, status)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+INSERT INTO process_samples(timestamp, pid, parent_pid, process_type, command_line_id, command_line, working_directory, project_path, cpu_percent, rss_memory_mb, max_heap_mb, heap_used_mb, heap_committed_mb, heap_max_mb, heap_sampled_at_ms, heap_available, virtual_memory_mb, swap_memory_mb, thread_count, read_bytes, write_bytes, disk_read_bytes, disk_write_bytes, physical_footprint_bytes, read_operations, write_operations, minor_page_faults, major_page_faults, voluntary_context_switches, involuntary_context_switches, open_file_descriptors, metaspace_used_mb, metaspace_committed_mb, young_gc_count, young_gc_time_ms, old_gc_count, old_gc_time_ms, java_version, java_vendor, active_processor_count, jit_present, jit_compiled_count, jit_failed_count, jit_invalid_count, jit_compilation_time_seconds, classes_present, classes_loaded, classes_unloaded_total, classes_loaded_total, classes_time_seconds, young_gc_time_seconds, full_gc_time_seconds, concurrent_gc_time_seconds, total_gc_time_seconds, start_time_ms, status)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 samplesInWindow:
 SELECT rss_memory_mb, cpu_percent
@@ -297,7 +298,7 @@ processSamplesInRange:
 SELECT timestamp, pid, rss_memory_mb, max_heap_mb, heap_used_mb, heap_available,
        thread_count, read_bytes, write_bytes, minor_page_faults, major_page_faults,
        voluntary_context_switches, involuntary_context_switches, open_file_descriptors,
-       metaspace_used_mb, young_gc_count, old_gc_count, disk_read_bytes, disk_write_bytes, start_time_ms
+       metaspace_used_mb, young_gc_count, old_gc_count, disk_read_bytes, disk_write_bytes, start_time_ms, physical_footprint_bytes
 FROM process_samples
 WHERE timestamp >= ? AND timestamp <= ?
 ORDER BY timestamp ASC, pid ASC;

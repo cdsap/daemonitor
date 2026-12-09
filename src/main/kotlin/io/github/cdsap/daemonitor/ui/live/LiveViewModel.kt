@@ -51,6 +51,7 @@ class LiveViewModel(
                     readBytes = process.readBytes,
                     diskReadBytes = process.diskReadBytes,
                     diskWriteBytes = process.diskWriteBytes,
+                    physicalFootprintBytes = process.physicalFootprintBytes,
                     startTimeMs = process.startTimeMs,
                     writeBytes = process.writeBytes,
                     pageFaults = listOfNotNull(process.minorPageFaults, process.majorPageFaults).sum().takeIf { process.minorPageFaults != null || process.majorPageFaults != null },

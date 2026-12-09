@@ -7,6 +7,7 @@ import io.github.cdsap.daemonitor.domain.displayProjectLabel
 
 enum class TimelineMetric {
     RSS,
+    PHYSICAL_FOOTPRINT,
     HEAP_USED,
     HEAP_LIMIT,
     THREADS,
@@ -40,10 +41,11 @@ enum class VisualMetricMode(
     MEMORY(
         label = "Memory",
         chartTitle = "Memory",
-        hint = "Solid = RSS / heap used / metaspace, dashed = heap limit (-Xmx).",
+        hint = "Solid = RSS / physical footprint / heap used / metaspace, dashed = heap limit (-Xmx).",
         axisUnit = "MB",
         metrics = setOf(
             TimelineMetric.RSS,
+            TimelineMetric.PHYSICAL_FOOTPRINT,
             TimelineMetric.HEAP_USED,
             TimelineMetric.HEAP_LIMIT,
             TimelineMetric.METASPACE,
@@ -243,10 +245,10 @@ object VisualChartModel {
                     in ioMetrics -> counterRate(item.metric, pid, previous, sample)
                     else -> extendedValue(item.metric, sample.extendedByPid[pid])
                 }
-                // CPU and I/O omit unavailable samples instead of inventing zeros.
+                // CPU, footprint and I/O omit unavailable samples instead of inventing zeros.
                 if (raw != null) {
                     values[item.id] = raw
-                } else if (item.metric != TimelineMetric.CPU && item.metric !in ioMetrics) {
+                } else if (item.metric != TimelineMetric.CPU && item.metric != TimelineMetric.PHYSICAL_FOOTPRINT && item.metric !in ioMetrics) {
                     values[item.id] = 0L
                 }
             }
@@ -277,6 +279,7 @@ object VisualChartModel {
     fun extendedSeriesId(pid: Long, metric: TimelineMetric): String = "pid-$pid-${metric.name.lowercase()}"
 
     private val extendedMetrics = listOf(
+        Triple(TimelineMetric.PHYSICAL_FOOTPRINT, "Physical footprint", { p: ProcessMetricSample? -> p?.physicalFootprintBytes?.div(1024 * 1024) }),
         Triple(TimelineMetric.THREADS, "Threads", { p: ProcessMetricSample? -> p?.threadCount }),
         Triple(TimelineMetric.READ_BYTES, "Logical read", { p: ProcessMetricSample? -> p?.readBytes }),
         Triple(TimelineMetric.WRITE_BYTES, "Logical write", { p: ProcessMetricSample? -> p?.writeBytes }),
@@ -292,6 +295,7 @@ object VisualChartModel {
     )
 
     private fun extendedValue(metric: TimelineMetric, sample: ProcessMetricSample?): Long? = when (metric) {
+        TimelineMetric.PHYSICAL_FOOTPRINT -> sample?.physicalFootprintBytes?.div(1024 * 1024)
         TimelineMetric.THREADS -> sample?.threadCount
         TimelineMetric.READ_BYTES -> sample?.readBytes
         TimelineMetric.WRITE_BYTES -> sample?.writeBytes
