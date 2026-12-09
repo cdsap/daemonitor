@@ -172,7 +172,7 @@ func fetchDiagnostics(ctx context.Context, c *client.Client, pid, startMs int64)
 	sinceMs, untilMs := client.CoreWindow(client.CoreClock(health), 30*time.Minute)
 	return c.Diagnostics(ctx, client.DiagnosticsQuery{
 		HostID: health.HostID, PID: int32(pid), CreateTimeMs: startMs,
-		SinceMs: sinceMs, UntilMs: untilMs, Limit: 500,
+		SinceMs: sinceMs, UntilMs: untilMs, Limit: analysis.MaxEvidenceSamples,
 	})
 }
 

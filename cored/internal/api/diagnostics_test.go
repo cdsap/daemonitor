@@ -82,6 +82,33 @@ func TestDiagnosticsUsesStoredHostAndRejectsBadRequests(t *testing.T) {
 	}
 }
 
+func TestDiagnosticsAcceptsAWindowLargerThanFiveHundredSamples(t *testing.T) {
+	st := openStore(t)
+	const samples = 501
+	const since = int64(1_000_000)
+	for i := 0; i < samples; i++ {
+		if err := st.InsertSnapshotForHost("host-a", model.Snapshot{SampledAtMs: since + int64(i)*1000, Processes: []model.Process{{
+			PID: 7, StartTimeMs: 50, RSSMemoryMB: 100, Status: "R",
+		}}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s := &Server{Store: st}
+	url := "/v1/diagnostics?schema_version=1&host_id=host-a&pid=7&create_time_ms=50&since_ms=1000000&until_ms=1600000&limit=5000"
+	rec := httptest.NewRecorder()
+	s.handleDiagnostics(rec, httptest.NewRequest(http.MethodGet, url, nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var body analysis.DiagnosticsResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if len(body.Diagnostics) != len(analysis.RuleCatalog()) {
+		t.Fatalf("rules=%d", len(body.Diagnostics))
+	}
+}
+
 func openStore(t *testing.T) *store.Store {
 	t.Helper()
 	st, err := store.Open(filepath.Join(t.TempDir(), "core.db"))

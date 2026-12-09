@@ -22,10 +22,7 @@ func runDiagnose(ctx context.Context, c *client.Client, opts Options, stdout, st
 		fmt.Fprintln(stderr, "daemonitor-cli: format csv is not supported for diagnose (supported: plain, json, jsonl)")
 		return 2
 	}
-	limit := opts.Limit
-	if limit == 0 {
-		limit = 500
-	}
+	limit := diagnoseSampleLimit(opts)
 	if limit < 1 || limit > analysis.MaxEvidenceSamples {
 		fmt.Fprintf(stderr, "daemonitor-cli: diagnose --limit must be 1..%d\n", analysis.MaxEvidenceSamples)
 		return 2
@@ -74,6 +71,13 @@ func runDiagnose(ctx context.Context, c *client.Client, opts Options, stdout, st
 		return 1
 	}
 	return 0
+}
+
+func diagnoseSampleLimit(opts Options) int {
+	if opts.Limit == 0 {
+		return analysis.MaxEvidenceSamples
+	}
+	return opts.Limit
 }
 
 func diagnoseWindow(opts Options, now time.Time) (int64, int64, error) {
