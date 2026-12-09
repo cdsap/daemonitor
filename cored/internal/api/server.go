@@ -102,6 +102,7 @@ func NewServer(cfg runtimeconfig.Config, deps Dependencies) (*Server, error) {
 	if err != nil {
 		return nil, fmt.Errorf("bind core storage identity: %w", err)
 	}
+	useHealthHostID(deps.Collector, hostID)
 	return &Server{
 		hostID: hostID, instanceID: instanceID, storageID: storageID,
 		SocketPath:   cfg.SocketPath,
@@ -118,6 +119,17 @@ func NewServer(cfg runtimeconfig.Config, deps Dependencies) (*Server, error) {
 		interval:     cfg.Cadences.ProcessOS,
 		hostInterval: cfg.Cadences.Host,
 	}, nil
+}
+
+// useHealthHostID stores samples under the health host id. The OS hostname is a
+// different string, and a lifecycle query uses the health id.
+func useHealthHostID(collector *poll.Collector, hostID string) {
+	if collector == nil || hostID == "" {
+		return
+	}
+	if collector.HostID == "" || collector.HostID == platform.LocalHostID() {
+		collector.HostID = hostID
+	}
 }
 
 func (s *Server) Run(ctx context.Context) error {

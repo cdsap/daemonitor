@@ -46,7 +46,7 @@ CPU percent priors in `poll.Collector` are keyed by `(pid, create_time_ms)`, mat
 
 ## Timeline
 
-`GET /v1/lifecycle` returns one lane per incarnation. The lane key is `host_id + pid + create_time_ms`. PID reuse and a different host stay on separate lanes.
+`GET /v1/lifecycle` returns one lane per incarnation. The lane key is `host_id + pid + create_time_ms`. PID reuse and a different host stay on separate lanes. Samples are stored under the health `host_id`. The OS hostname is not that id.
 
 `create_time_ms` is the OS start. `first_observed_ms` is the first poll that saw the process. `disappearance_detected_at_ms` is the poll that noticed an absence. `exit_time_ms` is always null. A gap between samples is `unknown`; a process that was never observed is omitted.
 
