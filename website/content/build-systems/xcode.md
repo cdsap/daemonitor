@@ -39,7 +39,7 @@ Alongside standard `gopsutil` metrics (`rss_memory_mb`, `virtual_memory_mb`, `th
 
 ## Process grouping and sessions
 
-- **Grouping**: `XCODE_BUILD_SERVICE` acts as a hierarchy root in Grouped view, aggregating RSS, CPU, and (in TUI) physical footprint across its child compilers and tools.
+- **Grouping**: `XCODE_BUILD_SERVICE` acts as a hierarchy root in Grouped view, aggregating RSS, CPU, and physical footprint across its child compilers and tools.
 - **Fast polling**: `daemonitor-cored` automatically accelerates polling from `2s` to `1s` whenever an `XCODE_BUILD` process is running or an observation session is active.
 - **Passive sessions**: `daemonitor-cored` automatically opens and closes passive observation sessions around `XCODE_BUILD` lifecycles and persists them into the `builds` table (`daemonIdentity` prefixed `xcode:`).
 - **Explicit sessions**: Wrap any build with `daemonitor-cli observe -- xcodebuild ...` for confirmed anchor attribution and a JSON summary on exit.
