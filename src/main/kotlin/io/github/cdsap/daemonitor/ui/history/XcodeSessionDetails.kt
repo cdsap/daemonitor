@@ -7,6 +7,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import io.github.cdsap.daemonitor.domain.formatCompactBytes
 import io.github.cdsap.daemonitor.domain.model.BuildSessionProcess
 import io.github.cdsap.daemonitor.domain.model.BuildSessionSummary
 import io.github.cdsap.daemonitor.ui.common.DetailRow
@@ -58,10 +59,10 @@ internal fun XcodeSessionDetails(summary: BuildSessionSummary?, modifier: Modifi
 private fun SessionMetrics(rss: Long?, footprint: Long?, cpu: Double?, read: Long?, write: Long?, unsampled: Boolean) {
     val missing = if (unsampled) "not sampled" else "unavailable"
     DetailRow("Peak observed RSS", if (unsampled) missing else rss?.let { "$it MB" } ?: missing)
-    DetailRow("Peak observed footprint", if (unsampled) missing else footprint?.let { "$it bytes" } ?: missing)
+    DetailRow("Peak observed footprint", if (unsampled) missing else footprint?.let(::formatCompactBytes) ?: missing)
     DetailRow("CPU seconds", if (unsampled) missing else cpu?.let { String.format(Locale.ROOT, "%.2f s", it) } ?: missing)
-    DetailRow("Disk read", if (unsampled) missing else read?.let { "$it bytes" } ?: missing)
-    DetailRow("Disk write", if (unsampled) missing else write?.let { "$it bytes" } ?: missing)
+    DetailRow("Disk read", if (unsampled) missing else read?.let(::formatCompactBytes) ?: missing)
+    DetailRow("Disk write", if (unsampled) missing else write?.let(::formatCompactBytes) ?: missing)
 }
 
 @Composable

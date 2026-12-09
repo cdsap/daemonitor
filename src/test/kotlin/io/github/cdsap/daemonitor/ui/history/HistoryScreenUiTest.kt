@@ -339,7 +339,7 @@ class HistoryScreenUiTest {
             val summary = io.github.cdsap.daemonitor.infrastructure.telemetry.BuildSessionSummaryParser.parse(
                 """{"schema_version":"daemonitor.observation.v1","session_id":"x1",
                   "observed_process_count":2,"max_parallelism":2,"total_peak_rss_mb":500,
-                  "total_peak_footprint_bytes":1048576,"total_cpu_seconds":1.25,"total_disk_read_bytes":0,
+                  "total_peak_footprint_bytes":424673280,"total_cpu_seconds":1.25,"total_disk_read_bytes":0,
                   "concurrent_overlap":true,
                   "processes":[
                     {"pid":42,"start_time_ms":100,"type":"XCODE_BUILD","association":"confirmed",
@@ -364,9 +364,11 @@ class HistoryScreenUiTest {
             onNodeWithText("ambiguous").assertExists()
             onNodeWithText("Session rollup").performScrollTo().assertIsDisplayed()
             onNodeWithText("500 MB").performScrollTo().assertIsDisplayed()
-            onNodeWithText("1048576 bytes").assertExists()
+            onNodeWithText("405 MB").assertExists()
+            onNodeWithText("424673280 bytes").assertDoesNotExist()
             onNodeWithText("1.25 s").assertExists()
-            onAllNodesWithText("0 bytes").onFirst().assertExists()
+            onAllNodesWithText("0 B").onFirst().assertExists()
+            onNodeWithText("0 bytes").assertDoesNotExist()
             onAllNodesWithText("1/2 observed processes").onFirst().assertExists()
             onNodeWithText("Role: XCODE_BUILD").performScrollTo().assertIsDisplayed()
             onAllNodesWithText("1/1 observed processes").onLast().performScrollTo().assertIsDisplayed()
@@ -401,7 +403,8 @@ class HistoryScreenUiTest {
         onNodeWithText("0 MB").assertDoesNotExist()
         onNodeWithText("zero").performClick()
         onNodeWithText("0.00 s").performScrollTo().assertIsDisplayed()
-        onNodeWithText("0 bytes").assertExists()
+        onNodeWithText("0 B").assertExists()
+        onNodeWithText("0 bytes").assertDoesNotExist()
         onAllNodesWithText("0 MB").onLast().assertExists()
         onAllNodesWithText("unavailable").onFirst().assertExists()
         onNodeWithText("not sampled").assertDoesNotExist()
