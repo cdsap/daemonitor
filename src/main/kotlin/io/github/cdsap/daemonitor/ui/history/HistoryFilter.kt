@@ -31,12 +31,13 @@ enum class TimeRange(val days: Long) {
     }
 }
 
-/** Tool chip for unified History (All / Gradle / Bazel / Xcode). */
+/** Tool chip for unified History (All / Gradle / Bazel / Xcode / Kotlin). */
 enum class ToolFilter {
     ALL,
     GRADLE,
     BAZEL,
     XCODE,
+    KOTLIN,
     ;
 
     val label: String
@@ -45,6 +46,7 @@ enum class ToolFilter {
             GRADLE -> "Gradle"
             BAZEL -> "Bazel"
             XCODE -> "Xcode"
+            KOTLIN -> "Kotlin"
         }
 }
 
@@ -71,6 +73,7 @@ object HistoryFilters {
                     ToolFilter.GRADLE -> b.tool == BuildTool.GRADLE
                     ToolFilter.BAZEL -> b.tool == BuildTool.BAZEL
                     ToolFilter.XCODE -> b.tool == BuildTool.XCODE
+                    ToolFilter.KOTLIN -> b.tool == BuildTool.KOTLIN
                 }
         }
 }

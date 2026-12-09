@@ -189,6 +189,41 @@ class HistoryScreenUiTest {
     }
 
     @Test
+    fun `kotlin tool filter empty state names the daemon log property`() = runComposeUiTest {
+        val state = HistoryUiState(
+            filter = HistoryFilter(tool = ToolFilter.KOTLIN),
+            builds = emptyList(),
+            isEmptyResult = true,
+        )
+        setContent { WatcherTheme { HistoryScreen(state, onProject = {}, onTimeRange = {}) } }
+        onNodeWithText(
+            "No Kotlin compilations match the current filters. A Kotlin daemon records a row when its command line names -Dkotlin.daemon.log.path.",
+        ).assertExists()
+    }
+
+    @Test
+    fun `kotlin compile detail is not labeled as a gradle build`() = runComposeUiTest {
+        val compile = sampleBuild(
+            buildId = "kotlin:7:1",
+            projectPath = "/ws/app",
+            source = Source.UNKNOWN,
+            agent = null,
+            tool = BuildTool.KOTLIN,
+            logSnippet = "Starting compilation with args: -module-name app",
+        )
+        val state = HistoryUiState(builds = listOf(compile), isEmptyResult = false)
+        setContent { WatcherTheme(appearance = AppearancePreference.DARK) { HistoryScreen(state, onProject = {}, onTimeRange = {}) } }
+
+        onNodeWithText("app").performClick()
+        waitForIdle()
+        onNodeWithText("Kotlin compile detail").assertIsDisplayed()
+        onNodeWithText("Kotlin compile kotlin:7:1", substring = true).assertIsDisplayed()
+        onNodeWithText("Starting compilation with args: -module-name app", substring = true).assertExists()
+        onNodeWithText("Gradle build detail").assertDoesNotExist()
+        onNodeWithText("Gradle daemon log excerpt", substring = true).assertDoesNotExist()
+    }
+
+    @Test
     fun `tool chips render and report the clicked tool`() = runComposeUiTest {
         val state = HistoryUiState(builds = listOf(sampleBuild()), isEmptyResult = false)
         var clicked: ToolFilter? = null

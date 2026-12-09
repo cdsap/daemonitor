@@ -110,6 +110,8 @@ fun HistoryScreen(
                         "No Gradle builds match the current filters. History is filled from Gradle daemon logs."
                     ToolFilter.XCODE ->
                         "No Xcode builds match the current filters. History is captured from observed xcodebuild runs."
+                    ToolFilter.KOTLIN ->
+                        "No Kotlin compilations match the current filters. A Kotlin daemon records a row when its command line names -Dkotlin.daemon.log.path."
                     ToolFilter.ALL ->
                         "No builds match the current filters. Gradle rows come from daemon logs; Bazel rows appear when command.profile.gz or BEP is in reach."
                 },
@@ -163,6 +165,7 @@ fun HistoryScreen(
                     when (selected?.tool) {
                         BuildTool.BAZEL -> "Bazel build detail"
                         BuildTool.XCODE -> "Xcode build detail"
+                        BuildTool.KOTLIN -> "Kotlin compile detail"
                         else -> "Gradle build detail"
                     },
                     modifier = Modifier.weight(1f).fillMaxSize(),
@@ -270,6 +273,7 @@ private fun BuildRow(b: Build, selected: Boolean, onSelect: () -> Unit) {
                     when (b.tool) {
                         BuildTool.BAZEL -> ProcessType.BAZEL_SERVER
                         BuildTool.XCODE -> ProcessType.XCODE_BUILD
+                        BuildTool.KOTLIN -> ProcessType.KOTLIN_DAEMON
                         BuildTool.GRADLE -> ProcessType.GRADLE_DAEMON
                     },
                     size = 15.dp,
@@ -328,6 +332,7 @@ private fun HistoryDetail(build: Build?) {
                 when (build.tool) {
                     BuildTool.BAZEL -> ProcessType.BAZEL_SERVER
                     BuildTool.XCODE -> ProcessType.XCODE_BUILD
+                    BuildTool.KOTLIN -> ProcessType.KOTLIN_DAEMON
                     BuildTool.GRADLE -> ProcessType.GRADLE_DAEMON
                 },
                 size = 18.dp,
@@ -336,6 +341,7 @@ private fun HistoryDetail(build: Build?) {
                 when (build.tool) {
                     BuildTool.BAZEL -> "Bazel build ${build.buildId}"
                     BuildTool.XCODE -> "Xcode build ${build.buildId}"
+                    BuildTool.KOTLIN -> "Kotlin compile ${build.buildId}"
                     BuildTool.GRADLE -> "Gradle build ${build.buildId}"
                 },
                 fontWeight = FontWeight.SemiBold,
@@ -464,6 +470,24 @@ private fun HistoryDetail(build: Build?) {
             }
         } else if (build.tool == BuildTool.XCODE) {
             XcodeSessionDetails(build.sessionSummary, Modifier.weight(1f))
+        } else if (build.tool == BuildTool.KOTLIN) {
+            Text(
+                "Kotlin daemon log excerpt — the compilation start line",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(bottom = Space.xs),
+            )
+            val snippet = build.logSnippet
+            if (snippet.isNullOrBlank()) {
+                Text(
+                    "No Kotlin daemon log captured for this compilation.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            } else {
+                val snippetLines = remember(snippet) { snippet.lines() }
+                LogView(snippetLines, modifier = Modifier.weight(1f).fillMaxWidth(), autoScroll = false)
+            }
         } else if (build.tool == BuildTool.GRADLE) {
             Text(
                 "Gradle daemon log excerpt — captured during the build window",

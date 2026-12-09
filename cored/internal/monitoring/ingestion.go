@@ -53,6 +53,7 @@ func (s *Service) Refresh(ctx context.Context) {
 	if s.config.BazelLogs != nil {
 		s.config.BazelLogs.Poll(snap.Processes)
 	}
+	s.ingestKotlinCompiles(snap.Processes)
 	if s.config.Agg != nil {
 		for pid, lines := range newLines {
 			for _, line := range lines {
@@ -102,6 +103,26 @@ func (s *Service) Refresh(ctx context.Context) {
 	s.mu.Unlock()
 
 	s.syncPassiveXcodeSessions(snap, hostID)
+}
+
+func (s *Service) ingestKotlinCompiles(processes []model.Process) {
+	if s.config.KotlinLogs == nil || s.kotlinWindows == nil {
+		return
+	}
+	active := map[int64]struct{}{}
+	for _, p := range processes {
+		if p.Type == "KOTLIN_DAEMON" {
+			active[int64(p.PID)] = struct{}{}
+		}
+	}
+	for _, line := range s.config.KotlinLogs.Poll(processes) {
+		for _, b := range s.kotlinWindows.OnLine(line.PID, line.Line) {
+			s.RecordPersistenceFailure("build", s.config.Store.InsertBuild(b))
+		}
+	}
+	for _, b := range s.kotlinWindows.CloseAbsent(active) {
+		s.RecordPersistenceFailure("build", s.config.Store.InsertBuild(b))
+	}
 }
 
 func (s *Service) syncPassiveXcodeSessions(snap model.Snapshot, hostID string) {

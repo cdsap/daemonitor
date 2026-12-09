@@ -4,6 +4,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/cdsap/daemonitor/cored/internal/logs"
 	"github.com/cdsap/daemonitor/cored/internal/monitoring"
 	"github.com/cdsap/daemonitor/cored/internal/observe"
 	"github.com/cdsap/daemonitor/cored/internal/platform"
@@ -45,6 +46,7 @@ func (s *Server) monitoringService() *monitoring.Service {
 		if s.BazelLogs != nil {
 			c.BazelLogs = s.BazelLogs
 		}
+		c.KotlinLogs = logs.NewKotlinWatcher()
 		if s.Profiles != nil {
 			c.Profiles = s.Profiles
 		}

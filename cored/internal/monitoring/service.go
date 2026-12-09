@@ -27,6 +27,9 @@ type GradleLogs interface {
 	Poll(map[int64]struct{}) (map[int64][]string, error)
 }
 type BazelLogs interface{ Poll([]model.Process) }
+type KotlinLogs interface {
+	Poll([]model.Process) []logs.KotlinLine
+}
 type Profiles interface {
 	Poll(context.Context, []model.Process) []builds.Build
 }
@@ -65,6 +68,7 @@ type Config struct {
 	Host                              func(context.Context) telemetry.HostMetrics
 	Logs                              GradleLogs
 	BazelLogs                         BazelLogs
+	KotlinLogs                        KotlinLogs
 	Profiles                          Profiles
 	BEP                               BuildEvents
 	Agg                               Aggregator
@@ -91,6 +95,7 @@ type Service struct {
 	lastPersistedAtMs int64
 	persistenceError  string
 	prevActive        map[int64]struct{}
+	kotlinWindows     *builds.KotlinWindows
 	passiveXcode      map[passiveXcodeKey]string
 	passiveCloseAt    map[passiveXcodeKey]int64
 }
@@ -114,7 +119,7 @@ func NewService(c Config) *Service {
 	if c.NewTicker == nil {
 		c.NewTicker = func(d time.Duration) Ticker { return realTicker{time.NewTicker(d)} }
 	}
-	return &Service{config: c, last: model.Snapshot{Processes: []model.Process{}}, prevActive: map[int64]struct{}{}, passiveXcode: map[passiveXcodeKey]string{}, passiveCloseAt: map[passiveXcodeKey]int64{}}
+	return &Service{config: c, last: model.Snapshot{Processes: []model.Process{}}, prevActive: map[int64]struct{}{}, passiveXcode: map[passiveXcodeKey]string{}, passiveCloseAt: map[passiveXcodeKey]int64{}, kotlinWindows: builds.NewKotlinWindows()}
 }
 
 func (s *Service) Run(ctx context.Context) error {
