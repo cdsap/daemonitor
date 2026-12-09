@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -10,7 +11,9 @@ import (
 
 	"github.com/cdsap/daemonitor/cored/internal/analysis"
 	"github.com/cdsap/daemonitor/cored/internal/model"
+	"github.com/cdsap/daemonitor/cored/internal/poll"
 	"github.com/cdsap/daemonitor/cored/internal/store"
+	"github.com/cdsap/daemonitor/cored/internal/telemetry"
 )
 
 func TestDiagnosticsUsesStoredHostAndRejectsBadRequests(t *testing.T) {
@@ -184,6 +187,80 @@ func TestDiagnosticsAcceptsAWindowLargerThanFiveHundredSamples(t *testing.T) {
 	if len(body.Diagnostics) != len(analysis.RuleCatalog()) {
 		t.Fatalf("rules=%d", len(body.Diagnostics))
 	}
+}
+
+type fixedHost struct{ host telemetry.HostMetrics }
+
+func (p fixedHost) CollectProcess(context.Context, telemetry.ProcessIdentity) telemetry.ProcessPlatformMetrics {
+	return telemetry.ProcessPlatformMetrics{}
+}
+func (p fixedHost) CollectHost(context.Context) telemetry.HostMetrics { return p.host }
+func (p fixedHost) Capabilities() []telemetry.MetricCapability        { return nil }
+
+func TestDiagnosticsUsesStoredLifecycleAndAlignedHostCPU(t *testing.T) {
+	st := openStore(t)
+	cpu := 60.0
+	for i, at := range []int64{1_000_000, 1_060_000, 1_120_000, 1_180_000, 1_240_000} {
+		if err := st.InsertSnapshotForHost("host-a", model.Snapshot{SampledAtMs: at, Processes: []model.Process{{
+			PID: 7, StartTimeMs: 50, RSSMemoryMB: int64(100 + i), CPUPercent: &cpu, Status: "R",
+		}}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := st.ObserveProcesses("host-a", 1_000_000, []model.Process{{
+		PID: 7, StartTimeMs: 50, Type: "GRADLE_DAEMON", CommandLine: "GradleDaemon",
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	aligned := &poll.Collector{Platform: fixedHost{host: telemetry.HostMetrics{
+		SampledAtMs: 1_240_000, CPUUsagePercent: telemetry.RealAvailable(90, 1_240_000, "test"),
+	}}}
+	body := diagnoseBody(t, &Server{Store: st, Collector: aligned})
+	byID := map[string]analysis.Diagnostic{}
+	for _, d := range body.Diagnostics {
+		byID[d.RuleID] = d
+	}
+	churn := byID[analysis.RuleProcessChurn]
+	if churn.Assessment != analysis.DiagnosticDetected || !strings.Contains(churn.Explanation, "1 arrivals") {
+		t.Fatalf("churn=%s %s", churn.Assessment, churn.Explanation)
+	}
+	if !strings.Contains(strings.Join(churn.Limitations, ","), "missed_short_lived_processes") {
+		t.Fatalf("churn limitations=%v", churn.Limitations)
+	}
+	contention := byID[analysis.RuleCPUContention]
+	if contention.Assessment != analysis.DiagnosticDetected {
+		t.Fatalf("cpu=%s %s", contention.Assessment, contention.Explanation)
+	}
+	idle := byID[analysis.RuleIdleRetention]
+	if idle.Assessment != analysis.EvidenceInsufficient || !strings.Contains(strings.Join(idle.Limitations, ","), "idle_evidence_unavailable") {
+		t.Fatalf("idle=%s %v", idle.Assessment, idle.Limitations)
+	}
+
+	late := &poll.Collector{Platform: fixedHost{host: telemetry.HostMetrics{
+		SampledAtMs:     1_240_000 + analysis.HostAlignmentWindowMs + 1,
+		CPUUsagePercent: telemetry.RealAvailable(90, 1_240_000+analysis.HostAlignmentWindowMs+1, "test"),
+	}}}
+	lateBody := diagnoseBody(t, &Server{Store: st, Collector: late})
+	for _, d := range lateBody.Diagnostics {
+		if d.RuleID == analysis.RuleCPUContention && d.Assessment != analysis.EvidenceInsufficient {
+			t.Fatalf("unaligned host was used: %s %s", d.Assessment, d.Explanation)
+		}
+	}
+}
+
+func diagnoseBody(t *testing.T, s *Server) analysis.DiagnosticsResponse {
+	t.Helper()
+	url := "/v1/diagnostics?schema_version=1&host_id=host-a&pid=7&create_time_ms=50&since_ms=1000000&until_ms=1240000&limit=10"
+	rec := httptest.NewRecorder()
+	s.handleDiagnostics(rec, httptest.NewRequest(http.MethodGet, url, nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var body analysis.DiagnosticsResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	return body
 }
 
 func openStore(t *testing.T) *store.Store {

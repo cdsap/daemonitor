@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"net/http"
@@ -48,6 +49,13 @@ func (s *Server) handleDiagnostics(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	input := ruleInput(query, rows)
+	if churn, ok, err := s.Store.IncarnationChurnCounts(query.Identity.HostID, int64(query.Identity.PID), query.Identity.CreateTimeMs, query.SinceMs, query.UntilMs); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	} else if ok {
+		input.Churn = &analysis.ProcessChurn{Arrivals: churn.Arrivals, Departures: churn.Departures}
+	}
+	input.Host = s.alignedHostContention(r.Context(), rows)
 	diagnostics, err := analysis.EvaluateRules(input)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
@@ -161,6 +169,33 @@ func suppliedJVMConfig(configs []string) bool {
 		}
 	}
 	return false
+}
+
+func (s *Server) alignedHostContention(ctx context.Context, rows []store.DiagnosticSample) *analysis.HostContention {
+	if s == nil || s.Collector == nil || s.Collector.Platform == nil || len(rows) == 0 {
+		return nil
+	}
+	last := rows[len(rows)-1]
+	if !last.CPUPercent.Valid || last.ObservedAtMs <= 0 {
+		return nil
+	}
+	host := s.Collector.HostMetrics(ctx)
+	if host.CPUUsagePercent.Value == nil || host.CPUUsagePercent.SampledAtMs <= 0 {
+		return nil
+	}
+	delta := host.CPUUsagePercent.SampledAtMs - last.ObservedAtMs
+	if delta < 0 {
+		delta = -delta
+	}
+	if delta > analysis.HostAlignmentWindowMs {
+		return nil
+	}
+	processCPU := last.CPUPercent.Float64
+	return &analysis.HostContention{
+		Aligned:           true,
+		HostCPUPercent:    host.CPUUsagePercent.Value,
+		ProcessCPUPercent: &processCPU,
+	}
 }
 
 func measurement(value sql.NullInt64, measuredAt int64, available bool) analysis.Measurement {
