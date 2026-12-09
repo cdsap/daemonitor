@@ -4,6 +4,7 @@ import io.github.cdsap.daemonitor.application.DaemonBuildSource
 import io.github.cdsap.daemonitor.application.isStrictSshFailure
 import io.github.cdsap.daemonitor.coreipc.parseGoCoreProcesses
 import io.github.cdsap.daemonitor.coreipc.remoteCoreNowMs
+import io.github.cdsap.daemonitor.coreipc.remoteDiagnostics
 import io.github.cdsap.daemonitor.coreipc.remoteLifecycle
 import io.github.cdsap.daemonitor.remote.FrameExchange
 import io.github.cdsap.daemonitor.remote.HostDirectory
@@ -280,6 +281,25 @@ class WatcherService(
                     ContextState.Error
                 }
                 withContext(uiDispatcher) { if (acceptConnection()) liveViewModel.onLifecycle(generation, result) }
+            }
+            monitoringService.launchIo {
+                val until = remoteCoreNowMs(frames::get).takeIf { it > 0 } ?: clock()
+                val since = until - 30 * 60 * 1000
+                val result = try {
+                    if (process.startTimeMs <= 0) {
+                        ContextState.Unavailable
+                    } else {
+                        when (val report = remoteDiagnostics(frames::get, process.pid, process.startTimeMs, since, until)) {
+                            DiagnosticReport.Unavailable -> ContextState.Unavailable
+                            is DiagnosticReport.Ready -> ContextState.Loaded(report.rules)
+                        }
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    ContextState.Error
+                }
+                withContext(uiDispatcher) { if (acceptConnection()) liveViewModel.onDiagnostics(generation, result) }
             }
             return
         }
