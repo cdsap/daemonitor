@@ -146,12 +146,21 @@ func ruleInput(q analysis.EvidenceQuery, rows []store.DiagnosticSample) analysis
 	}
 	input := analysis.RuleInput{
 		Query: q, Observations: observations, HeapCommitted: committed,
-		JVMSupplied: true, JVMConfigs: configs,
+		JVMSupplied: suppliedJVMConfig(configs), JVMConfigs: configs,
 	}
 	if gcSeen {
 		input.GC = &analysis.GCActivity{Collections: collections, Reset: reset}
 	}
 	return input
+}
+
+func suppliedJVMConfig(configs []string) bool {
+	for _, config := range configs {
+		if strings.Trim(strings.TrimSpace(config), "|") != "" {
+			return true
+		}
+	}
+	return false
 }
 
 func measurement(value sql.NullInt64, measuredAt int64, available bool) analysis.Measurement {
