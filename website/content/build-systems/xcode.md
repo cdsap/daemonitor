@@ -29,7 +29,7 @@ For `XCODE_BUILD`, Daemonitor extracts `-workspace`, `-project`, or `-package-pa
 
 ## Native macOS measurements
 
-Because Xcode processes are native (`isNativeBuildType`), JVM argument parsing and `jcmd`/`jstat` probing are bypassed. On `darwin` builds compiled with `cgo`, `proc_pid_rusage(RUSAGE_INFO_V4)` collects:
+Because Xcode processes are native (`isNativeBuildType`), JVM argument parsing and `jcmd`/`jstat` probing are bypassed. On macOS, purego `proc_pid_rusage(RUSAGE_INFO_V4)` collects these counters with `CGO_ENABLED=0`:
 
 - `physical_footprint_bytes` (`ri_phys_footprint`)
 - `peak_resident_bytes` (`ri_lifetime_max_phys_footprint`)
@@ -49,7 +49,7 @@ Alongside standard `gopsutil` metrics (`rss_memory_mb`, `virtual_memory_mb`, `th
 - **No `.xcresult` or Xcode build log parsing**: Unlike Gradle, Xcode builds do not produce a daemon log tail in the Process Inspector or Build History.
 - **Short-lived processes**: Compiler or script invocations lasting less than 1 second may complete between poll ticks.
 - **Concurrent overlapping builds**: If two Xcode builds run simultaneously without distinct `-derivedDataPath` flags, shared compiler/tool processes are marked `ambiguous` in session attribution.
-- **`cgo` dependency**: `darwin && !cgo` builds degrade `physical_footprint_bytes`, `peak_resident_bytes`, disk I/O, host memory pressure, and thermal state to `tool_unavailable`.
+- **macOS-only counters**: `physical_footprint_bytes`, `peak_resident_bytes`, and disk I/O come from purego `proc_pid_rusage`, including `CGO_ENABLED=0`. Linux and Windows leave physical footprint unavailable. Host memory pressure and thermal state are separate macOS host signals.
 
 ## CLI examples
 
