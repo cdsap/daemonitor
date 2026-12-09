@@ -136,6 +136,8 @@ internal object GoCoreSnapshotParser {
             hostId = root.string("host_id"),
             coreInstanceId = root.string("core_instance_id"),
             storageId = root.string("storage_id"),
+            processSampledAtMs = root.long("process_sampled_at_ms") ?: 0,
+            lastPersistedAtMs = root.long("last_persisted_at_ms") ?: 0,
         )
     }
 
