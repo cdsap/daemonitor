@@ -392,7 +392,7 @@ func runOneShot(ctx context.Context, opts Options, cmd string, args []string, st
 		}
 		return 0
 	case "history":
-		sinceMs := historySince(opts).UnixMilli()
+		sinceMs := historySinceMs(ctx, c, opts)
 		limit := opts.Limit
 		if limit == 0 {
 			limit = 200
@@ -856,6 +856,24 @@ func historySince(opts Options) time.Time {
 		window = 15 * time.Minute
 	}
 	return time.Now().Add(-window)
+}
+
+// historySinceMs prefers the core clock. A failed health read keeps the client window.
+func historySinceMs(ctx context.Context, c *client.Client, opts Options) int64 {
+	health, err := c.Health(ctx)
+	return historyWindowStart(opts, health, err == nil)
+}
+
+func historyWindowStart(opts Options, health model.Health, healthOK bool) int64 {
+	window := opts.Since
+	if window <= 0 {
+		window = 15 * time.Minute
+	}
+	if !healthOK {
+		return time.Now().Add(-window).UnixMilli()
+	}
+	since, _ := client.CoreWindow(client.CoreClock(health), window)
+	return since
 }
 
 func filterProcesses(items []model.Process, opts Options) []model.Process {
