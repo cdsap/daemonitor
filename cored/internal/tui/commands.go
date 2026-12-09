@@ -134,8 +134,12 @@ func (m Model) fetchDetails(p model.Process) tea.Cmd {
 				IncludeMetrics: true,
 			})
 		}
+		historySince := time.Now().Add(-30 * time.Minute).UnixMilli()
+		if health, healthErr := c.Health(ctx); healthErr == nil {
+			historySince, _ = client.CoreWindow(client.CoreClock(health), 30*time.Minute)
+		}
 		history, _ := c.HistoryFiltered(ctx, client.HistoryQuery{
-			SinceMs:     time.Now().Add(-30 * time.Minute).UnixMilli(),
+			SinceMs:     historySince,
 			Limit:       1000,
 			PID:         pid,
 			StartTimeMs: startMs,
