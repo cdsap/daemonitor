@@ -102,12 +102,14 @@ class GoCoreSnapshotParserTest {
     @Test
     fun `parses complete health snapshot`() {
         val health = GoCoreSnapshotParser.parseHealth(
-            """{"status":"ok","db_path":"/tmp/watcher.db","retention_ms":2592000000,"pid":4242}""",
+            """{"status":"ok","db_path":"/tmp/watcher.db","retention_ms":2592000000,"pid":4242,"process_sampled_at_ms":4102444800000,"last_persisted_at_ms":4102444700000}""",
         )
 
         assertEquals("/tmp/watcher.db", health.databasePath)
         assertEquals(2_592_000_000L, health.retentionMs)
         assertEquals(4_242L, health.pid)
+        assertEquals(4_102_444_800_000L, health.processSampledAtMs)
+        assertEquals(4_102_444_700_000L, health.lastPersistedAtMs)
     }
 
     @Test

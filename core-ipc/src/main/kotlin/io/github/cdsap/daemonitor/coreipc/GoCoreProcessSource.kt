@@ -57,6 +57,12 @@ class GoCoreProcessSource internal constructor(
     }
 }
 
+/** Core sample time from health, or 0 when the core has no clock yet. */
+fun remoteCoreNowMs(get: (String) -> String): Long {
+    val health = runCatching { GoCoreSnapshotParser.parseHealth(get("/v1/health")) }.getOrNull() ?: return 0
+    return health.processSampledAtMs.takeIf { it > 0 } ?: health.lastPersistedAtMs.takeIf { it > 0 } ?: 0
+}
+
 /** Lifecycle query shared by the local core client and a remote bridge. */
 fun remoteLifecycle(
     get: (String) -> String,

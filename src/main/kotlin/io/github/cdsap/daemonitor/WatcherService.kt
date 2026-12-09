@@ -3,6 +3,7 @@ package io.github.cdsap.daemonitor
 import io.github.cdsap.daemonitor.application.DaemonBuildSource
 import io.github.cdsap.daemonitor.application.isStrictSshFailure
 import io.github.cdsap.daemonitor.coreipc.parseGoCoreProcesses
+import io.github.cdsap.daemonitor.coreipc.remoteCoreNowMs
 import io.github.cdsap.daemonitor.coreipc.remoteLifecycle
 import io.github.cdsap.daemonitor.remote.FrameExchange
 import io.github.cdsap.daemonitor.remote.HostDirectory
@@ -262,7 +263,7 @@ class WatcherService(
             val frames = remoteExchange ?: return
             val process = (liveViewModel.state.value.detail as? DetailState.Selected)?.process?.takeIf { it.pid == pid } ?: return
             monitoringService.launchIo {
-                val until = clock()
+                val until = remoteCoreNowMs(frames::get).takeIf { it > 0 } ?: clock()
                 val since = until - 30 * 60 * 1000
                 val result = try {
                     if (process.startTimeMs <= 0) {

@@ -438,7 +438,7 @@ class WatcherServiceTest {
     fun `remote selection shows the bridge lifecycle lane and not the desktop clock`(@TempDir tmp: Path) = runTest {
         val frames = RoutingFrames(
             processes = """{"processes":[{"pid":7,"type":"GRADLE_DAEMON","start_time_ms":4102444800000,"command_line":"gradle","rss_memory_mb":1}]}""",
-            health = """{"host_id":"host-a","core_instance_id":"core-1","storage_id":"store-1"}""",
+            health = """{"host_id":"host-a","core_instance_id":"core-1","storage_id":"store-1","process_sampled_at_ms":4102444800000}""",
             lifecycle = """{"schema_version":1,"host_id":"host-a","since_ms":0,"until_ms":1800000,"limitations":[],"lanes":[{"process_instance_id":"host-a:7:4102444800000","host_id":"host-a","pid":7,"create_time_ms":4102444800000,"first_observed_ms":4102444805000,"last_observed_ms":4102444810000,"state":"disappeared","disappearance_detected_at_ms":4102444815000,"association":"none","sessions":[],"gaps":[],"limitations":["disappearance_is_not_exit_time"]}]}""",
         )
         val database = WatcherDatabase.inMemory()
@@ -479,7 +479,7 @@ class WatcherServiceTest {
             assertEquals("disappearance_is_not_exit_time", lane.limitations.single())
             assertTrue(state.host is ContextState.Unavailable)
             assertTrue(state.diagnostics is ContextState.Unavailable)
-            assertTrue(frames.paths.any { it.startsWith("/v1/lifecycle?") && it.contains("host_id=host-a") && it.contains("create_time_ms=4102444800000") && it.contains("until_ms=1800000") })
+            assertTrue(frames.paths.any { it.startsWith("/v1/lifecycle?") && it.contains("host_id=host-a") && it.contains("create_time_ms=4102444800000") && it.contains("until_ms=4102444800000") && !it.contains("until_ms=1800000") })
         } finally {
             service.stop()
             database.close()
