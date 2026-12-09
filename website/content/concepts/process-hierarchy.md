@@ -23,7 +23,7 @@ When Grouped view is active:
 
 - **Group root rows** display aggregated sums across the root plus all owned descendants:
   - **TUI**: Sums `RSSMemoryMB`, `CPUPercent`, and `PhysicalFootprintBytes`.
-  - **Desktop**: Sums `rssMemoryMb` and `cpuPercent`.
+  - **Desktop**: Sums `rssMemoryMb` and `cpuPercent`. `XCODE_BUILD_SERVICE` and `XCODE_BUILD` roots also sum available `physicalFootprintBytes` measurements; the footprint stays unavailable when no process in the tree has a measurement. Peak resident and disk read/write counters remain the root process's own values.
   - Non-additive fields on the root row (such as `PID`, `Heap used`, `XMX`, and GC counters) remain the root's own values.
 - **Child rows** always display their own individual measurements.
 

@@ -21,8 +21,9 @@ private fun ProcessType.isHierarchyRoot(): Boolean =
 /**
  * Builds the desktop equivalent of the TUI's grouped view.
  *
- * Gradle daemon and Bazel server rows include the RSS and CPU of all descendants present in
- * the current snapshot; the child rows remain selectable through their original PIDs.
+ * Hierarchy-root rows include the RSS and CPU of all descendants present in the current
+ * snapshot. Xcode roots also sum available physical footprints; child rows retain their own
+ * measurements and remain selectable through their original PIDs.
  * Processes with no hierarchy-root ancestor remain ordinary rows.
  */
 internal fun groupedLiveProcessRows(processes: List<GradleProcess>): List<LiveProcessRow> {
@@ -75,10 +76,17 @@ internal fun groupedLiveProcessRows(processes: List<GradleProcess>): List<LivePr
         groupedRoots += root.pid
         groupedPids += children.map { it.first.pid }
         val cpuValues = listOfNotNull(root.cpuPercent) + children.mapNotNull { it.first.cpuPercent }
+        val footprint = if (root.type == ProcessType.XCODE_BUILD_SERVICE || root.type == ProcessType.XCODE_BUILD) {
+            val values = listOfNotNull(root.physicalFootprintBytes) + children.mapNotNull { it.first.physicalFootprintBytes }
+            values.takeIf { it.isNotEmpty() }?.sum()
+        } else {
+            root.physicalFootprintBytes
+        }
         val aggregate = root.copy(
             rssMemoryMb = root.subtreeRssMemoryMb ?: (root.rssMemoryMb + children.sumOf { it.first.rssMemoryMb }),
             cpuPercent = if (root.subtreeRssMemoryMb != null) root.subtreeCpuPercent
                 else cpuValues.takeIf { it.isNotEmpty() }?.sum(),
+            physicalFootprintBytes = footprint,
         )
         rows += LiveProcessRow(
             process = aggregate,
