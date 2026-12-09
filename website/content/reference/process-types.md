@@ -28,4 +28,4 @@ Processes that do not match any rule above are ignored and are not stored in `wa
 
 ## Session ecosystems
 
-Observation sessions (`POST /v1/sessions` and `daemonitor-cli observe`) use three ecosystem labels: `gradle`, `xcode`, and `generic`.
+Observation sessions (`POST /v1/sessions` and `daemonitor-cli observe`) take their ecosystem from the command: `gradle` or `gradlew`, `xcodebuild`, `swift`, or `swiftc`, `amper`, `bazel` or `bazelisk`, and `generic` for any other binary. A `kotlin` binary is `generic`.
