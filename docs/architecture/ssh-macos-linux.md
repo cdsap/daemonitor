@@ -40,6 +40,10 @@ The Linux core stayed pid `2025`. A health read on the guest, through the guest'
 
 A Linux client reading the macOS core was not run. Nothing was listening on TCP port 22 on this Mac, and Remote Login was not turned on.
 
+## After the health host id fix
+
+Main `0c13ea1` stores new samples under the health `host_id`. The same guest was started again with a core built from that commit. `daemonitor-cli --host daemonitor-linux lifecycle` for pid `1750` (`GradleDaemon`) returned one lane. Its `host_id` was `2ae764d8923cecfa107a7c071f5c3fc0f21ef59e9c272cbc55a86190f4956e66`, the same value as health. `exit_time_ms` was null. `create_time_ms` was `1796785605760`, `first_observed_ms` was `1796785606188`, and `last_observed_ms` was `1796785618203`. The row in `process_instances` uses that same health id. The earlier empty lane list stays the record of the core before this fix.
+
 ## Outside this session
 
 This note does not finish issue #748. Clock skew was not compared. Windows SSH was not used.
