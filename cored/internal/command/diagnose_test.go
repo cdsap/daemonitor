@@ -28,6 +28,15 @@ func TestSelectCreateTimeRequiresAnExplicitIncarnation(t *testing.T) {
 	}
 }
 
+func TestDiagnoseDefaultLimitCoversTheWindow(t *testing.T) {
+	if diagnoseSampleLimit(Options{}) != analysis.MaxEvidenceSamples {
+		t.Fatalf("default limit = %d, want %d", diagnoseSampleLimit(Options{}), analysis.MaxEvidenceSamples)
+	}
+	if diagnoseSampleLimit(Options{Limit: 500}) != 500 {
+		t.Fatal("an explicit limit was replaced")
+	}
+}
+
 func TestDiagnoseWindowDefaultsToThirtyMinutes(t *testing.T) {
 	now := time.UnixMilli(1_800_000_000_000)
 	since, until, err := diagnoseWindow(Options{}, now)
