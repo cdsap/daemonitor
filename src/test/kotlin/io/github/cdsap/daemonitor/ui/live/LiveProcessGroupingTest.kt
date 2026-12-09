@@ -182,4 +182,49 @@ class LiveProcessGroupingTest {
         val reused = groupedLiveProcessRows(listOf(a.copy(startTimeMs = 702), child))
         assertEquals(true, reused.none { it.isGroupRoot || it.depth > 0 })
     }
+
+    @Test
+    fun `xcode group root sums measured footprint and keeps disk and peak on the service`() {
+        val service = process(800, 1, ProcessType.XCODE_BUILD_SERVICE, rss = 120).copy(
+            physicalFootprintBytes = 100,
+            peakResidentBytes = 900,
+            diskReadBytes = 50,
+            diskWriteBytes = 60,
+        )
+        val compiler = process(801, service.pid, ProcessType.XCODE_COMPILER, rss = 280).copy(
+            physicalFootprintBytes = 250,
+            peakResidentBytes = 300,
+            diskReadBytes = 1_000,
+        )
+        val tool = process(802, service.pid, ProcessType.XCODE_TOOL, rss = 40).copy(
+            diskReadBytes = 7,
+        )
+
+        val rows = groupedLiveProcessRows(listOf(service, compiler, tool))
+
+        assertEquals(350L, rows.first().process.physicalFootprintBytes)
+        assertEquals(250L, rows[1].process.physicalFootprintBytes)
+        assertEquals(null, rows[2].process.physicalFootprintBytes)
+        assertEquals(900L, rows.first().process.peakResidentBytes)
+        assertEquals(50L, rows.first().process.diskReadBytes)
+        assertEquals(60L, rows.first().process.diskWriteBytes)
+        assertEquals(1_000L, rows[1].process.diskReadBytes)
+
+        val unmeasured = groupedLiveProcessRows(
+            listOf(
+                process(810, 1, ProcessType.XCODE_BUILD),
+                process(811, 810, ProcessType.XCODE_COMPILER),
+            ),
+        )
+        assertEquals(null, unmeasured.first().process.physicalFootprintBytes)
+
+        val childOnly = groupedLiveProcessRows(
+            listOf(
+                process(820, 1, ProcessType.XCODE_BUILD),
+                process(821, 820, ProcessType.XCODE_COMPILER).copy(physicalFootprintBytes = 400),
+            ),
+        )
+        assertEquals(400L, childOnly.first().process.physicalFootprintBytes)
+        assertEquals(400L, childOnly[1].process.physicalFootprintBytes)
+    }
 }

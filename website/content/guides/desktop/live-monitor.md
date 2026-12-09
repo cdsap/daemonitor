@@ -59,7 +59,7 @@ Use the **Flat / Grouped** segmented control above the table to switch layouts:
 
 - **Flat** (default): Lists every discovered process as a top-level row.
 - **Grouped**: Nests child processes beneath `GRADLE_DAEMON` and `XCODE_BUILD_SERVICE` group roots whenever a root has at least one descendant in the current snapshot.
-  - Group root rows display **aggregated RSS and CPU** (root plus all non-root descendants).
+  - Group root rows display **aggregated RSS and CPU** (root plus all non-root descendants). Xcode roots also sum measured physical footprint.
   - Descendants are indented by depth and sorted by `PID` ascending.
   - Ungrouped processes appear after grouped trees.
 
