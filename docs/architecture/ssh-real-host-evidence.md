@@ -16,4 +16,4 @@ One local core and an in-process stdio bridge. This is not an SSH login and it i
 
 ## What did not run
 
-A macOS OpenSSH client reading a Linux core is recorded in `ssh-macos-linux.md`. That guest is a Lima virtual machine, not a container and not an in-process pipe. Two hosts sharing one database path string, clock skew, and Windows SSH are not part of that session. A same-machine `sshd` covers an unknown host key, a changed host key, and an authentication failure. That run is in `ssh-host-key.md` and is not a second host. #748 stays open.
+A macOS OpenSSH client reading a Linux core is recorded in `ssh-macos-linux.md`. That guest is a Lima virtual machine, not a container and not an in-process pipe. The same path string and overlapping PID 1 from that session are in `ssh-two-host-paths.md`. A later session from `527d1dd`, with the local core left running, a rejected POST, and a two-hour guest clock step, is in `ssh-integrated-session.md`. A same-machine `sshd` covers an unknown host key, a changed host key, and an authentication failure. That run is in `ssh-host-key.md` and is not a second host. Linux-to-macOS and Windows SSH were not run. #748 stays open.
