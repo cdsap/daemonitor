@@ -16,4 +16,4 @@ One local core and an in-process stdio bridge. This is not an SSH login and it i
 
 ## What did not run
 
-No macOS-to-Linux SSH session. This machine has no SSH host config. These remain open: two real hosts sharing a database path and overlapping PIDs, clock skew, and Windows SSH. A same-machine `sshd` covers an unknown host key, a changed host key, and an authentication failure. That run is in `ssh-host-key.md` and is not a second host. #748 stays open until the two-host evidence exists.
+A macOS OpenSSH client reading a Linux core is recorded in `ssh-macos-linux.md`. That guest is a Lima virtual machine, not a container and not an in-process pipe. Two hosts sharing one database path string, clock skew, and Windows SSH are not part of that session. A same-machine `sshd` covers an unknown host key, a changed host key, and an authentication failure. That run is in `ssh-host-key.md` and is not a second host. #748 stays open.
