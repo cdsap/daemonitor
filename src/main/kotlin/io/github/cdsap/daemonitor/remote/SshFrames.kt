@@ -24,6 +24,7 @@ interface FrameExchange : AutoCloseable {
 class SshFrames internal constructor(
     private val process: Process,
 ) : FrameExchange {
+    private val exchangeLock = Any()
     private val output = BufferedReader(InputStreamReader(process.inputStream, StandardCharsets.UTF_8))
     private val reader = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "daemonitor-ssh-frame").apply { isDaemon = true }
@@ -36,7 +37,7 @@ class SshFrames internal constructor(
             error("path is not allowed")
         }
         val encoded = """{"version":1,"id":"desktop","method":"GET","path":${JsonString(path)}}"""
-        synchronized(process) {
+        synchronized(exchangeLock) {
             try {
                 process.outputStream.write((encoded + "\n").toByteArray(StandardCharsets.UTF_8))
                 process.outputStream.flush()
@@ -59,8 +60,9 @@ class SshFrames internal constructor(
     }
 
     /**
-     * The response line is read on [reader], so [close] can destroy the process without taking
-     * [process]'s lock. A missing line fails after [READ_TIMEOUT_MS].
+     * The response line is read on [reader]. [close] destroys the process without taking
+     * [exchangeLock], and the read does not hold the process monitor that [Process.destroyForcibly]
+     * uses. A missing line fails after [READ_TIMEOUT_MS].
      */
     private fun readResponseLine(): String? {
         val pending = try {

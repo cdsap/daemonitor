@@ -28,6 +28,8 @@ import io.github.cdsap.daemonitor.remote.FrameExchange
 import io.github.cdsap.daemonitor.remote.HostPhase
 import io.github.cdsap.daemonitor.remote.HostTarget
 import io.github.cdsap.daemonitor.remote.SshFrames
+import io.github.cdsap.daemonitor.remote.quietPauseProcess
+import io.github.cdsap.daemonitor.remote.stderrExitProcess
 import io.github.cdsap.daemonitor.ui.live.hostStatus
 import io.github.cdsap.daemonitor.store.SettingsStore
 import io.github.cdsap.daemonitor.store.WatcherDatabase
@@ -558,7 +560,7 @@ class WatcherServiceTest {
 
     @Test
     fun `a silent bridge fails the host within three seconds`(@TempDir tmp: Path) = runBlocking {
-        val process = ProcessBuilder(listOf("/bin/sh", "-c", "sleep 30")).start()
+        val process = quietPauseProcess()
         val pool = Executors.newCachedThreadPool()
         val dispatcher = pool.asCoroutineDispatcher()
         val database = WatcherDatabase.inMemory()
@@ -585,8 +587,8 @@ class WatcherServiceTest {
 
     @Test
     fun `switching host ends the previous ssh process`(@TempDir tmp: Path) = runBlocking {
-        val first = ProcessBuilder(listOf("/bin/sh", "-c", "sleep 30")).start()
-        val second = ProcessBuilder(listOf("/bin/sh", "-c", "sleep 30")).start()
+        val first = quietPauseProcess()
+        val second = quietPauseProcess()
         val firstEntered = CountDownLatch(1)
         val secondEntered = CountDownLatch(1)
         val calls = java.util.concurrent.atomic.AtomicInteger()
@@ -633,13 +635,7 @@ class WatcherServiceTest {
 
     @Test
     fun `a missing remote core shows the dial error on the host`(@TempDir tmp: Path) = runBlocking {
-        val process = ProcessBuilder(
-            listOf(
-                "/bin/sh",
-                "-c",
-                "echo 'dial unix /tmp/daemonitor.sock: connect: no such file or directory' >&2; exit 1",
-            ),
-        ).start()
+        val process = stderrExitProcess("dial unix /tmp/daemonitor.sock: connect: no such file or directory")
         val pool = Executors.newCachedThreadPool()
         val dispatcher = pool.asCoroutineDispatcher()
         val database = WatcherDatabase.inMemory()

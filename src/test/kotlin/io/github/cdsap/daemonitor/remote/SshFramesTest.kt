@@ -14,7 +14,7 @@ class SshFramesTest {
     @Test
     fun `no response within three seconds fails the read and stops ssh`() {
         assertEquals(3_000L, SshFrames.READ_TIMEOUT_MS)
-        val process = ProcessBuilder(listOf("/bin/sh", "-c", "sleep 30")).start()
+        val process = quietPauseProcess()
         val frames = SshFrames(process)
         val started = System.nanoTime()
         try {
@@ -32,7 +32,7 @@ class SshFramesTest {
 
     @Test
     fun `close ends a blocked read and the ssh process does not remain`() {
-        val process = ProcessBuilder(listOf("/bin/sh", "-c", "sleep 30")).start()
+        val process = quietPauseProcess()
         val frames = SshFrames(process)
         val started = CountDownLatch(1)
         val finished = CountDownLatch(1)
@@ -68,13 +68,7 @@ class SshFramesTest {
 
     @Test
     fun `a missing remote core surfaces the dial error`() {
-        val process = ProcessBuilder(
-            listOf(
-                "/bin/sh",
-                "-c",
-                "echo 'dial unix /tmp/daemonitor.sock: connect: no such file or directory' >&2; exit 1",
-            ),
-        ).start()
+        val process = stderrExitProcess("dial unix /tmp/daemonitor.sock: connect: no such file or directory")
         val frames = SshFrames(process)
         try {
             val error = runCatching { frames.get("/v1/health") }.exceptionOrNull() ?: fail("read should fail")
@@ -94,10 +88,7 @@ class SshFramesTest {
             "Permission denied (publickey).",
         )
         for (phrase in phrases) {
-            val banner = "x".repeat(1_000)
-            val process = ProcessBuilder(
-                listOf("/bin/sh", "-c", "printf '%s\\n%s\\n' '$banner' '$phrase' >&2; exit 1"),
-            ).start()
+            val process = stderrExitProcess("x".repeat(1_000), phrase)
             val frames = SshFrames(process)
             try {
                 val error = runCatching { frames.get("/v1/health") }.exceptionOrNull() ?: fail("read should fail")
