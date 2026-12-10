@@ -707,6 +707,9 @@ func detailAttributes(m Model, p model.Process, width int, now int64) []string {
 }
 
 func detailResources(m Model, p model.Process, width int) []string {
+	if m.detailHistoryError != nil {
+		return []string{truncateWidth("History unavailable: "+oneLine(m.detailHistoryError.Error()), max(1, width-2))}
+	}
 	memory := analysis.Analyze(m.detailHistory, p.PID, p.StartTimeMs)
 	heading := "MEMORY TREND / RSS / heap history"
 	if !p.IsJVM() {
