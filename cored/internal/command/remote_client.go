@@ -13,6 +13,9 @@ import (
 )
 
 func connectClient(ctx context.Context, opts Options, stderr io.Writer) (*client.Client, func(), error) {
+	if opts.presetClient != nil {
+		return opts.presetClient, func() {}, nil
+	}
 	if opts.Host == "" {
 		res, err := bootstrap.Connect(ctx, bootstrap.Options{
 			Socket:    opts.Socket,
