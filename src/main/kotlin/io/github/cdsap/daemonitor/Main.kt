@@ -27,7 +27,8 @@ import io.github.cdsap.daemonitor.ui.common.StartupLoadingScreen
 import io.github.cdsap.daemonitor.ui.common.WatcherTheme
 import io.github.cdsap.daemonitor.ui.common.classpathBitmapPainter
 import io.github.cdsap.daemonitor.ui.history.HistoryScreen
-import io.github.cdsap.daemonitor.ui.live.HostBar
+import io.github.cdsap.daemonitor.ui.live.ConnectionsScreen
+import io.github.cdsap.daemonitor.ui.live.HostSelector
 import io.github.cdsap.daemonitor.ui.live.LiveMonitorScreen
 import io.github.cdsap.daemonitor.ui.live.ProcessVisualScreen
 import io.github.cdsap.daemonitor.ui.settings.SettingsScreen
@@ -134,12 +135,20 @@ internal fun DaemonitorContent(
                 liveContent = {
                     Column(Modifier.fillMaxSize()) {
                         val hosts by service.hostDirectory.state.collectAsState()
-                        HostBar(hosts, onSelect = service::selectHost, onAddAlias = service::addSshAlias)
+                        HostSelector(hosts, onSelect = service::selectHost)
                         LiveMonitorScreen(
                             state = liveState,
                             onSelect = service::select,
                         )
                     }
+                },
+                connectionsContent = {
+                    val hosts by service.hostDirectory.state.collectAsState()
+                    ConnectionsScreen(
+                        state = hosts,
+                        onSelect = service::selectHost,
+                        onAddAlias = service::addSshAlias,
+                    )
                 },
                 visualContent = {
                     val visualState by service.visualTimelineViewModel.state.collectAsState()

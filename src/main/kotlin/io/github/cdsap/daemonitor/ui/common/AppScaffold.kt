@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.Memory
@@ -49,12 +50,13 @@ import io.github.cdsap.daemonitor.ui.settings.McpUiState
 
 private val RailWidth = 232.dp
 
-/** Top-level navigation: a left rail for Live, Visual, History, and Settings. */
+/** Top-level navigation: a left rail. SSH management is the Connections destination. */
 @Composable
 fun AppScaffold(
     liveContent: @Composable () -> Unit,
     visualContent: @Composable () -> Unit = {},
     historyContent: @Composable () -> Unit,
+    connectionsContent: @Composable () -> Unit = {},
     settingsContent: @Composable () -> Unit,
     settingsNotificationCount: Int = 0,
     mcpState: McpUiState = McpUiState.Stopped,
@@ -81,6 +83,7 @@ fun AppScaffold(
                     0 -> liveContent()
                     1 -> visualContent()
                     2 -> historyContent()
+                    3 -> connectionsContent()
                     else -> settingsContent()
                 }
             }
@@ -206,5 +209,6 @@ private val NAV_ITEMS = listOf(
     NavItem("Live", Icons.Filled.Speed),
     NavItem("Visual", Icons.Filled.Memory),
     NavItem("History", Icons.Filled.History),
+    NavItem("Connections", Icons.Filled.Dns),
     NavItem("Settings", Icons.Filled.Settings),
 )

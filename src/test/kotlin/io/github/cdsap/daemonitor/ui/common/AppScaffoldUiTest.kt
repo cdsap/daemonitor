@@ -61,6 +61,7 @@ class AppScaffoldUiTest {
                     liveContent = { Text("Live content") },
                     visualContent = { Text("Visual content") },
                     historyContent = { Text("History content") },
+                    connectionsContent = { Text("Connections page") },
                     settingsContent = { Text("Settings content") },
                 )
             }
@@ -81,6 +82,10 @@ class AppScaffoldUiTest {
         onNodeWithText("Settings").performClick()
         onNodeWithText("Settings content").assertExists()
         onNodeWithText("History content").assertDoesNotExist()
+        onNodeWithText("Connections").performClick()
+        onNodeWithText("Connections page").assertExists()
+        onNodeWithText("Settings content").assertDoesNotExist()
+        onNodeWithTag("nav-connections").assertIsSelected()
     }
 
     @Test
