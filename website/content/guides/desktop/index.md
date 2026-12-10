@@ -24,10 +24,11 @@ The Desktop binary attaches to `daemonitor-cored` by default (auto-starting the 
 | `--core-socket PATH` | Override the `daemonitor-cored` IPC socket path |
 | `--jvm-collector` | Bypass `daemonitor-cored` and use the in-process OSHI + JDK Attach collector |
 
+Live, Visual, History, and Settings are a left column. The selected page fills the rest of the window.
+
 In the Desktop header bar:
 
 - **MCP status icon**: Indicates whether the local MCP HTTP server is `Stopped`, `Starting`, `Running`, or `Failed`.
-- **`LOCAL` indicator**: Confirms process monitoring and storage stay local.
 - **Version indicator**: Displays `v<version> · <commit>`.
 
 !!! note "Read-only interface"

@@ -2,34 +2,32 @@ package io.github.cdsap.daemonitor.ui.common
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Hub
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Speed
-import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -38,13 +36,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import io.github.cdsap.daemonitor.BuildInfo
 import io.github.cdsap.daemonitor.ui.settings.McpUiState
 
-/** Top-level navigation: Live Monitor and Historical tabs (U7). Resolves the navigation-model gap. */
+private val RailWidth = 232.dp
+
+/** Top-level navigation: a left rail for Live, Visual, History, and Settings. */
 @Composable
 fun AppScaffold(
     liveContent: @Composable () -> Unit,
@@ -56,94 +61,111 @@ fun AppScaffold(
     buildInfo: BuildInfo = BuildInfo.current,
 ) {
     var selectedTab by remember { mutableStateOf(0) }
-    Column(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        AppHeader(
-            buildInfo = buildInfo,
+    Row(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        NavigationRail(
             selectedTab = selectedTab,
             onSelectTab = { selectedTab = it },
             settingsNotificationCount = settingsNotificationCount,
-            mcpState = mcpState,
         )
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        Column(modifier = Modifier.weight(1f)) {
-            when (selectedTab) {
-                0 -> liveContent()
-                1 -> visualContent()
-                2 -> historyContent()
-                else -> settingsContent()
+        Box(
+            modifier = Modifier
+                .width(1.dp)
+                .fillMaxHeight()
+                .background(MaterialTheme.colorScheme.outlineVariant),
+        )
+        Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
+            AppHeader(buildInfo = buildInfo, mcpState = mcpState)
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Column(modifier = Modifier.weight(1f)) {
+                when (selectedTab) {
+                    0 -> liveContent()
+                    1 -> visualContent()
+                    2 -> historyContent()
+                    else -> settingsContent()
+                }
             }
         }
     }
 }
 
-/** A slim brand bar so the window reads as a product, not a bare tab strip. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AppHeader(
-    buildInfo: BuildInfo,
+private fun NavigationRail(
     selectedTab: Int,
     onSelectTab: (Int) -> Unit,
     settingsNotificationCount: Int,
-    mcpState: McpUiState,
 ) {
-    BoxWithConstraints(
+    Column(
         modifier = Modifier
-            .fillMaxWidth()
+            .width(RailWidth)
+            .fillMaxHeight()
             .background(MaterialTheme.colorScheme.surface)
-            .height(56.dp),
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = Space.sm, vertical = Space.lg)
+            .testTag("nav-rail"),
+        verticalArrangement = Arrangement.spacedBy(Space.xs),
     ) {
-        val compact = maxWidth < 760.dp
-        Row(
-            modifier = Modifier.fillMaxSize().padding(horizontal = Space.lg),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Space.sm),
-        ) {
-            Image(
-                painter = classpathBitmapPainter("icon/daemonitor.png"),
-                contentDescription = "Daemonitor logo",
-                modifier = Modifier.size(28.dp),
-            )
-            Text(
-                "Daemonitor",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Spacer(modifier = Modifier.width(Space.lg))
-            SingleChoiceSegmentedButtonRow {
-                NAV_ITEMS.forEachIndexed { index, item ->
-                    SegmentedButton(
-                        selected = selectedTab == index,
-                        onClick = { onSelectTab(index) },
-                        shape = SegmentedButtonDefaults.itemShape(index, NAV_ITEMS.size),
-                        icon = {},
-                        label = {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
-                                Icon(item.icon, contentDescription = null, modifier = Modifier.size(15.dp))
-                                Text(item.label(settingsNotificationCount))
-                            }
-                        },
-                    )
-                }
+        NAV_ITEMS.forEachIndexed { index, item ->
+            val selected = selectedTab == index
+            val label = item.label(settingsNotificationCount)
+            val container = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent
+            val content = if (selected) {
+                MaterialTheme.colorScheme.onPrimaryContainer
+            } else {
+                MaterialTheme.colorScheme.onSurface
             }
-            Spacer(modifier = Modifier.weight(1f))
-            McpStatusIcon(mcpState)
-            if (!compact) {
-                Spacer(modifier = Modifier.width(Space.xs))
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
-                    Box(
-                        modifier = Modifier.size(7.dp).background(LocalAccentColors.current.success, CircleShape),
-                    )
-                    Text("LOCAL", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Spacer(modifier = Modifier.width(Space.md))
-                Text(
-                    "v${buildInfo.version} · ${buildInfo.commit}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            val iconTint = if (selected) content else MaterialTheme.colorScheme.onSurfaceVariant
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(Radius.lg))
+                    .background(container)
+                    .clickable { onSelectTab(index) }
+                    .semantics { this.selected = selected }
+                    .padding(horizontal = Space.md, vertical = Space.sm)
+                    .testTag("nav-${item.label.lowercase()}"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Space.sm),
+            ) {
+                Icon(item.icon, contentDescription = null, modifier = Modifier.size(18.dp), tint = iconTint)
+                Text(label, style = MaterialTheme.typography.titleMedium, color = content)
             }
         }
+    }
+}
+
+/** Brand, MCP status, and version. Destinations live in the left rail. */
+@Composable
+private fun AppHeader(
+    buildInfo: BuildInfo,
+    mcpState: McpUiState,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(56.dp)
+            .background(MaterialTheme.colorScheme.surface)
+            .padding(horizontal = Space.lg),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(Space.sm),
+    ) {
+        Image(
+            painter = classpathBitmapPainter("icon/daemonitor.png"),
+            contentDescription = "Daemonitor logo",
+            modifier = Modifier.size(28.dp),
+        )
+        Text(
+            "Daemonitor",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Spacer(modifier = Modifier.weight(1f))
+        McpStatusIcon(mcpState)
+        Text(
+            "v${buildInfo.version} · ${buildInfo.commit}",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
