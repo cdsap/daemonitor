@@ -2,6 +2,7 @@ package io.github.cdsap.daemonitor.store
 
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import io.github.cdsap.daemonitor.application.BuildHistoryReader
+import io.github.cdsap.daemonitor.application.HistoryRepository
 import io.github.cdsap.daemonitor.application.ProcessSampleQuery
 import io.github.cdsap.daemonitor.domain.BuildSample
 import io.github.cdsap.daemonitor.domain.model.Build
@@ -14,7 +15,6 @@ import io.github.cdsap.daemonitor.domain.model.Source
 import io.github.cdsap.daemonitor.persistence.BuildRepository
 import io.github.cdsap.daemonitor.persistence.ProcessSampleRepository
 import io.github.cdsap.daemonitor.persistence.RetentionRepository
-import io.github.cdsap.daemonitor.persistence.HistoryRepository
 import io.github.cdsap.daemonitor.persistence.MetricDefinition
 import io.github.cdsap.daemonitor.persistence.MetricSample
 import io.github.cdsap.daemonitor.persistence.ProcessEvent
