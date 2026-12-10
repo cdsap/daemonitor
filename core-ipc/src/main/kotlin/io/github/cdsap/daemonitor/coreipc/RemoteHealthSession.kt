@@ -4,7 +4,7 @@ package io.github.cdsap.daemonitor.coreipc
 class RemoteHealthSession(private val clientVersion: String) {
     private var identity: CoreIdentity? = null
 
-    fun accept(healthJson: String): String? {
+    fun accept(healthJson: String): String? = synchronized(this) {
         val health = runCatching { GoCoreSnapshotParser.parseHealth(healthJson) }.getOrNull()
             ?: return "core health is unavailable"
         val remote = health.version?.trim().orEmpty()

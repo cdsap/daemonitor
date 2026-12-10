@@ -66,6 +66,7 @@ class WatcherService(
 ) {
     private var remoteJob: Job? = null
     @Volatile private var remoteExchange: FrameExchange? = null
+    @Volatile private var remoteSession: RemoteHealthSession? = null
     private val connection get() = hostContextSource as? ObservationConnection
 
     /** Reject all publications from an invalidated connection, including already queued results. */
@@ -233,6 +234,7 @@ class WatcherService(
             }
             remoteExchange = frames
             val remoteHealth = RemoteHealthSession(BuildInfo.current.version)
+            remoteSession = remoteHealth
             try {
                 var ready = false
                 while (isActive && hostDirectory.state.value.generation == generation) {
@@ -261,6 +263,7 @@ class WatcherService(
                     delay(2_000)
                 }
             } finally {
+                if (remoteSession === remoteHealth) remoteSession = null
                 if (remoteExchange === frames) remoteExchange = null
                 frames.close()
             }
@@ -272,44 +275,51 @@ class WatcherService(
         if (hostDirectory.state.value.target is HostTarget.Remote) {
             val generation = liveViewModel.select(pid, contextAvailable = false) ?: return
             val frames = remoteExchange ?: return
+            val session = remoteSession
+            val hostGeneration = hostDirectory.state.value.generation
             val process = (liveViewModel.state.value.detail as? DetailState.Selected)?.process?.takeIf { it.pid == pid } ?: return
+            val read = checkedRemoteRead(frames, session)
             monitoringService.launchIo {
-                val until = remoteCoreNowMs(frames::get).takeIf { it > 0 } ?: clock()
-                val since = until - 30 * 60 * 1000
-                val result = try {
-                    if (process.startTimeMs <= 0) {
+                try {
+                    val until = remoteCoreNowMs(read).takeIf { it > 0 } ?: clock()
+                    val since = until - 30 * 60 * 1000
+                    val result = if (process.startTimeMs <= 0) {
                         ContextState.Unavailable
                     } else {
-                        when (val report = remoteLifecycle(frames::get, process.pid, process.startTimeMs, since, until)) {
+                        when (val report = remoteLifecycle(read, process.pid, process.startTimeMs, since, until)) {
                             LifecycleReport.Unavailable -> ContextState.Unavailable
                             is LifecycleReport.Ready -> ContextState.Loaded(report.snapshot)
                         }
                     }
+                    withContext(uiDispatcher) { if (acceptConnection()) liveViewModel.onLifecycle(generation, result) }
+                } catch (rejected: RemoteCoreRejected) {
+                    rejectRemoteDetail(hostGeneration, rejected.reason)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
-                    ContextState.Error
+                    withContext(uiDispatcher) { if (acceptConnection()) liveViewModel.onLifecycle(generation, ContextState.Error) }
                 }
-                withContext(uiDispatcher) { if (acceptConnection()) liveViewModel.onLifecycle(generation, result) }
             }
             monitoringService.launchIo {
-                val until = remoteCoreNowMs(frames::get).takeIf { it > 0 } ?: clock()
-                val since = until - 30 * 60 * 1000
-                val result = try {
-                    if (process.startTimeMs <= 0) {
+                try {
+                    val until = remoteCoreNowMs(read).takeIf { it > 0 } ?: clock()
+                    val since = until - 30 * 60 * 1000
+                    val result = if (process.startTimeMs <= 0) {
                         ContextState.Unavailable
                     } else {
-                        when (val report = remoteDiagnostics(frames::get, process.pid, process.startTimeMs, since, until)) {
+                        when (val report = remoteDiagnostics(read, process.pid, process.startTimeMs, since, until)) {
                             DiagnosticReport.Unavailable -> ContextState.Unavailable
                             is DiagnosticReport.Ready -> ContextState.Loaded(report.rules)
                         }
                     }
+                    withContext(uiDispatcher) { if (acceptConnection()) liveViewModel.onDiagnostics(generation, result) }
+                } catch (rejected: RemoteCoreRejected) {
+                    rejectRemoteDetail(hostGeneration, rejected.reason)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
-                    ContextState.Error
+                    withContext(uiDispatcher) { if (acceptConnection()) liveViewModel.onDiagnostics(generation, ContextState.Error) }
                 }
-                withContext(uiDispatcher) { if (acceptConnection()) liveViewModel.onDiagnostics(generation, result) }
             }
             return
         }
@@ -426,6 +436,26 @@ class WatcherService(
             }
         }
     }
+
+    /** A detail health read uses the poll's pin. Refusal is a host failure, not a context error. */
+    private fun checkedRemoteRead(frames: FrameExchange, session: RemoteHealthSession?): (String) -> String = { path ->
+        val body = frames.get(path)
+        if (path.substringBefore('?') == "/v1/health") {
+            val rejected = if (session == null) "core health is unavailable" else session.accept(body)
+            if (rejected != null) throw RemoteCoreRejected(rejected)
+        }
+        body
+    }
+
+    private suspend fun rejectRemoteDetail(hostGeneration: Long, reason: String) {
+        withContext(uiDispatcher) {
+            if (hostDirectory.state.value.generation != hostGeneration) return@withContext
+            liveViewModel.onConnectionInvalidated()
+            hostDirectory.fail(hostGeneration, reason, retry = false)
+        }
+    }
+
+    private class RemoteCoreRejected(val reason: String) : Exception(reason)
 
     private fun selectedDaemonTail(result: PollMonitoring.PollResult): DaemonLogTailResult? {
         val detail = liveViewModel.state.value.detail
