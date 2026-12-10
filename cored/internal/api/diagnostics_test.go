@@ -56,6 +56,10 @@ func TestDiagnosticsUsesStoredHostAndRejectsBadRequests(t *testing.T) {
 	if rss.Assessment != analysis.DiagnosticDetected {
 		t.Fatalf("rss=%s %s", rss.Assessment, rss.Explanation)
 	}
+	jvm := diagnosticByID(body, analysis.RuleJVMConfigDiversity)
+	if jvm.Assessment != analysis.NoDiagnostic || !strings.Contains(jvm.Explanation, "1 distinct") {
+		t.Fatalf("jvm=%s %s", jvm.Assessment, jvm.Explanation)
+	}
 
 	rec = httptest.NewRecorder()
 	s.handleDiagnostics(rec, httptest.NewRequest(http.MethodPost, url, nil))
@@ -80,6 +84,79 @@ func TestDiagnosticsUsesStoredHostAndRejectsBadRequests(t *testing.T) {
 	if diagnosticsCapability().MaxSamples != analysis.MaxEvidenceSamples || len(diagnosticsCapability().Rules) != len(analysis.RuleCatalog()) {
 		t.Fatal("capability catalog drifted")
 	}
+}
+
+func TestDiagnosticsDoesNotTreatAMissingJVMConfigAsObserved(t *testing.T) {
+	st := openStore(t)
+	for i, at := range []int64{1_000_000, 1_060_000, 1_120_000, 1_180_000, 1_240_000} {
+		if err := st.InsertSnapshotForHost("host-a", model.Snapshot{SampledAtMs: at, Processes: []model.Process{{
+			PID: 7, StartTimeMs: 50, RSSMemoryMB: int64(100 + i), Status: "R",
+		}}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s := &Server{Store: st}
+	url := "/v1/diagnostics?schema_version=1&host_id=host-a&pid=7&create_time_ms=50&since_ms=1000000&until_ms=1240000&limit=10"
+	rec := httptest.NewRecorder()
+	s.handleDiagnostics(rec, httptest.NewRequest(http.MethodGet, url, nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var body analysis.DiagnosticsResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	jvm := diagnosticByID(body, analysis.RuleJVMConfigDiversity)
+	if jvm.Assessment != analysis.EvidenceInsufficient {
+		t.Fatalf("assessment=%s explanation=%s", jvm.Assessment, jvm.Explanation)
+	}
+	if !strings.Contains(strings.Join(jvm.Limitations, ","), "jvm_config_unavailable") {
+		t.Fatalf("limitations=%v", jvm.Limitations)
+	}
+	if strings.Contains(jvm.Explanation, "0 distinct") {
+		t.Fatalf("explanation claims an observation: %s", jvm.Explanation)
+	}
+}
+
+func TestDiagnosticsReportsDistinctStoredJVMConfigurations(t *testing.T) {
+	st := openStore(t)
+	first, second := "17", "21"
+	hotspot, openj9 := "HotSpot", "OpenJ9"
+	for i, at := range []int64{1_000_000, 1_060_000, 1_120_000, 1_180_000, 1_240_000} {
+		version, vm := first, hotspot
+		if i > 2 {
+			version, vm = second, openj9
+		}
+		if err := st.InsertSnapshotForHost("host-a", model.Snapshot{SampledAtMs: at, Processes: []model.Process{{
+			PID: 9, StartTimeMs: 50, RSSMemoryMB: 100, Status: "R", JavaVersion: &version, JavaVMName: &vm,
+		}}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s := &Server{Store: st}
+	url := "/v1/diagnostics?schema_version=1&host_id=host-a&pid=9&create_time_ms=50&since_ms=1000000&until_ms=1240000&limit=10"
+	rec := httptest.NewRecorder()
+	s.handleDiagnostics(rec, httptest.NewRequest(http.MethodGet, url, nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var body analysis.DiagnosticsResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	jvm := diagnosticByID(body, analysis.RuleJVMConfigDiversity)
+	if jvm.Assessment != analysis.DiagnosticDetected || !strings.Contains(jvm.Explanation, "2 distinct") {
+		t.Fatalf("jvm=%s %s", jvm.Assessment, jvm.Explanation)
+	}
+}
+
+func diagnosticByID(body analysis.DiagnosticsResponse, id string) analysis.Diagnostic {
+	for _, d := range body.Diagnostics {
+		if d.RuleID == id {
+			return d
+		}
+	}
+	return analysis.Diagnostic{}
 }
 
 func TestDiagnosticsAcceptsAWindowLargerThanFiveHundredSamples(t *testing.T) {
