@@ -227,6 +227,38 @@ INSERT INTO process_events(
 	return err
 }
 
+// IncarnationChurn is the lifecycle evidence for one incarnation inside a window.
+type IncarnationChurn struct {
+	Arrivals   int
+	Departures int
+}
+
+// IncarnationChurnCounts reports whether this incarnation was stored, and how
+// many of its own arrivals and departures fall inside the window. A missing
+// row means lifecycle evidence was not supplied.
+func (s *Store) IncarnationChurnCounts(hostID string, pid, createTimeMs, sinceMs, untilMs int64) (IncarnationChurn, bool, error) {
+	var first int64
+	var disappeared sql.NullInt64
+	err := s.db.QueryRow(`
+SELECT first_observed_ms, disappeared_at_ms
+FROM process_instances
+WHERE host_id=? AND pid=? AND create_time_ms=?`, hostID, pid, createTimeMs).Scan(&first, &disappeared)
+	if errors.Is(err, sql.ErrNoRows) {
+		return IncarnationChurn{}, false, nil
+	}
+	if err != nil {
+		return IncarnationChurn{}, false, err
+	}
+	var churn IncarnationChurn
+	if first >= sinceMs && first <= untilMs {
+		churn.Arrivals = 1
+	}
+	if disappeared.Valid && disappeared.Int64 >= sinceMs && disappeared.Int64 <= untilMs {
+		churn.Departures = 1
+	}
+	return churn, true, nil
+}
+
 // ListEvents returns lifecycle events at or after sinceMs, oldest first.
 func (s *Store) ListEvents(sinceMs int64, limit int) ([]model.ProcessEvent, error) {
 	if limit <= 0 || limit > 5000 {
