@@ -28,6 +28,35 @@ class DefaultDaemonitorQueryServiceTest {
     }
 
     @Test
+    fun `searchHistory returns an injected mixed history within the bounded limit`() {
+        val session = ObservationSessionHistoryEntry(
+            name = "session-1",
+            hostId = "host-a",
+            association = "none",
+            startTimeMs = 5_000,
+            endTimeMs = 6_000,
+            processes = emptyList(),
+            buildCount = 1,
+            successCount = 1,
+            failureCount = 0,
+        )
+        val buildEntry = BuildHistoryEntry(build("match", 4_000))
+        val history = FakeHistoryQuery(listOf(session, buildEntry))
+        val queries = DefaultDaemonitorQueryService(
+            FakeBuildRepository(),
+            FakeProcessSampleQuery(),
+            ProcessSource { emptyList() },
+            history,
+        )
+
+        val result = queries.searchHistory("session", limit = 999)
+
+        assertEquals(listOf(session, buildEntry), result)
+        assertEquals("session", history.lastQuery)
+        assertEquals(200L, history.lastLimit)
+    }
+
+    @Test
     fun `buildsForProcess matches pid builds and samples`() {
         val builds = FakeBuildRepository(listOf(build("b1", 3_000, pid = 42, project = "/repo/target")))
         val samples = FakeProcessSampleQuery(
@@ -201,6 +230,19 @@ class DefaultDaemonitorQueryServiceTest {
         }
 
         override fun distinctProjects(): List<String> = error("not used")
+    }
+
+    private class FakeHistoryQuery(
+        private val stored: List<HistoryEntry>,
+    ) : HistoryQuery {
+        var lastQuery: String? = null
+        var lastLimit: Long? = null
+
+        override fun searchHistory(query: String, limit: Long): List<HistoryEntry> {
+            lastQuery = query
+            lastLimit = limit
+            return stored
+        }
     }
 
     private class FakeProcessSampleQuery(

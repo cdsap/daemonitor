@@ -1,7 +1,6 @@
 package io.github.cdsap.daemonitor.application
 
 import io.github.cdsap.daemonitor.domain.model.GradleProcess
-import io.github.cdsap.daemonitor.persistence.HistoryRepository
 
 /**
  * Query service backed by persistence reads and a [ProcessSource].
@@ -11,7 +10,7 @@ class DefaultDaemonitorQueryService(
     private val builds: BuildQuery,
     private val samples: ProcessSampleQuery,
     private val processSource: ProcessSource,
-    private val history: HistoryRepository = BuildOnlyHistory(builds),
+    private val history: HistoryQuery = BuildOnlyHistory(builds),
     private val bazelDetails: BazelBuildDetailsQuery? = null,
 ) : DaemonitorQueryService {
     override fun searchHistory(query: String, limit: Int): List<HistoryEntry> =

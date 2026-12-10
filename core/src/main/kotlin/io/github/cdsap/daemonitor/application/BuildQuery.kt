@@ -1,7 +1,6 @@
 package io.github.cdsap.daemonitor.application
 
 import io.github.cdsap.daemonitor.domain.model.Build
-import io.github.cdsap.daemonitor.persistence.HistoryRepository
 
 /** Read-only build queries; consumers do not need a save capability. */
 interface BuildQuery {
@@ -10,7 +9,7 @@ interface BuildQuery {
 }
 
 /** Explicit reduced-history adapter for callers without observation-session history. */
-class BuildOnlyHistory(private val builds: BuildQuery) : HistoryRepository {
+class BuildOnlyHistory(private val builds: BuildQuery) : HistoryQuery {
     override fun searchHistory(query: String, limit: Long): List<HistoryEntry> =
         builds.search(query, limit).map(::BuildHistoryEntry)
 }
