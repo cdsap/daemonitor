@@ -76,8 +76,12 @@ func (c *Client) verifyIdentity(ctx context.Context) error {
 		return ErrIdentityChanged
 	}
 	var h model.Health
-	err := c.getJSONRaw(ctx, "/v1/health", &h)
-	if err != nil || c.Socket != b.socket || (peerIdentity{h.HostID, h.CoreInstanceID, h.StorageID}) != b.peer {
+	// A missed health read is a transport failure. It must not stick the
+	// binding invalid: the next read can still prove the same core.
+	if err := c.getJSONRaw(ctx, "/v1/health", &h); err != nil {
+		return err
+	}
+	if c.Socket != b.socket || (peerIdentity{h.HostID, h.CoreInstanceID, h.StorageID}) != b.peer {
 		b.invalid = true
 		return ErrIdentityChanged
 	}

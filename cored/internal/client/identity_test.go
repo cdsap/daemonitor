@@ -98,6 +98,53 @@ func TestProductVersionMismatchRejectsTheCoreBeforeBrowsing(t *testing.T) {
 	}
 }
 
+func TestHealthTransportErrorDoesNotLatchIdentity(t *testing.T) {
+	ctx := context.Background()
+	peer := model.Health{HostID: "host", CoreInstanceID: "instance", StorageID: "storage"}
+	for _, tc := range []struct {
+		name string
+		fail func() (*http.Response, error)
+	}{
+		{name: "deadline", fail: func() (*http.Response, error) { return nil, context.DeadlineExceeded }},
+		{name: "transport", fail: func() (*http.Response, error) { return nil, errors.New("dial unix: connection refused") }},
+		{name: "http", fail: func() (*http.Response, error) {
+			return &http.Response{StatusCode: http.StatusBadGateway, Header: make(http.Header), Body: io.NopCloser(strings.NewReader("bad gateway"))}, nil
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			fail := true
+			c := client.New("ssh:lab")
+			c.HTTP = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+				if fail {
+					return tc.fail()
+				}
+				body := `{"host_id":"host","core_instance_id":"instance","storage_id":"storage"}`
+				if r.URL.Path != "/v1/health" {
+					body = `{"processes":[{"pid":7}]}`
+				}
+				return &http.Response{StatusCode: http.StatusOK, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(body))}, nil
+			})}
+			if err := c.Bind(peer, ""); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := c.Processes(ctx); err == nil || errors.Is(err, client.ErrIdentityChanged) {
+				t.Fatalf("health failure err=%v", err)
+			}
+			if c.IdentityInvalidated() {
+				t.Fatal("transport error latched the binding")
+			}
+			fail = false
+			snap, err := c.Processes(ctx)
+			if err != nil || len(snap.Processes) != 1 || snap.Processes[0].PID != 7 {
+				t.Fatalf("recovered snap=%+v err=%v", snap, err)
+			}
+			if c.IdentityInvalidated() {
+				t.Fatal("recovered read invalidated the binding")
+			}
+		})
+	}
+}
+
 func TestBoundClientDropsAResponseWhenTheCoreVersionChanges(t *testing.T) {
 	ctx := context.Background()
 	version := buildinfo.Version

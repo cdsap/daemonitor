@@ -15,6 +15,18 @@ import (
 	"github.com/cdsap/daemonitor/cored/internal/telemetry"
 )
 
+// coreReadTimeout bounds one core read. Detail sections each get their own
+// budget so a slow SSH round trip cannot cancel diagnostics and lifecycle,
+// and cannot be mistaken for a replaced core. The SSH client timeout stays
+// 3 seconds as well.
+const coreReadTimeout = 3 * time.Second
+
+func callCore[T any](fn func(context.Context) (T, error)) (T, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), coreReadTimeout)
+	defer cancel()
+	return fn(ctx)
+}
+
 type tickMsg time.Time
 
 type snapshotLoadedMsg struct {
@@ -41,6 +53,7 @@ type detailsLoadedMsg struct {
 	diagnosticsErr  error
 	lifecycle       model.Lifecycle
 	lifecycleErr    error
+	historyErr      error
 	err             error
 }
 
@@ -69,9 +82,7 @@ func (m Model) fetchSnapshot() tea.Cmd {
 	}
 	c := m.client
 	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-		defer cancel()
-		snap, err := c.Processes(ctx)
+		snap, err := callCore(c.Processes)
 		if err != nil {
 			return snapshotFailedMsg{err: err}
 		}
@@ -89,15 +100,13 @@ func (m Model) fetchDetails(p model.Process) tea.Cmd {
 	gradleDaemon := p.Type == "GRADLE_DAEMON"
 	bazelServer := p.Type == "BAZEL_SERVER"
 	return func() tea.Msg {
-		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-		defer cancel()
 		var logMeta *logs.DaemonLog
 		var builds client.BuildsPayload
 		var buildsErr error
 		var tail *logs.Tail
 		var err error
 		if gradleDaemon {
-			list, listErr := c.DaemonLogs(ctx)
+			list, listErr := callCore(c.DaemonLogs)
 			if listErr == nil {
 				for i := range list {
 					if list[i].PID == pid {
@@ -106,63 +115,77 @@ func (m Model) fetchDetails(p model.Process) tea.Cmd {
 					}
 				}
 			}
-			t, tailErr := c.DaemonLogTail(ctx, pid)
+			t, tailErr := callCore(func(ctx context.Context) (logs.Tail, error) {
+				return c.DaemonLogTail(ctx, pid)
+			})
 			if tailErr != nil {
 				err = tailErr
 			} else {
 				tail = &t
 			}
-			builds, buildsErr = c.BuildsForDaemon(ctx, pid, startMs, 20)
+			builds, buildsErr = callCore(func(ctx context.Context) (client.BuildsPayload, error) {
+				return c.BuildsForDaemon(ctx, pid, startMs, 20)
+			})
 		}
 		if bazelServer {
-			list, listErr := c.DaemonLogs(ctx)
+			list, listErr := callCore(c.DaemonLogs)
 			if listErr == nil {
 				logMeta = selectBazelDaemonLog(list, pid)
 			}
-			t, tailErr := c.DaemonLogTail(ctx, pid)
+			t, tailErr := callCore(func(ctx context.Context) (logs.Tail, error) {
+				return c.DaemonLogTail(ctx, pid)
+			})
 			if tailErr == nil {
 				tail = &t
 			} else if !isNotFoundError(tailErr) {
 				err = tailErr
 			}
 			// Scope Bazel rows to this server incarnation (serverPid + start time) with metrics.
-			builds, buildsErr = c.BuildsFiltered(ctx, client.BuildQuery{
-				Limit:          20,
-				PID:            pid,
-				StartTimeMs:    startMs,
-				Tool:           "BAZEL",
-				IncludeMetrics: true,
+			builds, buildsErr = callCore(func(ctx context.Context) (client.BuildsPayload, error) {
+				return c.BuildsFiltered(ctx, client.BuildQuery{
+					Limit:          20,
+					PID:            pid,
+					StartTimeMs:    startMs,
+					Tool:           "BAZEL",
+					IncludeMetrics: true,
+				})
 			})
 		}
 		historySince := time.Now().Add(-30 * time.Minute).UnixMilli()
-		if health, healthErr := c.Health(ctx); healthErr == nil {
+		if health, healthErr := callCore(c.Health); healthErr == nil {
 			historySince, _ = client.CoreWindow(client.CoreClock(health), 30*time.Minute)
 		}
-		history, _ := c.HistoryFiltered(ctx, client.HistoryQuery{
-			SinceMs:     historySince,
-			Limit:       1000,
-			PID:         pid,
-			StartTimeMs: startMs,
+		history, historyErr := callCore(func(ctx context.Context) (model.History, error) {
+			return c.HistoryFiltered(ctx, client.HistoryQuery{
+				SinceMs:     historySince,
+				Limit:       1000,
+				PID:         pid,
+				StartTimeMs: startMs,
+			})
 		})
-		host, hostErr := c.Host(ctx)
-		capabilities, capabilitiesErr := c.Capabilities(ctx)
-		diagnostics, diagnosticsErr := fetchDiagnostics(ctx, c, pid, startMs)
-		lifecycle, lifecycleErr := fetchLifecycle(ctx, c, pid, startMs)
+		var historyRows []model.Process
+		if historyErr == nil {
+			historyRows = history.Processes
+		}
+		host, hostErr := callCore(c.Host)
+		capabilities, capabilitiesErr := callCore(c.Capabilities)
+		diagnostics, diagnosticsErr := fetchDiagnostics(c, pid, startMs)
+		lifecycle, lifecycleErr := fetchLifecycle(c, pid, startMs)
 		return detailsLoadedMsg{
-			pid: pid, startMs: startMs, log: logMeta, tail: tail, history: history.Processes,
+			pid: pid, startMs: startMs, log: logMeta, tail: tail, history: historyRows,
 			builds: builds, buildsErr: buildsErr, host: host, hostErr: hostErr,
 			capabilities: capabilities, capabilitiesErr: capabilitiesErr,
 			diagnostics: diagnostics, diagnosticsErr: diagnosticsErr,
-			lifecycle: lifecycle, lifecycleErr: lifecycleErr, err: err,
+			lifecycle: lifecycle, lifecycleErr: lifecycleErr, historyErr: historyErr, err: err,
 		}
 	}
 }
 
-func fetchDiagnostics(ctx context.Context, c *client.Client, pid, startMs int64) (analysis.DiagnosticsResponse, error) {
+func fetchDiagnostics(c *client.Client, pid, startMs int64) (analysis.DiagnosticsResponse, error) {
 	if startMs <= 0 || pid <= 0 || pid > 1<<31-1 {
 		return analysis.DiagnosticsResponse{}, fmt.Errorf("incarnation start time is missing")
 	}
-	health, err := c.Health(ctx)
+	health, err := callCore(c.Health)
 	if err != nil {
 		return analysis.DiagnosticsResponse{}, err
 	}
@@ -170,17 +193,19 @@ func fetchDiagnostics(ctx context.Context, c *client.Client, pid, startMs int64)
 		return analysis.DiagnosticsResponse{}, fmt.Errorf("core health has no host_id")
 	}
 	sinceMs, untilMs := client.CoreWindow(client.CoreClock(health), 30*time.Minute)
-	return c.Diagnostics(ctx, client.DiagnosticsQuery{
-		HostID: health.HostID, PID: int32(pid), CreateTimeMs: startMs,
-		SinceMs: sinceMs, UntilMs: untilMs, Limit: analysis.MaxEvidenceSamples,
+	return callCore(func(ctx context.Context) (analysis.DiagnosticsResponse, error) {
+		return c.Diagnostics(ctx, client.DiagnosticsQuery{
+			HostID: health.HostID, PID: int32(pid), CreateTimeMs: startMs,
+			SinceMs: sinceMs, UntilMs: untilMs, Limit: analysis.MaxEvidenceSamples,
+		})
 	})
 }
 
-func fetchLifecycle(ctx context.Context, c *client.Client, pid, startMs int64) (model.Lifecycle, error) {
+func fetchLifecycle(c *client.Client, pid, startMs int64) (model.Lifecycle, error) {
 	if startMs <= 0 || pid <= 0 || pid > 1<<31-1 {
 		return model.Lifecycle{}, fmt.Errorf("incarnation start time is missing")
 	}
-	health, err := c.Health(ctx)
+	health, err := callCore(c.Health)
 	if err != nil {
 		return model.Lifecycle{}, err
 	}
@@ -188,10 +213,12 @@ func fetchLifecycle(ctx context.Context, c *client.Client, pid, startMs int64) (
 		return model.Lifecycle{}, fmt.Errorf("core health has no host_id")
 	}
 	sinceMs, untilMs := client.CoreWindow(client.CoreClock(health), 30*time.Minute)
-	return c.Lifecycle(ctx, client.LifecycleQuery{
-		HostID: health.HostID, PID: pid, CreateTimeMs: startMs,
-		SinceMs: sinceMs, UntilMs: untilMs,
-		Limit: model.MaxLifecycleLanes,
+	return callCore(func(ctx context.Context) (model.Lifecycle, error) {
+		return c.Lifecycle(ctx, client.LifecycleQuery{
+			HostID: health.HostID, PID: pid, CreateTimeMs: startMs,
+			SinceMs: sinceMs, UntilMs: untilMs,
+			Limit: model.MaxLifecycleLanes,
+		})
 	})
 }
 

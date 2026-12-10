@@ -132,6 +132,7 @@ type Model struct {
 	detailLog                  *logs.DaemonLog
 	detailTail                 *logs.Tail
 	detailHistory              []model.Process
+	detailHistoryError         error
 	detailBuilds               client.BuildsPayload
 	detailHost                 telemetry.HostMetrics
 	detailHostError            error
@@ -262,6 +263,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.detailLog = msg.log
 		m.detailTail = msg.tail
 		m.detailHistory = msg.history
+		m.detailHistoryError = msg.historyErr
 		m.detailBuilds = msg.builds
 		m.detailHost = msg.host
 		m.detailHostError = msg.hostErr
@@ -739,6 +741,7 @@ func (m *Model) resetDetails() {
 	m.detailLog = nil
 	m.detailTail = nil
 	m.detailHistory = nil
+	m.detailHistoryError = nil
 	m.detailBuilds = client.BuildsPayload{}
 	m.detailHost = telemetry.HostMetrics{}
 	m.detailHostError = nil
