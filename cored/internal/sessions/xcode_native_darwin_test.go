@@ -164,7 +164,7 @@ func TestNativeXcodeConcurrentProjects(t *testing.T) {
 		}
 	}
 	for _, s := range sessions {
-		summary := summarizeBuildSession(s, time.Now().UnixMilli(), BuildSessionCloseRequest{}, true, observed, sessions)
+		summary := summarizeBuildSession(s, time.Now().UnixMilli(), BuildSessionCloseRequest{}, true, observed, sessions, nil)
 		anchors, scripts := 0, 0
 		for _, p := range summary.Processes {
 			switch p.Type {

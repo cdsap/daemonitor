@@ -29,7 +29,7 @@ func TestXcodeConcurrentProjectEvidence(t *testing.T) {
 				{PID: 31, ParentPID: 30, StartTimeMs: 160, SampledAtMs: 300, Type: "XCODE_COMPILER"},
 				{PID: 32, ParentPID: 1, StartTimeMs: 160, SampledAtMs: 300, Type: "XCODE_COMPILER"},
 			}
-			summary := summarizeBuildSession(a, 400, BuildSessionCloseRequest{}, true, raw, []*BuildSession{a, b})
+			summary := summarizeBuildSession(a, 400, BuildSessionCloseRequest{}, true, raw, []*BuildSession{a, b}, nil)
 			want := map[int32]string{10: AssociationConfirmed, 11: AssociationConfirmed, 12: AssociationConfirmed, 30: AssociationAmbiguous, 31: AssociationAmbiguous, 32: AssociationAmbiguous}
 			if len(summary.Processes) != len(want) {
 				t.Fatalf("processes=%+v", summary.Processes)
@@ -41,7 +41,7 @@ func TestXcodeConcurrentProjectEvidence(t *testing.T) {
 			}
 			// Sharing a derived-data directory is not evidence of a unique invocation.
 			b.CommandLine = a.CommandLine
-			summary = summarizeBuildSession(a, 400, BuildSessionCloseRequest{}, true, raw, []*BuildSession{a, b})
+			summary = summarizeBuildSession(a, 400, BuildSessionCloseRequest{}, true, raw, []*BuildSession{a, b}, nil)
 			for _, p := range summary.Processes {
 				if p.PID == 12 && p.Association != AssociationAmbiguous {
 					t.Errorf("shared derived-data confirmed orphan: %+v", p)
@@ -59,7 +59,7 @@ func TestXcodeRelativeDerivedDataDoesNotConfirmOrphan(t *testing.T) {
 	}}
 	summary := summarizeBuildSession(s, 400, BuildSessionCloseRequest{}, true, []model.Process{
 		{PID: 10, ParentPID: 1, StartTimeMs: 200, SampledAtMs: 300, Type: "XCODE_COMPILER", CommandLine: "swiftc -o BuildCache/output"},
-	}, nil)
+	}, nil, nil)
 	if len(summary.Processes) != 1 || summary.Processes[0].Association != AssociationAmbiguous {
 		t.Fatalf("relative path confirmed an orphan: %+v", summary.Processes)
 	}
@@ -76,7 +76,7 @@ func TestGenericSessionKeepsXcodeChildAlsoObservedPassively(t *testing.T) {
 	summary := summarizeBuildSession(parent, 400, BuildSessionCloseRequest{}, false, []model.Process{
 		{PID: 10, StartTimeMs: 100, SampledAtMs: 300, Type: "GENERIC_TOOL"},
 		{PID: 11, ParentPID: 10, StartTimeMs: 150, SampledAtMs: 300, Type: "XCODE_BUILD", CommandLine: "xcodebuild -derivedDataPath /work/derived"},
-	}, []*BuildSession{parent, passive})
+	}, []*BuildSession{parent, passive}, nil)
 	if len(summary.Processes) != 2 || summary.Processes[1].PID != 11 || summary.Processes[1].Association != AssociationConfirmed {
 		t.Fatalf("generic observation lost its confirmed Xcode child: %+v", summary.Processes)
 	}

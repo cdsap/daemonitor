@@ -26,9 +26,12 @@ func TestAttributionRequiresContemporaneousIncarnationEvidence(t *testing.T) {
 		{PID: 21, StartTimeMs: 50, SampledAtMs: 300, Type: "KOTLIN_DAEMON", ProjectPath: &root},
 		{PID: 22, StartTimeMs: 50, SampledAtMs: 300, Type: "BAZEL_SERVER", ProjectPath: &root},
 	}
-	summary := summarizeBuildSession(s, 700, BuildSessionCloseRequest{}, false, raw, nil)
+	summary := summarizeBuildSession(s, 700, BuildSessionCloseRequest{}, false, raw, nil, nil)
 	for _, p := range summary.Processes {
 		wantConfirmed := (p.PID == 10 && p.StartTimeMs == 100) || (p.PID == 11 && p.StartTimeMs == 200)
+		if p.PID == 21 {
+			t.Fatal("project path included a Kotlin daemon without a compile window")
+		}
 		if (p.Association == AssociationConfirmed) != wantConfirmed {
 			t.Errorf("pid=%d start=%d association=%s", p.PID, p.StartTimeMs, p.Association)
 		}
@@ -41,7 +44,7 @@ func TestUnknownAnchorIdentityDoesNotConfirmByPID(t *testing.T) {
 		summary := summarizeBuildSession(s, 400, BuildSessionCloseRequest{}, false, []model.Process{
 			{PID: 10, StartTimeMs: 0, SampledAtMs: 300, Type: "GRADLE_WRAPPER"},
 			{PID: 11, ParentPID: 10, StartTimeMs: 250, SampledAtMs: 300, Type: "GRADLE_WORKER"},
-		}, nil)
+		}, nil, nil)
 		if len(summary.Processes) != 2 {
 			t.Fatal("samples lost")
 		}

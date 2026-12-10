@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/cdsap/daemonitor/cored/internal/builds"
+	"github.com/cdsap/daemonitor/cored/internal/sessions"
 )
 
 // BuildFilters are applied by the core before rows cross the IPC boundary.
@@ -102,6 +103,30 @@ INSERT INTO builds(
 		return s.UpsertBazelBuildDetails(b.BuildID, b.BazelDetails)
 	}
 	return nil
+}
+
+// KotlinCompilesOverlapping returns Kotlin daemon compilations that overlap [startMs, endMs].
+func (s *Store) KotlinCompilesOverlapping(startMs, endMs int64) ([]sessions.KotlinCompileWindow, error) {
+	rows, err := s.db.Query(`
+SELECT daemon_pid, start_time, COALESCE(end_time, start_time),
+       TRIM(COALESCE(project_path, '') || char(10) || COALESCE(log_snippet, ''))
+FROM builds
+WHERE UPPER(COALESCE(tool, '')) = 'KOTLIN'
+  AND start_time <= ?
+  AND COALESCE(end_time, start_time) >= ?`, endMs, startMs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make([]sessions.KotlinCompileWindow, 0)
+	for rows.Next() {
+		var window sessions.KotlinCompileWindow
+		if err := rows.Scan(&window.DaemonPID, &window.StartTimeMs, &window.EndTimeMs, &window.Evidence); err != nil {
+			return nil, err
+		}
+		out = append(out, window)
+	}
+	return out, rows.Err()
 }
 
 // ListBuilds returns recent builds newest-first.

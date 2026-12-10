@@ -33,7 +33,17 @@ type procIncarnation struct {
 	startMs int64
 }
 
-func summarizeBuildSession(s *BuildSession, endedAtMs int64, req BuildSessionCloseRequest, sessionOverlap bool, rawSamples []model.Process, neighbors []*BuildSession) *BuildSessionSummary {
+// KotlinCompileWindow is one stored Kotlin daemon compilation.
+// Evidence is the project path and the redacted compilation line, and it is
+// what identifies the session project. The process project path is not.
+type KotlinCompileWindow struct {
+	DaemonPID   int64
+	StartTimeMs int64
+	EndTimeMs   int64
+	Evidence    string
+}
+
+func summarizeBuildSession(s *BuildSession, endedAtMs int64, req BuildSessionCloseRequest, sessionOverlap bool, rawSamples []model.Process, neighbors []*BuildSession, compiles []KotlinCompileWindow) *BuildSessionSummary {
 	anchorPID := s.AnchorPID
 	anchorStart := s.AnchorStartTimeMs
 
@@ -143,6 +153,9 @@ func summarizeBuildSession(s *BuildSession, endedAtMs int64, req BuildSessionClo
 		if !anchor && !isDesc && !matchesEcosystem(s.Ecosystem, sample.Type) {
 			continue
 		}
+		if !kotlinDaemonIncluded(s, endedAtMs, sample, compiles) {
+			continue
+		}
 		filteredSamples = append(filteredSamples, sample)
 		key := procIncarnation{pid: sample.PID, startMs: sample.StartTimeMs}
 		if _, exists := byIncarnation[key]; !exists {
@@ -176,6 +189,9 @@ func summarizeBuildSession(s *BuildSession, endedAtMs int64, req BuildSessionClo
 		// merely because they mention this project in their command line.
 		if !conflictingIdentity && key.startMs > 0 && !shared {
 			confirmed = confirmed || matchesProject(firstSample)
+		}
+		if firstSample.Type == "KOTLIN_DAEMON" && kotlinDaemonIncluded(s, endedAtMs, firstSample, compiles) {
+			confirmed = true
 		}
 
 		assoc := AssociationInferred
@@ -407,6 +423,37 @@ func extractFlagValue(cmdLine, flagName string) string {
 func matchesAnyPath(cmdLine string, paths []string) bool {
 	for _, p := range paths {
 		if p != "" && containsObservationPath(cmdLine, p) {
+			return true
+		}
+	}
+	return false
+}
+
+// A Gradle session keeps a Kotlin daemon only when a compile window overlaps
+// the session and names the session project. Other ecosystems keep their samples.
+func kotlinDaemonIncluded(s *BuildSession, endedAtMs int64, sample model.Process, compiles []KotlinCompileWindow) bool {
+	if !strings.EqualFold(s.Ecosystem, "gradle") || sample.Type != "KOTLIN_DAEMON" {
+		return true
+	}
+	root := strings.TrimSpace(s.RootProjectPath)
+	if root == "" {
+		return false
+	}
+	for _, compile := range compiles {
+		if compile.DaemonPID != int64(sample.PID) || compile.DaemonPID <= 0 {
+			continue
+		}
+		end := compile.EndTimeMs
+		if end <= 0 {
+			end = compile.StartTimeMs
+		}
+		if compile.StartTimeMs > endedAtMs || end < s.StartedAtMs {
+			continue
+		}
+		if sample.StartTimeMs > 0 && end < sample.StartTimeMs {
+			continue
+		}
+		if containsObservationPath(compile.Evidence, root) || observationPathWithin(compile.Evidence, root) {
 			return true
 		}
 	}
