@@ -8,6 +8,7 @@ import io.github.cdsap.daemonitor.application.BazelBuildDetailsQuery
 import io.github.cdsap.daemonitor.application.BazelBuildDetailsRecord
 import io.github.cdsap.daemonitor.application.BuildHistoryEntry
 import io.github.cdsap.daemonitor.application.HistoryEntry
+import io.github.cdsap.daemonitor.application.HistoryRepository
 import io.github.cdsap.daemonitor.application.ObservationProcessSummary
 import io.github.cdsap.daemonitor.application.ObservationSessionHistoryEntry
 import io.github.cdsap.daemonitor.application.ProcessSampleQuery
@@ -32,7 +33,6 @@ import io.github.cdsap.daemonitor.persistence.RetainedProcessSample
 import io.github.cdsap.daemonitor.persistence.ProcessSampleRepository
 import io.github.cdsap.daemonitor.persistence.RetainedProcessSampleRepository
 import io.github.cdsap.daemonitor.persistence.RetentionRepository
-import io.github.cdsap.daemonitor.persistence.HistoryRepository
 import io.github.cdsap.daemonitor.persistence.MetricDefinition
 import io.github.cdsap.daemonitor.persistence.MetricSample
 import io.github.cdsap.daemonitor.persistence.NormalizedMetricSample
