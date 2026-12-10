@@ -37,10 +37,7 @@ var helpLines = []string{
 
 func (m Model) renderTable() string {
 	var b strings.Builder
-	now := m.sampledAt
-	if now == 0 {
-		now = m.now().UnixMilli()
-	}
+	now := m.coreSampleNow()
 
 	updated := "—"
 	if !m.lastUpdated.IsZero() {
