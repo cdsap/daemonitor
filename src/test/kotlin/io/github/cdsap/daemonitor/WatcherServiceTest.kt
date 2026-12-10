@@ -1,5 +1,6 @@
 package io.github.cdsap.daemonitor
 
+import io.github.cdsap.daemonitor.application.DaemonBuildSource
 import io.github.cdsap.daemonitor.application.DefaultDaemonitorQueryService
 import io.github.cdsap.daemonitor.application.DaemonLog
 import io.github.cdsap.daemonitor.application.DaemonLogLine
@@ -30,6 +31,7 @@ import io.github.cdsap.daemonitor.remote.HostTarget
 import io.github.cdsap.daemonitor.store.SettingsStore
 import io.github.cdsap.daemonitor.store.WatcherDatabase
 import io.github.cdsap.daemonitor.ui.live.ContextState
+import io.github.cdsap.daemonitor.ui.live.DetailState
 import io.github.cdsap.daemonitor.ui.live.LogTailState
 import io.github.cdsap.daemonitor.ui.live.RecentBuildsState
 import io.github.cdsap.daemonitor.ui.live.VisualTimeRange
@@ -439,20 +441,25 @@ class WatcherServiceTest {
     @Test
     fun `remote selection shows the bridge lifecycle lane and not the desktop clock`(@TempDir tmp: Path) = runTest {
         val frames = RoutingFrames(
-            processes = """{"processes":[{"pid":7,"type":"GRADLE_DAEMON","start_time_ms":4102444800000,"command_line":"gradle","rss_memory_mb":1}]}""",
+            processes = """{"processes":[{"pid":7,"type":"GRADLE_DAEMON","start_time_ms":4102444800000,"command_line":"gradle","rss_memory_mb":1},{"pid":8,"type":"BAZEL_SERVER","start_time_ms":4102444800000,"command_line":"bazel","rss_memory_mb":1}]}""",
             health = """{"host_id":"host-a","core_instance_id":"core-1","storage_id":"store-1","process_sampled_at_ms":4102444800000}""",
             lifecycle = """{"schema_version":1,"host_id":"host-a","since_ms":0,"until_ms":1800000,"limitations":[],"lanes":[{"process_instance_id":"host-a:7:4102444800000","host_id":"host-a","pid":7,"create_time_ms":4102444800000,"first_observed_ms":4102444805000,"last_observed_ms":4102444810000,"state":"disappeared","disappearance_detected_at_ms":4102444815000,"association":"none","sessions":[],"gaps":[],"limitations":["disappearance_is_not_exit_time"]}]}""",
             diagnostics = """{"diagnostics":[{"rule_id":"rss_growth","assessment":"NO_DIAGNOSTIC","severity":"NONE","explanation":"RSS changed by 0 MiB.","limitations":[]}]}""",
         )
         val database = WatcherDatabase.inMemory()
         val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        var localTailReads = 0
+        var localBuildReads = 0
         val service = WatcherService.forTests(
             runtime = WatcherRuntime(
                 processSource = ProcessSource { emptyList() },
                 logSource = object : DaemonLogSource {
                     override fun discover() = emptyList<DaemonLog>()
                     override fun readNewLines(log: DaemonLog) = emptyList<DaemonLogLine>()
-                    override fun tailFor(log: DaemonLog) = emptyList<String>()
+                    override fun tailFor(log: DaemonLog): List<String> {
+                        localTailReads++
+                        return emptyList()
+                    }
                 },
                 aggregator = BuildAggregator(), builds = database, samples = database,
             ),
@@ -464,12 +471,18 @@ class WatcherServiceTest {
             mcpServerFactory = { DaemonitorMcpServer(DefaultDaemonitorQueryService(database, database, ProcessSource { emptyList() })) },
             uiDispatcher = dispatcher,
             ioDispatcher = dispatcher,
+            daemonBuildSource = DaemonBuildSource { _, _, _ ->
+                localBuildReads++
+                emptyList()
+            },
             remoteFrames = { frames },
         )
         try {
             service.start(backgroundScope)
             service.selectHost(HostTarget.Remote("lab"))
             advanceUntilIdle()
+            localTailReads = 0
+            localBuildReads = 0
             service.select(7)
             advanceUntilIdle()
             val state = service.liveViewModel.state.value
@@ -486,6 +499,17 @@ class WatcherServiceTest {
             assertEquals("NO_DIAGNOSTIC", diagnostics.value.single().assessment)
             assertTrue(frames.paths.any { it.startsWith("/v1/lifecycle?") && it.contains("host_id=host-a") && it.contains("create_time_ms=4102444800000") && it.contains("until_ms=4102444800000") && !it.contains("until_ms=1800000") })
             assertTrue(frames.paths.any { it.startsWith("/v1/diagnostics?") && it.contains("host_id=host-a") && it.contains("until_ms=4102444800000") && it.contains("limit=5000") && !it.contains("until_ms=1800000") })
+            assertQuietRemoteDetail(state, ProcessType.GRADLE_DAEMON)
+            service.select(8)
+            advanceUntilIdle()
+            val bazel = service.liveViewModel.state.value
+            assertQuietRemoteDetail(bazel, ProcessType.BAZEL_SERVER)
+            val bazelLifecycle = bazel.lifecycle as ContextState.Loaded
+            assertEquals("disappearance_is_not_exit_time", bazelLifecycle.value.lanes.single().limitations.single())
+            assertTrue(frames.paths.any { it.startsWith("/v1/lifecycle?") && it.contains("pid=8") && it.contains("until_ms=4102444800000") })
+            assertTrue(frames.paths.any { it.startsWith("/v1/diagnostics?") && it.contains("pid=8") && it.contains("limit=5000") })
+            assertEquals(0, localBuildReads)
+            assertEquals(0, localTailReads)
         } finally {
             service.stop()
             database.close()
@@ -544,6 +568,16 @@ class WatcherServiceTest {
                 database.close()
             }
         }
+    }
+
+    private fun assertQuietRemoteDetail(state: io.github.cdsap.daemonitor.ui.live.LiveUiState, type: ProcessType) {
+        val selected = state.detail as DetailState.Selected
+        assertEquals(type, selected.process.type)
+        assertTrue(state.recentBuilds is RecentBuildsState.Unavailable)
+        assertEquals(LogTailState.NoLog, state.tailState)
+        assertNull(state.daemonLog)
+        assertTrue(state.host is ContextState.Unavailable)
+        assertTrue(state.capabilities is ContextState.Unavailable)
     }
 
     @Test
