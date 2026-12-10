@@ -134,7 +134,11 @@ func TestIndependentJVMToolCadencesAndMeasurementTimes(t *testing.T) {
 func TestJVMQueuesReserveHeapCapacityAndAdvanceOtherProcesses(t *testing.T) {
 	c := NewCollector()
 	defer c.Close()
-	c.Heap.Timeout = 20 * time.Millisecond
+	// Heap and advanced probes share this budget. 20ms is shorter than the
+	// heap family's /proc revalidation on a slow host, so a successful heap
+	// sample can still record a timeout. Advanced probes block until the
+	// deadline and must be the only timeouts counted.
+	c.Heap.Timeout = 500 * time.Millisecond
 	c.Heap.LookPath = func(name string) (string, error) { return name, nil }
 	var mu sync.Mutex
 	heapCalls := map[int32]int{}
