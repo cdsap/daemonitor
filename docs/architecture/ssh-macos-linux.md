@@ -46,4 +46,4 @@ Main `0c13ea1` stores new samples under the health `host_id`. The same guest was
 
 ## Outside this session
 
-This note does not finish issue #748. Clock skew was not compared in this session. A later comparison is in `ssh-integrated-session.md`. Windows SSH was not used.
+Clock skew was not compared in this session. A later comparison is in `ssh-integrated-session.md`. Windows SSH was not used. The acceptance map is `ssh-r5-acceptance.md`.

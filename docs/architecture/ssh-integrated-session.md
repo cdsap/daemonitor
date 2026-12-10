@@ -57,4 +57,4 @@ The guest clock was then set back and NTP was turned on. A later pair differed b
 
 ## Outside this session
 
-A Linux client reading the macOS core was not run. Nothing was listening on TCP port 22, and Remote Login was not turned on. Windows SSH was not used. This note does not finish issue #748.
+A Linux client reading the macOS core was not run. Nothing was listening on TCP port 22, and Remote Login was not turned on. Windows SSH was not used. The acceptance map is `ssh-r5-acceptance.md`.
