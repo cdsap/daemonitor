@@ -29,7 +29,7 @@ func connectClient(ctx context.Context, opts Options, stderr io.Writer) (*client
 	if err != nil {
 		return nil, func() {}, err
 	}
-	return sshHTTPClient(opts.Host, session.Transport()), func() { _ = session.Close() }, nil
+	return sshHTTPClient(opts.Host, session), func() { _ = session.Close() }, nil
 }
 
 // remoteSnapshotTimeout matches a local snapshot read. A stalled bridge must not wait forever.
