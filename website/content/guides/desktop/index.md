@@ -24,7 +24,7 @@ The Desktop binary attaches to `daemonitor-cored` by default (auto-starting the 
 | `--core-socket PATH` | Override the `daemonitor-cored` IPC socket path |
 | `--jvm-collector` | Bypass `daemonitor-cored` and use the in-process OSHI + JDK Attach collector |
 
-Live, Visual, History, and Settings are a left column. The selected page fills the rest of the window.
+Live, Visual, History, Connections, and Settings are a left column. The selected page fills the rest of the window. Connections is where SSH aliases are added. Live has a selector for This machine and the saved aliases.
 
 In the Desktop header bar:
 
