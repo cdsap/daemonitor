@@ -51,6 +51,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -692,6 +693,80 @@ class WatcherServiceTest {
         }
     }
 
+    @Test
+    fun `remote detail reads keep a pinned core and refuse a replacement`(@TempDir tmp: Path) = runTest {
+        val client = BuildInfo.current.version
+        val processes = """{"processes":[{"pid":7,"type":"GRADLE_DAEMON","start_time_ms":4102444800000,"command_line":"gradle","rss_memory_mb":1}]}"""
+        val lifecycle = """{"schema_version":1,"host_id":"host-a","since_ms":0,"until_ms":1,"limitations":[],"lanes":[]}"""
+        val diagnostics = """{"diagnostics":[{"rule_id":"rss_growth","assessment":"NO_DIAGNOSTIC","severity":"NONE","explanation":"RSS changed by 0 MiB.","limitations":[]}]}"""
+        val pinned = """{"host_id":"host-a","core_instance_id":"core-1","storage_id":"store-1","process_sampled_at_ms":4102444800000}"""
+        val matching = """{"version":"$client","host_id":"host-a","core_instance_id":"core-1","storage_id":"store-1","process_sampled_at_ms":4102444800000}"""
+        val reconnect = "Core identity changed or unavailable; reconnect required"
+
+        suspend fun TestScope.check(name: String, pinnedHealth: String, detailHealth: String, refused: String?) {
+            val frames = MutableRemoteFrames(processes, pinnedHealth, lifecycle, diagnostics)
+            val database = WatcherDatabase.inMemory()
+            val dispatcher = UnconfinedTestDispatcher(testScheduler)
+            val service = WatcherService.forTests(
+                runtime = WatcherRuntime(
+                    processSource = ProcessSource { emptyList() },
+                    logSource = object : DaemonLogSource {
+                        override fun discover() = emptyList<DaemonLog>()
+                        override fun readNewLines(log: DaemonLog) = emptyList<DaemonLogLine>()
+                        override fun tailFor(log: DaemonLog) = emptyList<String>()
+                    },
+                    aggregator = BuildAggregator(), builds = database, samples = database,
+                ),
+                buildRepository = database,
+                retentionRepository = database,
+                settingsRepository = SettingsStore(tmp.resolve("settings-$name.properties")),
+                clock = { 1_800_000L },
+                pollAction = { PollMonitoring.PollResult(emptyList(), emptyList(), buildsChanged = false) },
+                mcpServerFactory = { DaemonitorMcpServer(DefaultDaemonitorQueryService(database, database, ProcessSource { emptyList() })) },
+                uiDispatcher = dispatcher,
+                ioDispatcher = dispatcher,
+                remoteFrames = { frames },
+            )
+            try {
+                service.start(backgroundScope)
+                service.selectHost(HostTarget.Remote("lab"))
+                advanceUntilIdle()
+                assertEquals(HostPhase.Ready, service.hostDirectory.state.value.phase, name)
+                frames.health = detailHealth
+                val before = frames.paths.size
+                service.select(7)
+                runCurrent()
+                val added = frames.paths.drop(before)
+                val detailPaths = added.map { it.substringBefore('?') }
+                if (refused == null) {
+                    assertTrue("/v1/lifecycle" in detailPaths, name)
+                    assertTrue("/v1/diagnostics" in detailPaths, name)
+                    assertEquals(HostPhase.Ready, service.hostDirectory.state.value.phase, name)
+                } else {
+                    assertFalse("/v1/lifecycle" in detailPaths, "$name requested $added")
+                    assertFalse("/v1/diagnostics" in detailPaths, "$name requested $added")
+                    assertEquals(HostPhase.Failed, service.hostDirectory.state.value.phase, name)
+                    assertEquals(refused, service.hostDirectory.state.value.message, name)
+                }
+            } finally {
+                service.stop()
+                database.close()
+            }
+        }
+
+        check("omitted", pinned, pinned, null)
+        check("matching", matching, matching, null)
+        check(
+            "version",
+            pinned,
+            """{"version":"9.9.9","host_id":"host-a","core_instance_id":"core-1","storage_id":"store-1","process_sampled_at_ms":4102444800000}""",
+            "core version 9.9.9 does not match client $client",
+        )
+        check("host", pinned, """{"host_id":"host-b","core_instance_id":"core-1","storage_id":"store-1","process_sampled_at_ms":4102444800000}""", reconnect)
+        check("instance", pinned, """{"host_id":"host-a","core_instance_id":"core-2","storage_id":"store-1","process_sampled_at_ms":4102444800000}""", reconnect)
+        check("storage", pinned, """{"host_id":"host-a","core_instance_id":"core-1","storage_id":"store-2","process_sampled_at_ms":4102444800000}""", reconnect)
+    }
+
     private fun remoteDesktop(
         database: WatcherDatabase,
         tmp: Path,
@@ -807,6 +882,28 @@ private class GateFrames(private val failure: String) : FrameExchange {
                 """{"host_id":"host-a","core_instance_id":"core-1","storage_id":"store-1","process_sampled_at_ms":4102444800000}"""
             path.startsWith("/v1/processes") ->
                 """{"processes":[{"pid":7,"type":"GRADLE_DAEMON","start_time_ms":4102444800000,"command_line":"gradle","rss_memory_mb":1}]}"""
+            else -> error("unexpected path $path")
+        }
+    }
+
+    override fun close() = Unit
+}
+
+private class MutableRemoteFrames(
+    private val processes: String,
+    var health: String,
+    private val lifecycle: String,
+    private val diagnostics: String,
+) : FrameExchange {
+    val paths = mutableListOf<String>()
+
+    override fun get(path: String): String {
+        paths += path
+        return when {
+            path.startsWith("/v1/processes") -> processes
+            path.startsWith("/v1/health") -> health
+            path.startsWith("/v1/lifecycle") -> lifecycle
+            path.startsWith("/v1/diagnostics") -> diagnostics
             else -> error("unexpected path $path")
         }
     }
