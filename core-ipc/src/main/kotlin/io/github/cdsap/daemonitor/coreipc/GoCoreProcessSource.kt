@@ -90,3 +90,30 @@ fun remoteLifecycle(
     }
     return LifecycleReport.Ready(GoCoreSnapshotParser.parseLifecycle(get("/v1/lifecycle?$query")))
 }
+
+/** Diagnose query shared by the local core client and a remote bridge. */
+fun remoteDiagnostics(
+    get: (String) -> String,
+    pid: Long,
+    createTimeMs: Long,
+    sinceMs: Long,
+    untilMs: Long,
+): DiagnosticReport {
+    if (pid <= 0 || pid > Int.MAX_VALUE || createTimeMs <= 0 || sinceMs <= 0 || untilMs <= sinceMs || untilMs - sinceMs > 30 * 60 * 1000L) {
+        return DiagnosticReport.Unavailable
+    }
+    val hostId = GoCoreSnapshotParser.parseHealth(get("/v1/health")).hostId
+    if (hostId.isNullOrBlank()) return DiagnosticReport.Unavailable
+    val query = listOf(
+        "schema_version" to "1",
+        "host_id" to hostId,
+        "pid" to pid.toString(),
+        "create_time_ms" to createTimeMs.toString(),
+        "since_ms" to sinceMs.toString(),
+        "until_ms" to untilMs.toString(),
+        "limit" to "5000",
+    ).joinToString("&") { (key, value) ->
+        "$key=${URLEncoder.encode(value, StandardCharsets.UTF_8)}"
+    }
+    return DiagnosticReport.Ready(GoCoreSnapshotParser.parseDiagnostics(get("/v1/diagnostics?$query")))
+}

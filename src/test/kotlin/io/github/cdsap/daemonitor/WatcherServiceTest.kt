@@ -440,6 +440,7 @@ class WatcherServiceTest {
             processes = """{"processes":[{"pid":7,"type":"GRADLE_DAEMON","start_time_ms":4102444800000,"command_line":"gradle","rss_memory_mb":1}]}""",
             health = """{"host_id":"host-a","core_instance_id":"core-1","storage_id":"store-1","process_sampled_at_ms":4102444800000}""",
             lifecycle = """{"schema_version":1,"host_id":"host-a","since_ms":0,"until_ms":1800000,"limitations":[],"lanes":[{"process_instance_id":"host-a:7:4102444800000","host_id":"host-a","pid":7,"create_time_ms":4102444800000,"first_observed_ms":4102444805000,"last_observed_ms":4102444810000,"state":"disappeared","disappearance_detected_at_ms":4102444815000,"association":"none","sessions":[],"gaps":[],"limitations":["disappearance_is_not_exit_time"]}]}""",
+            diagnostics = """{"diagnostics":[{"rule_id":"rss_growth","assessment":"NO_DIAGNOSTIC","severity":"NONE","explanation":"RSS changed by 0 MiB.","limitations":[]}]}""",
         )
         val database = WatcherDatabase.inMemory()
         val dispatcher = UnconfinedTestDispatcher(testScheduler)
@@ -478,11 +479,68 @@ class WatcherServiceTest {
             assertEquals(4_102_444_815_000L, lane.disappearanceDetectedAtMs)
             assertEquals("disappearance_is_not_exit_time", lane.limitations.single())
             assertTrue(state.host is ContextState.Unavailable)
-            assertTrue(state.diagnostics is ContextState.Unavailable)
+            val diagnostics = state.diagnostics as ContextState.Loaded
+            assertEquals("rss_growth", diagnostics.value.single().ruleId)
+            assertEquals("NO_DIAGNOSTIC", diagnostics.value.single().assessment)
             assertTrue(frames.paths.any { it.startsWith("/v1/lifecycle?") && it.contains("host_id=host-a") && it.contains("create_time_ms=4102444800000") && it.contains("until_ms=4102444800000") && !it.contains("until_ms=1800000") })
+            assertTrue(frames.paths.any { it.startsWith("/v1/diagnostics?") && it.contains("host_id=host-a") && it.contains("until_ms=4102444800000") && it.contains("limit=5000") && !it.contains("until_ms=1800000") })
         } finally {
             service.stop()
             database.close()
+        }
+    }
+
+    @Test
+    fun `remote diagnose follows the last persist and then the desktop clock`(@TempDir tmp: Path) = runTest {
+        val processes = """{"processes":[{"pid":7,"type":"GRADLE_DAEMON","start_time_ms":4102444800000,"command_line":"gradle","rss_memory_mb":1}]}"""
+        val lifecycle = """{"schema_version":1,"host_id":"host-a","since_ms":0,"until_ms":1,"limitations":[],"lanes":[]}"""
+        val diagnostics = """{"diagnostics":[{"rule_id":"rss_growth","assessment":"NO_DIAGNOSTIC","severity":"NONE","explanation":"RSS changed by 0 MiB.","limitations":[]}]}"""
+        val desktopClock = 4_102_444_800_000L
+        val cases = listOf(
+            """{"host_id":"host-a","last_persisted_at_ms":4102444700000}""" to "until_ms=4102444700000",
+            """{"host_id":"host-a"}""" to "until_ms=$desktopClock",
+        )
+        for ((health, expectedUntil) in cases) {
+            val frames = RoutingFrames(processes, health, lifecycle, diagnostics)
+            val database = WatcherDatabase.inMemory()
+            val dispatcher = UnconfinedTestDispatcher(testScheduler)
+            val service = WatcherService.forTests(
+                runtime = WatcherRuntime(
+                    processSource = ProcessSource { emptyList() },
+                    logSource = object : DaemonLogSource {
+                        override fun discover() = emptyList<DaemonLog>()
+                        override fun readNewLines(log: DaemonLog) = emptyList<DaemonLogLine>()
+                        override fun tailFor(log: DaemonLog) = emptyList<String>()
+                    },
+                    aggregator = BuildAggregator(), builds = database, samples = database,
+                ),
+                buildRepository = database,
+                retentionRepository = database,
+                settingsRepository = SettingsStore(tmp.resolve("settings-${expectedUntil.hashCode()}.properties")),
+                clock = { desktopClock },
+                pollAction = { PollMonitoring.PollResult(emptyList(), emptyList(), buildsChanged = false) },
+                mcpServerFactory = { DaemonitorMcpServer(DefaultDaemonitorQueryService(database, database, ProcessSource { emptyList() })) },
+                uiDispatcher = dispatcher,
+                ioDispatcher = dispatcher,
+                remoteFrames = { frames },
+            )
+            try {
+                service.start(backgroundScope)
+                service.selectHost(HostTarget.Remote("lab"))
+                advanceUntilIdle()
+                service.select(7)
+                advanceUntilIdle()
+                val state = service.liveViewModel.state.value
+                assertTrue(state.host is ContextState.Unavailable)
+                assertTrue(state.diagnostics is ContextState.Loaded)
+                assertTrue(frames.paths.any { it.startsWith("/v1/diagnostics?") && it.contains(expectedUntil) && it.contains("pid=7") && it.contains("create_time_ms=4102444800000") })
+                if (expectedUntil.contains("4102444700000")) {
+                    assertTrue(frames.paths.none { it.startsWith("/v1/diagnostics?") && it.contains("until_ms=$desktopClock") })
+                }
+            } finally {
+                service.stop()
+                database.close()
+            }
         }
     }
 

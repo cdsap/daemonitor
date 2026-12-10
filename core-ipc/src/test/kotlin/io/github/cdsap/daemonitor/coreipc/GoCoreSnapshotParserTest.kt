@@ -110,6 +110,11 @@ class GoCoreSnapshotParserTest {
         assertEquals(4_242L, health.pid)
         assertEquals(4_102_444_800_000L, health.processSampledAtMs)
         assertEquals(4_102_444_700_000L, health.lastPersistedAtMs)
+        assertEquals(4_102_444_800_000L, remoteCoreNowMs {
+            """{"process_sampled_at_ms":4102444800000,"last_persisted_at_ms":4102444700000}"""
+        })
+        assertEquals(4_102_444_700_000L, remoteCoreNowMs { """{"last_persisted_at_ms":4102444700000}""" })
+        assertEquals(0L, remoteCoreNowMs { "{}" })
     }
 
     @Test
