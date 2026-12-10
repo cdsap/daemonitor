@@ -108,10 +108,7 @@ func (m Model) renderDetails() string {
 	if p == nil {
 		return "No process selected.\nPress esc to return."
 	}
-	now := m.sampledAt
-	if now == 0 {
-		now = m.now().UnixMilli()
-	}
+	now := m.coreSampleNow()
 	header := detailHeader(*p, now, m.detailIsEnded(), m.detailIsStale(), m.width, m.noColor)
 	// Keep operator-facing process fields before the expanded telemetry and its
 	// capability matrix so the details pane opens on the most useful context.
@@ -341,15 +338,15 @@ func detailTelemetry(m Model, p model.Process, width int) []string {
 	} else {
 		lines = append(lines,
 			detailField("Scope", render.TextOrNA(string(m.detailHost.Scope))),
-			detailField("Host sampled", hostObservation(m.detailHost.SampledAtMs, m.now().UnixMilli())),
+			detailField("Host sampled", hostObservation(m.detailHost.SampledAtMs, m.coreSampleNow())),
 			detailField("CPUs", optionalMetricInt(m.detailHost.LogicalProcessors, "")),
 			detailField("CPU usage", optionalMetricReal(m.detailHost.CPUUsagePercent, "%")),
 			detailField("Memory used", optionalMetricBytes(m.detailHost.MemoryUsedBytes)),
 			detailField("Memory avail", optionalMetricBytes(m.detailHost.MemoryAvailableBytes)),
 			detailField("Memory total", optionalMetricBytes(m.detailHost.MemoryTotalBytes)),
 		)
-		lines = append(lines, hostMetricLines("Memory pressure", m.detailHost.MemoryPressureLevel, m.now().UnixMilli(), width)...)
-		lines = append(lines, hostMetricLines("Thermal state", m.detailHost.ThermalState, m.now().UnixMilli(), width)...)
+		lines = append(lines, hostMetricLines("Memory pressure", m.detailHost.MemoryPressureLevel, m.coreSampleNow(), width)...)
+		lines = append(lines, hostMetricLines("Thermal state", m.detailHost.ThermalState, m.coreSampleNow(), width)...)
 	}
 	lines = append(lines, diagnosticDetailLines(m)...)
 	lines = append(lines, "", "COLLECTION CAPABILITIES")
@@ -366,6 +363,15 @@ func detailTelemetry(m Model, p model.Process, width int) []string {
 		lines[i] = truncateWidth(lines[i], max(1, width-2))
 	}
 	return lines
+}
+
+// coreSampleNow is the snapshot clock. Host freshness and uptime follow it so a
+// client clock that is ahead of the core does not mark a fresh sample stale.
+func (m Model) coreSampleNow() int64 {
+	if m.sampledAt > 0 {
+		return m.sampledAt
+	}
+	return m.now().UnixMilli()
 }
 
 // Match Desktop's 60-second freshness window (host context refreshes every 30s).
