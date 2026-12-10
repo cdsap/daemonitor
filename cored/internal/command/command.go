@@ -55,6 +55,8 @@ type Options struct {
 	Version            bool
 	Args               []string
 	CommandArgs        []string
+	// presetClient lets a test run a command against an in-process core.
+	presetClient *client.Client
 }
 
 var knownCommands = map[string]bool{
@@ -424,7 +426,7 @@ func runOneShot(ctx context.Context, opts Options, cmd string, args []string, st
 		}
 		sinceMs := int64(0)
 		if opts.Since > 0 {
-			sinceMs = time.Now().Add(-opts.Since).UnixMilli()
+			sinceMs = historySinceMs(ctx, c, opts)
 		}
 		payload, err := c.BuildsFiltered(ctx, client.BuildQuery{
 			Limit:       limit,
@@ -498,7 +500,7 @@ func runOneShot(ctx context.Context, opts Options, cmd string, args []string, st
 			}
 			return 0
 		}
-		hist, err := c.HistoryFiltered(ctx, client.HistoryQuery{SinceMs: historySince(opts).UnixMilli(), Limit: boundedLimit(opts.Limit), PID: opts.PID})
+		hist, err := c.HistoryFiltered(ctx, client.HistoryQuery{SinceMs: historySinceMs(ctx, c, opts), Limit: boundedLimit(opts.Limit), PID: opts.PID})
 		if err != nil {
 			fmt.Fprintf(stderr, "daemonitor-cli: %v\n", err)
 			return 1
@@ -549,7 +551,7 @@ func runOneShot(ctx context.Context, opts Options, cmd string, args []string, st
 	case "diagnose":
 		return runDiagnose(ctx, c, opts, stdout, stderr)
 	case "events":
-		events, err := c.Events(ctx, historySince(opts).UnixMilli(), boundedLimit(opts.Limit))
+		events, err := c.Events(ctx, historySinceMs(ctx, c, opts), boundedLimit(opts.Limit))
 		if err != nil {
 			fmt.Fprintf(stderr, "daemonitor-cli: %v\n", err)
 			return 1
@@ -809,7 +811,7 @@ func exportTelemetry(ctx context.Context, c *client.Client, opts Options, stdout
 		}
 	}()
 	enc := json.NewEncoder(file)
-	start := historySince(opts).UnixMilli()
+	start := historySinceMs(ctx, c, opts)
 	hist, err := c.HistoryFiltered(ctx, client.HistoryQuery{SinceMs: start, Limit: boundedLimit(opts.Limit), PID: opts.PID})
 	if err != nil {
 		fmt.Fprintf(stderr, "daemonitor-cli: %v\n", err)
@@ -848,14 +850,6 @@ func exportTelemetry(ctx context.Context, c *client.Client, opts Options, stdout
 	}
 	_ = stdout
 	return 0
-}
-
-func historySince(opts Options) time.Time {
-	window := opts.Since
-	if window == 0 {
-		window = 15 * time.Minute
-	}
-	return time.Now().Add(-window)
 }
 
 // historySinceMs prefers the core clock. A failed health read keeps the client window.
