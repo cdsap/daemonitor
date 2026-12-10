@@ -219,8 +219,11 @@ class WatcherService(
 
     fun selectHost(target: HostTarget) {
         val generation = hostDirectory.select(target)
+        val previous = remoteExchange
         remoteJob?.cancel()
         remoteJob = null
+        remoteExchange = null
+        previous?.close()
         liveViewModel.onConnectionInvalidated()
         val alias = (target as? HostTarget.Remote)?.alias ?: return
         remoteJob = monitoringService.launchIo {
@@ -256,7 +259,7 @@ class WatcherService(
                         throw error
                     } catch (error: Exception) {
                         val message = error.message ?: "ssh failed"
-                        val retry = ready && !isStrictSshFailure(message)
+                        val retry = ready && !isStrictSshFailure(message) && message != SshFrames.TIMED_OUT
                         withContext(uiDispatcher) { hostDirectory.fail(generation, message, retry) }
                         if (!retry) break
                     }
