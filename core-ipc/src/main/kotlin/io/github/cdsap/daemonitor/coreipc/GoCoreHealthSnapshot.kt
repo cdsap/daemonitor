@@ -9,6 +9,7 @@ internal data class GoCoreHealthSnapshot(
     val storageId: String? = null,
     val processSampledAtMs: Long = 0,
     val lastPersistedAtMs: Long = 0,
+    val version: String? = null,
 ) {
     val identity: CoreIdentity?
         get() = if (hostId.isNullOrBlank() || coreInstanceId.isNullOrBlank() || storageId.isNullOrBlank()) null

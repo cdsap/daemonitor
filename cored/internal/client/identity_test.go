@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cdsap/daemonitor/cored/internal/buildinfo"
 	"github.com/cdsap/daemonitor/cored/internal/client"
 	"github.com/cdsap/daemonitor/cored/internal/model"
 	"github.com/cdsap/daemonitor/cored/internal/store"
@@ -82,5 +83,41 @@ func TestLocalControlRequiresConfiguredStorageAndLiveInstance(t *testing.T) {
 	}
 	if err := client.New("legacy").Bind(model.Health{PID: 42}, db); err == nil {
 		t.Fatal("legacy peer authorized")
+	}
+}
+
+func TestProductVersionMismatchRejectsTheCoreBeforeBrowsing(t *testing.T) {
+	health := model.Health{HostID: "host", CoreInstanceID: "instance", StorageID: "storage", Version: "0.0.0"}
+	if err := client.New("ssh:lab").Bind(health, ""); !errors.Is(err, client.ErrVersionMismatch) {
+		t.Fatalf("bind err=%v", err)
+	}
+	same := health
+	same.Version = buildinfo.Version
+	if err := client.New("ssh:lab").Bind(same, ""); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestBoundClientDropsAResponseWhenTheCoreVersionChanges(t *testing.T) {
+	ctx := context.Background()
+	version := buildinfo.Version
+	c := client.New("ssh:lab")
+	c.HTTP = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		body := `{"host_id":"host","core_instance_id":"instance","storage_id":"storage","version":"` + version + `"}`
+		if r.URL.Path != "/v1/health" {
+			version = "9.9.9"
+			body = `{"processes":[{"pid":42}]}`
+		}
+		return &http.Response{StatusCode: 200, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(body))}, nil
+	})}
+	if err := c.Bind(model.Health{HostID: "host", CoreInstanceID: "instance", StorageID: "storage", Version: buildinfo.Version}, ""); err != nil {
+		t.Fatal(err)
+	}
+	snap, err := c.Processes(ctx)
+	if !errors.Is(err, client.ErrVersionMismatch) || len(snap.Processes) != 0 {
+		t.Fatalf("published snap=%+v err=%v", snap, err)
+	}
+	if !c.IdentityInvalidated() {
+		t.Fatal("connection remained valid")
 	}
 }

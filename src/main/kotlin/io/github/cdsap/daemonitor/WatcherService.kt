@@ -2,6 +2,7 @@ package io.github.cdsap.daemonitor
 
 import io.github.cdsap.daemonitor.application.DaemonBuildSource
 import io.github.cdsap.daemonitor.application.isStrictSshFailure
+import io.github.cdsap.daemonitor.coreipc.RemoteHealthSession
 import io.github.cdsap.daemonitor.coreipc.parseGoCoreProcesses
 import io.github.cdsap.daemonitor.coreipc.remoteCoreNowMs
 import io.github.cdsap.daemonitor.coreipc.remoteDiagnostics
@@ -231,10 +232,19 @@ class WatcherService(
                 return@launchIo
             }
             remoteExchange = frames
+            val remoteHealth = RemoteHealthSession(BuildInfo.current.version)
             try {
                 var ready = false
                 while (isActive && hostDirectory.state.value.generation == generation) {
                     try {
+                        val rejected = remoteHealth.accept(frames.get("/v1/health"))
+                        if (rejected != null) {
+                            withContext(uiDispatcher) {
+                                liveViewModel.onConnectionInvalidated()
+                                hostDirectory.fail(generation, rejected, retry = false)
+                            }
+                            break
+                        }
                         val processes = parseGoCoreProcesses(frames.get("/v1/processes"))
                         ready = true
                         withContext(uiDispatcher) {

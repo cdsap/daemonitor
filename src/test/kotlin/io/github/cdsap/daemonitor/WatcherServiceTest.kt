@@ -497,8 +497,8 @@ class WatcherServiceTest {
         val diagnostics = """{"diagnostics":[{"rule_id":"rss_growth","assessment":"NO_DIAGNOSTIC","severity":"NONE","explanation":"RSS changed by 0 MiB.","limitations":[]}]}"""
         val desktopClock = 4_102_444_800_000L
         val cases = listOf(
-            """{"host_id":"host-a","last_persisted_at_ms":4102444700000}""" to "until_ms=4102444700000",
-            """{"host_id":"host-a"}""" to "until_ms=$desktopClock",
+            """{"host_id":"host-a","core_instance_id":"core-1","storage_id":"store-1","last_persisted_at_ms":4102444700000}""" to "until_ms=4102444700000",
+            """{"host_id":"host-a","core_instance_id":"core-1","storage_id":"store-1"}""" to "until_ms=$desktopClock",
         )
         for ((health, expectedUntil) in cases) {
             val frames = RoutingFrames(processes, health, lifecycle, diagnostics)

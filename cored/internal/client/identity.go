@@ -10,11 +10,13 @@ import (
 	"path/filepath"
 	"sync"
 
+	"github.com/cdsap/daemonitor/cored/internal/buildinfo"
 	"github.com/cdsap/daemonitor/cored/internal/model"
 	_ "modernc.org/sqlite"
 )
 
 var ErrIdentityChanged = errors.New("core identity changed or unavailable; reconnect required")
+var ErrVersionMismatch = errors.New("core version does not match this client")
 
 // readOnlyDatabaseDSN matches store.Open's "file:" + native path form.
 // url.URL turns a Windows path into file:///C:/..., which the driver does not open as that file.
@@ -40,8 +42,18 @@ func (c *Client) Bind(h model.Health, localDatabase string) error {
 	if h.HostID == "" || h.CoreInstanceID == "" || h.StorageID == "" {
 		return fmt.Errorf("core lacks identity support; upgrade daemonitor-cored")
 	}
+	if err := productVersionMismatch(h.Version); err != nil {
+		return err
+	}
 	c.binding = &connectionBinding{peer: peerIdentity{h.HostID, h.CoreInstanceID, h.StorageID}, socket: c.Socket, localDatabase: localDatabase}
 	return nil
+}
+
+func productVersionMismatch(remote string) error {
+	if remote == "" || remote == buildinfo.Version {
+		return nil
+	}
+	return fmt.Errorf("%w: core %s, client %s", ErrVersionMismatch, remote, buildinfo.Version)
 }
 
 func (c *Client) IdentityInvalidated() bool {
@@ -68,6 +80,10 @@ func (c *Client) verifyIdentity(ctx context.Context) error {
 	if err != nil || c.Socket != b.socket || (peerIdentity{h.HostID, h.CoreInstanceID, h.StorageID}) != b.peer {
 		b.invalid = true
 		return ErrIdentityChanged
+	}
+	if mismatch := productVersionMismatch(h.Version); mismatch != nil {
+		b.invalid = true
+		return mismatch
 	}
 	return nil
 }
