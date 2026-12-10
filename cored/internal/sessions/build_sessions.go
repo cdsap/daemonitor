@@ -114,6 +114,11 @@ type DetailedSampleSource interface {
 	SamplesInWindowDetailed(startMs, endMs int64) ([]model.Process, error)
 }
 
+// KotlinCompileSource reads stored Kotlin daemon compilations that overlap a session.
+type KotlinCompileSource interface {
+	KotlinCompilesOverlapping(startMs, endMs int64) ([]KotlinCompileWindow, error)
+}
+
 // BuildSessionPersistence persists opened/closed build observation sessions and attributed links.
 type BuildSessionPersistence interface {
 	SaveBuildSessionOpen(s BuildSession) error
@@ -140,6 +145,17 @@ func NewBuildSessionRegistry(detailed DetailedSampleSource, persist BuildSession
 		detailed: detailed,
 		persist:  persist,
 	}
+}
+
+func (r *BuildSessionRegistry) kotlinCompiles(s *BuildSession, endedAtMs int64) ([]KotlinCompileWindow, error) {
+	if s == nil || !strings.EqualFold(s.Ecosystem, "gradle") {
+		return nil, nil
+	}
+	source, ok := r.detailed.(KotlinCompileSource)
+	if !ok || source == nil {
+		return nil, nil
+	}
+	return source.KotlinCompilesOverlapping(s.StartedAtMs, endedAtMs)
 }
 
 func (r *BuildSessionRegistry) Open(req BuildSessionOpenRequest) (*BuildSession, error) {
@@ -238,7 +254,11 @@ func (r *BuildSessionRegistry) Close(id string, req BuildSessionCloseRequest) (*
 		}
 	}
 	overlap := hasOverlappingSession(s, ended, neighbors)
-	summary := summarizeBuildSession(s, ended, req, overlap, rawSamples, neighbors)
+	compiles, err := r.kotlinCompiles(s, ended)
+	if err != nil {
+		return nil, fmt.Errorf("read kotlin compile windows: %w", err)
+	}
+	summary := summarizeBuildSession(s, ended, req, overlap, rawSamples, neighbors, compiles)
 	closed := *s
 	closed.Closed = true
 	closed.EndedAtMs = ended
