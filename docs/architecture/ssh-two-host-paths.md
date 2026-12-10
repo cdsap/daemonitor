@@ -28,4 +28,4 @@ The macOS core was stopped before the browse so its collector could not write du
 
 ## Outside this note
 
-This comparison does not finish issue #748. It does not compare clocks. A later comparison, with the local core left running, is in `ssh-integrated-session.md`. Windows SSH was not used.
+This comparison does not compare clocks. A later comparison, with the local core left running, is in `ssh-integrated-session.md`. Windows SSH was not used. The acceptance map is `ssh-r5-acceptance.md`.
