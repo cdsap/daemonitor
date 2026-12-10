@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/cdsap/daemonitor/cored/internal/builds"
+	"github.com/cdsap/daemonitor/cored/internal/logs"
 	"github.com/cdsap/daemonitor/cored/internal/model"
 	"github.com/cdsap/daemonitor/cored/internal/sessions"
 )
@@ -47,6 +48,31 @@ func TestServiceReconstructsGradleBuildAndDaemonDisappearance(t *testing.T) {
 				t.Fatalf("builds=%+v", store.builds)
 			}
 		})
+	}
+}
+
+type kotlinReader struct{ lines []logs.KotlinLine }
+
+func (r *kotlinReader) Poll([]model.Process) []logs.KotlinLine {
+	lines := r.lines
+	r.lines = nil
+	return lines
+}
+
+func TestServiceRecordsAKotlinCompileWindow(t *testing.T) {
+	reader := &kotlinReader{lines: []logs.KotlinLine{
+		{PID: 7, Line: "2026-12-09 10:00:00.000 [compiler] INFO: Starting compilation with args: -module-name app"},
+		{PID: 7, Line: "2026-12-09 10:00:02.500 [compiler] INFO: Done with result 0"},
+	}}
+	store := &serviceStore{}
+	service := NewService(Config{
+		Source:     &serviceSource{snapshot: model.Snapshot{SampledAtMs: 1000, Processes: []model.Process{{PID: 7, Type: "KOTLIN_DAEMON"}}}},
+		Store:      store,
+		KotlinLogs: reader,
+	})
+	service.Refresh(context.Background())
+	if len(store.builds) != 1 || store.builds[0].Tool != builds.ToolKotlin || store.builds[0].FinalStatus != builds.StatusSuccess {
+		t.Fatalf("builds=%+v", store.builds)
 	}
 }
 

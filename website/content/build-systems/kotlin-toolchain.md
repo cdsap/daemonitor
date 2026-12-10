@@ -23,5 +23,5 @@ Both `daemonitor-cored` (`cored/internal/poll/poll.go`) and Kotlin `core/` (`Gra
 
 - **Project path**: `KOTLIN_TOOLCHAIN` sets `ProjectPath` from the process working directory in both `daemonitor-cored` and the Kotlin collector. A live `KOTLIN_DAEMON` keeps `ProjectPath` null because the daemon is shared across projects. `WorkingDirectory` remains the OS cwd for both.
 - **Ephemeral lifetime**: `KOTLIN_TOOLCHAIN` is a CLI process rather than a persistent daemon and does not act as a hierarchy root in Grouped view.
-- **No build history or daemon logs**: Amper build logs are not parsed into the `builds` table; use `daemonitor-cli observe -- ./amper build` if you want an observation session summary.
+- **Compile windows**: A `KOTLIN_DAEMON` whose command line sets `-Dkotlin.daemon.log.path` records one history row per compilation, from `Starting compilation with args` to `Done with result`. Result `0` is success. A daemon that does not name a log file is not matched by scanning the temp directory. Amper CLI output is not a build row; `daemonitor-cli observe -- ./amper build` remains the session summary for that invocation.
 - **Scope**: Recognition specifically targets `org.jetbrains.amper.cli.MainKt`. Arbitrary standalone `kotlinc` or Kotlin/Native compiler processes outside Gradle/Amper are not classified as `KOTLIN_TOOLCHAIN`.

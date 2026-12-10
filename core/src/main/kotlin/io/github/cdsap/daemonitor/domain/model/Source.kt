@@ -18,4 +18,5 @@ enum class BuildTool {
     GRADLE,
     BAZEL,
     XCODE,
+    KOTLIN,
 }
