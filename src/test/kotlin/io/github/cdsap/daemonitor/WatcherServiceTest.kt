@@ -25,7 +25,10 @@ import io.github.cdsap.daemonitor.domain.model.ProcessType
 import io.github.cdsap.daemonitor.domain.model.Source
 import io.github.cdsap.daemonitor.mcp.DaemonitorMcpServer
 import io.github.cdsap.daemonitor.remote.FrameExchange
+import io.github.cdsap.daemonitor.remote.HostPhase
 import io.github.cdsap.daemonitor.remote.HostTarget
+import io.github.cdsap.daemonitor.remote.SshFrames
+import io.github.cdsap.daemonitor.ui.live.hostStatus
 import io.github.cdsap.daemonitor.store.SettingsStore
 import io.github.cdsap.daemonitor.store.WatcherDatabase
 import io.github.cdsap.daemonitor.ui.live.ContextState
@@ -38,15 +41,24 @@ import io.github.cdsap.daemonitor.update.UpdateCheckResult
 import io.github.cdsap.daemonitor.update.UpdateInstaller
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Path
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -544,6 +556,173 @@ class WatcherServiceTest {
         }
     }
 
+    @Test
+    fun `a silent bridge fails the host within three seconds`(@TempDir tmp: Path) = runBlocking {
+        val process = ProcessBuilder(listOf("/bin/sh", "-c", "sleep 30")).start()
+        val pool = Executors.newCachedThreadPool()
+        val dispatcher = pool.asCoroutineDispatcher()
+        val database = WatcherDatabase.inMemory()
+        val service = remoteDesktop(database, tmp, dispatcher, "silent.properties") { SshFrames(process) }
+        try {
+            service.start(CoroutineScope(SupervisorJob() + dispatcher))
+            val started = System.nanoTime()
+            service.selectHost(HostTarget.Remote("lab"))
+            withTimeout(6_000) {
+                while (service.hostDirectory.state.value.phase != HostPhase.Failed) delay(50)
+            }
+            val elapsedMs = (System.nanoTime() - started) / 1_000_000
+            assertTrue(elapsedMs in 2_500..5_500, "elapsed $elapsedMs")
+            assertEquals(SshFrames.TIMED_OUT, service.hostDirectory.state.value.message)
+            assertEquals(SshFrames.TIMED_OUT, hostStatus(service.hostDirectory.state.value))
+            assertFalse(process.isAlive)
+        } finally {
+            process.destroyForcibly()
+            runCatching { service.stop() }
+            database.close()
+            pool.shutdownNow()
+        }
+    }
+
+    @Test
+    fun `switching host ends the previous ssh process`(@TempDir tmp: Path) = runBlocking {
+        val first = ProcessBuilder(listOf("/bin/sh", "-c", "sleep 30")).start()
+        val second = ProcessBuilder(listOf("/bin/sh", "-c", "sleep 30")).start()
+        val firstEntered = CountDownLatch(1)
+        val secondEntered = CountDownLatch(1)
+        val calls = java.util.concurrent.atomic.AtomicInteger()
+        val pool = Executors.newCachedThreadPool()
+        val dispatcher = pool.asCoroutineDispatcher()
+        val database = WatcherDatabase.inMemory()
+        val service = remoteDesktop(database, tmp, dispatcher, "switch.properties") {
+            val call = calls.incrementAndGet()
+            val process = if (call == 1) first else second
+            val entered = if (call == 1) firstEntered else secondEntered
+            object : FrameExchange {
+                private val frames = SshFrames(process)
+                override fun get(path: String): String {
+                    entered.countDown()
+                    return frames.get(path)
+                }
+                override fun close() = frames.close()
+            }
+        }
+        try {
+            service.start(CoroutineScope(SupervisorJob() + dispatcher))
+            service.selectHost(HostTarget.Remote("lab"))
+            assertTrue(firstEntered.await(2, TimeUnit.SECONDS))
+            Thread.sleep(200)
+            val switched = System.nanoTime()
+            service.selectHost(HostTarget.Remote("other"))
+            assertTrue(first.waitFor(2, TimeUnit.SECONDS))
+            assertTrue((System.nanoTime() - switched) / 1_000_000 < 1_500)
+            assertTrue(secondEntered.await(2, TimeUnit.SECONDS))
+            Thread.sleep(200)
+            service.selectHost(HostTarget.ThisMachine)
+            assertTrue(second.waitFor(2, TimeUnit.SECONDS))
+            assertFalse(first.isAlive)
+            assertFalse(second.isAlive)
+            assertEquals(HostPhase.Ready, service.hostDirectory.state.value.phase)
+        } finally {
+            first.destroyForcibly()
+            second.destroyForcibly()
+            runCatching { service.stop() }
+            database.close()
+            pool.shutdownNow()
+        }
+    }
+
+    @Test
+    fun `a missing remote core shows the dial error on the host`(@TempDir tmp: Path) = runBlocking {
+        val process = ProcessBuilder(
+            listOf(
+                "/bin/sh",
+                "-c",
+                "echo 'dial unix /tmp/daemonitor.sock: connect: no such file or directory' >&2; exit 1",
+            ),
+        ).start()
+        val pool = Executors.newCachedThreadPool()
+        val dispatcher = pool.asCoroutineDispatcher()
+        val database = WatcherDatabase.inMemory()
+        val service = remoteDesktop(database, tmp, dispatcher, "dial.properties") { SshFrames(process) }
+        try {
+            service.start(CoroutineScope(SupervisorJob() + dispatcher))
+            service.selectHost(HostTarget.Remote("lab"))
+            withTimeout(5_000) {
+                while (service.hostDirectory.state.value.phase == HostPhase.Connecting) delay(20)
+            }
+            val state = service.hostDirectory.state.value
+            val message = state.message.orEmpty()
+            assertEquals(HostPhase.Failed, state.phase)
+            assertTrue(message.contains("dial unix /tmp/daemonitor.sock: connect: no such file or directory"), message)
+            assertFalse(message.contains("PRIVATE KEY"))
+            assertEquals(message, hostStatus(state))
+        } finally {
+            process.destroyForcibly()
+            runCatching { service.stop() }
+            database.close()
+            pool.shutdownNow()
+        }
+    }
+
+    @Test
+    fun `openssh hard failures stay failed after the host was ready`(@TempDir tmp: Path) = runTest {
+        val phrases = listOf(
+            "Host key verification failed.",
+            "WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!",
+            "Permission denied (publickey).",
+        )
+        for (phrase in phrases) {
+            val frames = GateFrames(phrase)
+            val database = WatcherDatabase.inMemory()
+            val dispatcher = UnconfinedTestDispatcher(testScheduler)
+            val service = remoteDesktop(database, tmp, dispatcher, "hard-${phrase.hashCode()}.properties") { frames }
+            try {
+                service.start(backgroundScope)
+                service.selectHost(HostTarget.Remote("lab"))
+                advanceUntilIdle()
+                assertEquals(HostPhase.Ready, service.hostDirectory.state.value.phase, phrase)
+                frames.fail = true
+                advanceTimeBy(2_000)
+                runCurrent()
+                val state = service.hostDirectory.state.value
+                assertEquals(HostPhase.Failed, state.phase, phrase)
+                assertEquals(phrase, state.message, phrase)
+                assertEquals(phrase, hostStatus(state), phrase)
+                assertFalse(phrase.contains("PRIVATE KEY"))
+            } finally {
+                service.stop()
+                database.close()
+            }
+        }
+    }
+
+    private fun remoteDesktop(
+        database: WatcherDatabase,
+        tmp: Path,
+        dispatcher: CoroutineDispatcher,
+        settingsName: String,
+        frames: (String) -> FrameExchange,
+    ) = WatcherService.forTests(
+        runtime = WatcherRuntime(
+            processSource = ProcessSource { emptyList() },
+            logSource = object : DaemonLogSource {
+                override fun discover() = emptyList<DaemonLog>()
+                override fun readNewLines(log: DaemonLog) = emptyList<DaemonLogLine>()
+                override fun tailFor(log: DaemonLog) = emptyList<String>()
+            },
+            aggregator = BuildAggregator(), builds = database, samples = database,
+        ),
+        buildRepository = database,
+        retentionRepository = database,
+        settingsRepository = SettingsStore(tmp.resolve(settingsName)),
+        clock = { 1_800_000L },
+        pollAction = { PollMonitoring.PollResult(emptyList(), emptyList(), buildsChanged = false) },
+        mcpServerFactory = { DaemonitorMcpServer(DefaultDaemonitorQueryService(database, database, ProcessSource { emptyList() })) },
+        uiDispatcher = dispatcher,
+        ioDispatcher = dispatcher,
+        remoteFrames = frames,
+    )
+
     private fun service(
         database: WatcherDatabase,
         tmp: Path,
@@ -620,4 +799,21 @@ class WatcherServiceTest {
         finalStatus = FinalStatus.SUCCESS,
         logSnippet = null,
     )
+}
+
+private class GateFrames(private val failure: String) : FrameExchange {
+    @Volatile var fail = false
+
+    override fun get(path: String): String {
+        if (fail) error(failure)
+        return when {
+            path.startsWith("/v1/health") ->
+                """{"host_id":"host-a","core_instance_id":"core-1","storage_id":"store-1","process_sampled_at_ms":4102444800000}"""
+            path.startsWith("/v1/processes") ->
+                """{"processes":[{"pid":7,"type":"GRADLE_DAEMON","start_time_ms":4102444800000,"command_line":"gradle","rss_memory_mb":1}]}"""
+            else -> error("unexpected path $path")
+        }
+    }
+
+    override fun close() = Unit
 }
