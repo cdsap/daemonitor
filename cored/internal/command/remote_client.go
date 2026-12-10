@@ -29,7 +29,22 @@ func connectClient(ctx context.Context, opts Options, stderr io.Writer) (*client
 	if err != nil {
 		return nil, func() {}, err
 	}
-	return sshHTTPClient(opts.Host, session), func() { _ = session.Close() }, nil
+	c := sshHTTPClient(opts.Host, session)
+	if err := bindRemoteClient(ctx, c); err != nil {
+		_ = session.Close()
+		return nil, func() {}, err
+	}
+	return c, func() { _ = session.Close() }, nil
+}
+
+// bindRemoteClient pins the remote core before a browse. A later identity or
+// product-version change rejects the response instead of publishing it.
+func bindRemoteClient(ctx context.Context, c *client.Client) error {
+	health, err := c.Health(ctx)
+	if err != nil {
+		return err
+	}
+	return c.Bind(health, "")
 }
 
 // remoteSnapshotTimeout matches a local snapshot read. A stalled bridge must not wait forever.
