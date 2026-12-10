@@ -102,7 +102,7 @@ class LiveViewModel(
         _state.value = _state.value.copy(pollError = PollError(failedAtMs, errorType))
     }
 
-    fun select(pid: Long, contextAvailable: Boolean = false): Long? {
+    fun select(pid: Long, contextAvailable: Boolean = false, includeLocalResources: Boolean = true): Long? {
         val process = _state.value.processes.firstOrNull { it.pid == pid } ?: return null
         selectionVersion++
         _state.value = _state.value.copy(
@@ -111,9 +111,9 @@ class LiveViewModel(
             capabilities = if (contextAvailable) ContextState.Loading else ContextState.Unavailable,
             diagnostics = if (contextAvailable) ContextState.Loading else ContextState.Unavailable,
             lifecycle = if (contextAvailable) ContextState.Loading else ContextState.Unavailable,
-            daemonLog = logFor(process),
-            recentBuilds = RecentBuildsState.Loading,
-            tailState = LogTailState.Loading,
+            daemonLog = if (includeLocalResources) logFor(process) else null,
+            recentBuilds = if (includeLocalResources) RecentBuildsState.Loading else RecentBuildsState.Unavailable,
+            tailState = if (includeLocalResources) LogTailState.Loading else LogTailState.NoLog,
         )
         return selectionVersion
     }

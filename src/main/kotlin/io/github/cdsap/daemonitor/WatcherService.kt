@@ -270,7 +270,7 @@ class WatcherService(
     fun select(pid: Long) {
         if (!acceptConnection()) return
         if (hostDirectory.state.value.target is HostTarget.Remote) {
-            val generation = liveViewModel.select(pid, contextAvailable = false) ?: return
+            val generation = liveViewModel.select(pid, contextAvailable = false, includeLocalResources = false) ?: return
             val frames = remoteExchange ?: return
             val process = (liveViewModel.state.value.detail as? DetailState.Selected)?.process?.takeIf { it.pid == pid } ?: return
             monitoringService.launchIo {
