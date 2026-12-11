@@ -91,13 +91,14 @@ object BazelBuildTelemetryParser {
             testsPassed = testTotals?.let { it.long("passed")?.toInt() },
             testsFailed = testTotals?.let { it.long("failed")?.toInt() },
             testsFlaky = testTotals?.let { it.long("flaky")?.toInt() },
+            testsTimeout = testTotals?.let { it.long("timeout")?.toInt() },
             testsCached = testTotals?.let { it.long("cached")?.toInt() },
             abortReason = diagnostics?.string("abort_reason")?.takeIf { it.isNotBlank() },
             summary = diagnostics?.string("summary")?.takeIf { it.isNotBlank() },
         )
         return details.takeIf {
             it.bazelVersion != null || it.hasTiming || it.hasActions || it.hasMemory ||
-                it.workerCount != null || it.testsTotal != null || it.abortReason != null || it.summary != null
+                it.workerCount != null || it.hasTests || it.abortReason != null || it.summary != null
         }
     }
 

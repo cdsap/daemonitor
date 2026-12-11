@@ -424,7 +424,7 @@ private fun HistoryDetail(build: Build?) {
                     details?.executionPhaseMs?.let { DetailRow("Execution", formatMillis(it)) }
                     details?.wallTimeMs?.let { DetailRow("Wall time", formatMillis(it)) }
                     details?.cpuTimeMs?.let { DetailRow("CPU time", formatMillis(it)) }
-                    if (details?.hasTiming != true) {
+                    if (details?.analysisPhaseMs == null && details?.executionPhaseMs == null) {
                         profile?.phaseSeconds?.entries?.sortedBy { it.key }?.forEach { (phase, sec) ->
                             DetailRow(phase, formatDuration(sec))
                         }
@@ -434,6 +434,13 @@ private fun HistoryDetail(build: Build?) {
                         DetailRow("Critical path", "${formatDuration(sec)}$comp")
                     }
                 }
+                if (profile?.peakCounters?.isNotEmpty() == true) {
+                    DetailSection("Profile peak counters")
+                    profile.peakCounters.entries.sortedBy { it.key }.forEach { (name, peak) ->
+                        DetailRow(name, peak.toString())
+                    }
+                }
+                details?.abortReason?.let { DetailRow("Abort reason", it) }
                 if (details?.hasActions == true) {
                     DetailSection("Action cache")
                     details.actionsExecuted?.let { DetailRow("Actions executed", it.toString()) }
@@ -465,14 +472,23 @@ private fun HistoryDetail(build: Build?) {
                     details?.usedHeapPostBuildBytes?.let { DetailRow("Post-build heap", formatBytes(it)) }
                     details?.peakPostGcHeapBytes?.let { DetailRow("Peak post-GC heap", formatBytes(it)) }
                 }
-                if (details?.workerCount != null || details?.testsTotal != null) {
+                if (details?.workerCount != null || details?.hasTests == true) {
                     DetailSection("Workers & tests")
                     details.workerCount?.let { DetailRow("Workers reported", it.toString()) }
-                    details.testsTotal?.let { total ->
-                        val passed = details.testsPassed ?: 0
-                        val failed = details.testsFailed ?: 0
-                        val cached = details.testsCached ?: 0
-                        DetailRow("Tests", "$total total ($passed passed, $failed failed, $cached cached)")
+                    if (details.hasTests) {
+                        val counts = listOfNotNull(
+                            details.testsPassed?.let { "$it passed" },
+                            details.testsFailed?.let { "$it failed" },
+                            details.testsCached?.let { "$it cached" },
+                            details.testsFlaky?.let { "$it flaky" },
+                            details.testsTimeout?.let { "$it timeout" },
+                        ).joinToString(", ")
+                        val total = details.testsTotal?.let { "$it total" }
+                        DetailRow("Tests", when {
+                            total == null -> counts
+                            counts.isEmpty() -> total
+                            else -> "$total ($counts)"
+                        })
                     }
                 }
                 Spacer(Modifier.padding(Space.xs))

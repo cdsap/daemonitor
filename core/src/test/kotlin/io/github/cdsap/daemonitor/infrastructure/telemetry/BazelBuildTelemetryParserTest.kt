@@ -62,6 +62,21 @@ class BazelBuildTelemetryParserTest {
     }
 
     @Test
+    fun `retains partial test totals and distinguishes missing counts from zero`() {
+        val details = assertNotNull(BazelBuildTelemetryParser.parseDetails(
+            null, null, null, """{"test_totals":{"flaky":1,"timeout":2,"cached":0}}""",
+        ))
+        assertEquals(1, details.testsFlaky)
+        assertEquals(2, details.testsTimeout)
+        assertEquals(0, details.testsCached)
+        assertNull(details.testsPassed)
+        assertNull(details.testsFailed)
+        assertNull(details.testsTotal)
+        assertNull(details.abortReason)
+        assertNotNull(BazelBuildTelemetryParser.parseDetails(null, null, null, """{"test_totals":{"timeout":0}}"""))
+    }
+
+    @Test
     fun `handles empty or malformed json gracefully`() {
         assertNull(BazelBuildTelemetryParser.parseProfile(null))
         assertNull(BazelBuildTelemetryParser.parseProfile("{}"))

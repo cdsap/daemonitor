@@ -50,12 +50,17 @@ data class BazelDetailsSummary(
     val testsPassed: Int? = null,
     val testsFailed: Int? = null,
     val testsFlaky: Int? = null,
+    val testsTimeout: Int? = null,
     val testsCached: Int? = null,
     val abortReason: String? = null,
     val summary: String? = null,
 ) {
     val hasTiming: Boolean
         get() = analysisPhaseMs != null || executionPhaseMs != null || wallTimeMs != null || cpuTimeMs != null
+
+    val hasTests: Boolean
+        get() = testsTotal != null || testsPassed != null || testsFailed != null ||
+            testsFlaky != null || testsTimeout != null || testsCached != null
 
     val hasActions: Boolean
         get() = actionsCreated != null || actionsExecuted != null || remoteCacheHits != null ||
