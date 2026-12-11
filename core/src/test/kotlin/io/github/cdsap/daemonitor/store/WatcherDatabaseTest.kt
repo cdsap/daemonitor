@@ -2,9 +2,9 @@ package io.github.cdsap.daemonitor.store
 
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import io.github.cdsap.daemonitor.application.BuildHistoryReader
-import io.github.cdsap.daemonitor.application.HistoryRepository
 import io.github.cdsap.daemonitor.application.ProcessSampleQuery
 import io.github.cdsap.daemonitor.domain.BuildSample
+import io.github.cdsap.daemonitor.persistence.HistoryRepository
 import io.github.cdsap.daemonitor.domain.model.Build
 import io.github.cdsap.daemonitor.domain.model.FinalStatus
 import io.github.cdsap.daemonitor.domain.model.GradleProcess
