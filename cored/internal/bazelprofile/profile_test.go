@@ -205,6 +205,51 @@ func TestInstantPhaseMarkers(t *testing.T) {
 	}
 }
 
+func TestWatcherLargeCommandLog(t *testing.T) {
+	for _, tc := range []struct {
+		name, tail, snippet string
+		status              builds.FinalStatus
+	}{
+		{"success", "INFO: Invocation ID: build-1\nINFO: Build completed successfully\n", "", builds.StatusSuccess},
+		{"failure", "INFO: Invocation ID: other\nERROR: unrelated failure\nINFO: Invocation ID: build-1\nERROR: compile failed --token=example-secret\nINFO: Build did NOT complete successfully\n", "ERROR: compile failed --token=***", builds.StatusFailed},
+		{"test failure", "INFO: Invocation ID: build-1\n//test:example FAILED\nINFO: Build completed, 1 test FAILED, 2 total actions\n", "//test:example FAILED", builds.StatusFailed},
+		{"other invocation", "INFO: Invocation ID: other\nERROR: unrelated failure\nINFO: Build did NOT complete successfully\n", "", builds.StatusCompletedNoOutcome},
+		{"new invocation", "INFO: Invocation ID: build-1\nERROR: old failure\nINFO: Build did NOT complete successfully\nINFO: Invocation ID: other\nERROR: unrelated failure\nINFO: Build completed successfully\n", "", builds.StatusCompletedNoOutcome},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			writeProfile(t, filepath.Join(dir, "command.profile.gz"), trace)
+			body := "INFO: Invocation ID: old\nERROR: unrelated failure\n" + strings.Repeat("old output\n", 110000) + tc.tail
+			if len(body) <= 1024*1024 {
+				t.Fatal("fixture must exceed 1 MiB")
+			}
+			if err := os.WriteFile(filepath.Join(dir, "command.log"), []byte(body), 0600); err != nil {
+				t.Fatal(err)
+			}
+			w := NewWatcher()
+			processes := []model.Process{{PID: 42, Type: "BAZEL_SERVER", BazelOutputBase: dir}}
+			deadline := time.Now().Add(3 * time.Second)
+			for time.Now().Before(deadline) {
+				if got := w.Poll(t.Context(), processes); len(got) > 0 {
+					b := got[0]
+					if b.FinalStatus != tc.status {
+						t.Fatalf("status=%s want=%s", b.FinalStatus, tc.status)
+					}
+					if tc.snippet == "" && b.LogSnippet != "" || tc.snippet != "" && !strings.Contains(b.LogSnippet, tc.snippet) {
+						t.Fatalf("snippet=%q want containing %q", b.LogSnippet, tc.snippet)
+					}
+					if strings.Contains(b.LogSnippet, "example-secret") || strings.Contains(b.LogSnippet, "unrelated failure") {
+						t.Fatalf("unsafe snippet=%q", b.LogSnippet)
+					}
+					return
+				}
+				time.Sleep(time.Millisecond)
+			}
+			t.Fatal("profile build not ingested")
+		})
+	}
+}
+
 func TestCompletionStatus(t *testing.T) {
 	for _, tc := range []struct {
 		name, body string
@@ -223,10 +268,55 @@ func TestCompletionStatus(t *testing.T) {
 			if err := os.WriteFile(path, []byte(tc.body), 0600); err != nil {
 				t.Fatal(err)
 			}
-			if got := completionStatus(path, "build-1"); got != tc.want {
+			if got, _ := completionOutcome(path, "build-1"); got != tc.want {
 				t.Fatalf("got=%s want=%s", got, tc.want)
 			}
 		})
+	}
+}
+
+func TestCompletionOutcomeTailBoundary(t *testing.T) {
+	invocation := "INFO: Invocation ID: build-1\n"
+	failure := "INFO: Build did NOT complete successfully\n"
+	for _, tc := range []struct {
+		name, body string
+		want       builds.FinalStatus
+	}{
+		{"line boundary", strings.Repeat("old\n", 100000) + invocation + strings.Repeat("\n", maxLogTailBytes-len(invocation)-len(failure)) + failure, builds.StatusFailed},
+		{"partial invocation", strings.Repeat("x", maxLogTailBytes) + invocation + strings.Repeat("\n", maxLogTailBytes-len("Invocation ID: build-1\n")-len(failure)) + failure, builds.StatusCompletedNoOutcome},
+		{"invocation outside tail", invocation + strings.Repeat("output\n", 100000) + failure, builds.StatusCompletedNoOutcome},
+		{"partial secret line", "--token=" + strings.Repeat("s", maxLogTailBytes) + "\n" + invocation + "ERROR: compilation failed\n" + failure, builds.StatusFailed},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "command.log")
+			if err := os.WriteFile(path, []byte(tc.body), 0600); err != nil {
+				t.Fatal(err)
+			}
+			status, snippet := completionOutcome(path, "build-1")
+			if status != tc.want {
+				t.Fatalf("status=%s want=%s", status, tc.want)
+			}
+			if tc.want == builds.StatusCompletedNoOutcome && snippet != "" || strings.Contains(snippet, "ssss") {
+				t.Fatalf("unsafe snippet=%q", snippet)
+			}
+		})
+	}
+}
+
+func TestCompletionOutcomeBoundsSnippet(t *testing.T) {
+	for _, line := range []string{"ERROR: failed\n", "ERROR: " + strings.Repeat("x", 1000) + "\n"} {
+		path := filepath.Join(t.TempDir(), "command.log")
+		body := "INFO: Invocation ID: build-1\n" + strings.Repeat(line, 200) + "INFO: Build did NOT complete successfully\n"
+		if err := os.WriteFile(path, []byte(body), 0600); err != nil {
+			t.Fatal(err)
+		}
+		status, snippet := completionOutcome(path, "build-1")
+		if status != builds.StatusFailed || !strings.Contains(snippet, "Build did NOT complete successfully") {
+			t.Fatalf("status=%s snippet=%q", status, snippet)
+		}
+		if len(snippet) > builds.DefaultLogSnippetLimit.Chars || len(strings.Split(snippet, "\n")) > builds.DefaultLogSnippetLimit.Lines {
+			t.Fatalf("snippet exceeds bounds: chars=%d lines=%d", len(snippet), len(strings.Split(snippet, "\n")))
+		}
 	}
 }
 
