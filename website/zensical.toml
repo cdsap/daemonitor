@@ -37,6 +37,7 @@ nav = [
             { "Listing and inspecting processes" = "guides/cli/listing-and-inspecting.md" },
             { "Exporting metrics" = "guides/cli/exporting-metrics.md" },
         ] },
+        { "SSH connections" = "guides/ssh-connections.md" },
     ] },
     { "Supported processes" = [
         "build-systems/index.md",
