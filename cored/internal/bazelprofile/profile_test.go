@@ -2,10 +2,12 @@ package bazelprofile
 
 import (
 	"compress/gzip"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/cdsap/daemonitor/cored/internal/builds"
@@ -50,7 +52,7 @@ func TestWatcherRecordsPlainBuild(t *testing.T) {
 	processes := []model.Process{{PID: 42, Type: "BAZEL_SERVER", BazelOutputBase: dir, CommandLine: `java -jar /x/A-server.jar --output_base=/incorrect`, StartTimeMs: 1795395600100}}
 	w := NewWatcher()
 	if got := w.Poll(t.Context(), processes); len(got) != 0 {
-		t.Fatal("read before stability check", got)
+		t.Fatal("unexpected synchronous result", got)
 	}
 	var got []builds.Build
 	deadline := time.Now().Add(3 * time.Second)
@@ -75,6 +77,116 @@ func TestWatcherRecordsPlainBuild(t *testing.T) {
 		if got := w.Poll(t.Context(), processes); len(got) != 0 {
 			t.Fatal("duplicate", got)
 		}
+	}
+}
+
+func TestWatcherKeepsCompletedProfilesReplacedBeforeNextPoll(t *testing.T) {
+	for _, servers := range []int{1, 2} {
+		t.Run(fmt.Sprintf("servers=%d", servers), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				var processes []model.Process
+				for i := 0; i < servers; i++ {
+					dir := t.TempDir()
+					id := fmt.Sprintf("first-%d", i)
+					writeProfile(t, filepath.Join(dir, "command.profile.gz"), strings.ReplaceAll(trace, "build-1", id))
+					processes = append(processes, model.Process{PID: int32(i + 1), Type: "BAZEL_SERVER", BazelOutputBase: dir})
+				}
+				w := NewWatcher()
+				w.Poll(t.Context(), processes)
+				// Let parsing finish without another collector poll.
+				synctest.Wait()
+				for i, p := range processes {
+					path := filepath.Join(p.BazelOutputBase, "command.profile.gz")
+					replacement := path + ".new"
+					writeProfile(t, replacement, strings.ReplaceAll(trace, "build-1", fmt.Sprintf("next-%d", i)))
+					if err := os.Rename(replacement, path); err != nil {
+						t.Fatal(err)
+					}
+				}
+				got := w.Poll(t.Context(), processes)
+				if len(got) != servers {
+					t.Fatalf("completed profiles lost before next poll: got=%+v want=%d", got, servers)
+				}
+				check := func(got []builds.Build, prefix string) {
+					t.Helper()
+					seen := map[string]bool{}
+					for _, b := range got {
+						want := fmt.Sprintf("%s-%d", prefix, b.DaemonPID-1)
+						if b.BuildID != want || seen[b.BuildID] {
+							t.Fatalf("unexpected build: %+v", b)
+						}
+						seen[b.BuildID] = true
+					}
+				}
+				check(got, "first")
+				synctest.Wait()
+				got = w.Poll(t.Context(), processes)
+				if len(got) != servers {
+					t.Fatalf("replacement profiles lost: got=%+v want=%d", got, servers)
+				}
+				check(got, "next")
+				synctest.Wait()
+				if got := w.Poll(t.Context(), processes); len(got) != 0 {
+					t.Fatalf("duplicate builds: %+v", got)
+				}
+			})
+		})
+	}
+}
+
+func TestWatcherRejectsChangedProfileInFlightAndRetriesReplacement(t *testing.T) {
+	for _, rename := range []bool{false, true} {
+		t.Run(fmt.Sprintf("rename=%t", rename), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				dir := t.TempDir()
+				path := filepath.Join(dir, "command.profile.gz")
+				writeProfile(t, path, trace)
+				processes := []model.Process{{PID: 42, Type: "BAZEL_SERVER", BazelOutputBase: dir}}
+				w := NewWatcher()
+				release := make(chan struct{})
+				reads := 0
+				w.read = func(path string) (builds.Build, error) {
+					b, err := readProfile(path)
+					reads++
+					if reads == 1 {
+						<-release
+					}
+					return b, err
+				}
+				w.Poll(t.Context(), processes)
+				synctest.Wait()
+				if reads != 1 {
+					t.Fatalf("profile was not read immediately: reads=%d", reads)
+				}
+				replacement := path
+				if rename {
+					replacement += ".new"
+				}
+				writeProfile(t, replacement, strings.ReplaceAll(trace, "build-1", "replacement-build"))
+				if rename {
+					if err := os.Rename(replacement, path); err != nil {
+						t.Fatal(err)
+					}
+				}
+				if got := w.Poll(t.Context(), processes); len(got) != 0 {
+					t.Fatalf("in-flight profile emitted: %+v", got)
+				}
+				close(release)
+				synctest.Wait()
+				if got := w.Poll(t.Context(), processes); len(got) != 0 {
+					t.Fatalf("stale parse emitted: %+v", got)
+				}
+				synctest.Wait()
+				got := w.Poll(t.Context(), processes)
+				if len(got) != 1 || got[0].BuildID != "replacement-build" {
+					t.Fatalf("replacement not eligible: %+v", got)
+				}
+				synctest.Wait()
+				if got := w.Poll(t.Context(), processes); len(got) != 0 || reads != 2 {
+					t.Fatalf("duplicate parse: builds=%+v reads=%d", got, reads)
+				}
+			})
+		})
 	}
 }
 
@@ -164,30 +276,28 @@ func TestInvalidProfiles(t *testing.T) {
 }
 
 func TestWatcherMissingDisabledAndChanging(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "command.profile.gz")
-	p := []model.Process{{PID: 42, Type: "BAZEL_SERVER", BazelOutputBase: dir}}
-	w := NewWatcher()
-	if got := w.Poll(t.Context(), p); len(got) != 0 {
-		t.Fatal(got)
-	}
-	writeProfile(t, path, trace[:len(trace)-4])
-	w.Poll(t.Context(), p)
-	writeProfile(t, path, trace)
-	if got := w.Poll(t.Context(), p); len(got) != 0 || w.pending != nil {
-		t.Fatal("changed file read before stable")
-	}
-	deadline := time.Now().Add(3 * time.Second)
-	for time.Now().Before(deadline) {
-		if got := w.Poll(t.Context(), p); len(got) > 0 {
-			if got[0].FinalStatus != builds.StatusCompletedNoOutcome {
-				t.Fatal(got)
-			}
-			return
+	synctest.Test(t, func(t *testing.T) {
+		dir := t.TempDir()
+		path := filepath.Join(dir, "command.profile.gz")
+		p := []model.Process{{PID: 42, Type: "BAZEL_SERVER", BazelOutputBase: dir}}
+		w := NewWatcher()
+		if got := w.Poll(t.Context(), p); len(got) != 0 {
+			t.Fatal(got)
 		}
-		time.Sleep(time.Millisecond)
-	}
-	t.Fatal("completed replacement not ingested")
+		writeProfile(t, path, trace[:len(trace)-4])
+		w.Poll(t.Context(), p)
+		synctest.Wait()
+		if got := w.Poll(t.Context(), p); len(got) != 0 {
+			t.Fatal("incomplete JSON emitted", got)
+		}
+		writeProfile(t, path, trace)
+		w.Poll(t.Context(), p)
+		synctest.Wait()
+		got := w.Poll(t.Context(), p)
+		if len(got) != 1 || got[0].FinalStatus != builds.StatusCompletedNoOutcome {
+			t.Fatal("completed replacement not ingested", got)
+		}
+	})
 }
 
 func TestWatcherIgnoresOtherProcessesAndMissingOutputBase(t *testing.T) {
@@ -200,41 +310,43 @@ func TestWatcherIgnoresOtherProcessesAndMissingOutputBase(t *testing.T) {
 }
 
 func TestWatcherRecoversFromTruncatedProfileAndLateCompletion(t *testing.T) {
-	dir := t.TempDir()
-	path := filepath.Join(dir, "command.profile.gz")
-	writeProfile(t, path, trace[:len(trace)-4])
-	p := []model.Process{{PID: 42, Type: "BAZEL_SERVER", BazelOutputBase: dir}}
-	w := NewWatcher()
-	w.Poll(t.Context(), p)
-	w.Poll(t.Context(), p)
-	deadline := time.Now().Add(3 * time.Second)
-	for w.pending != nil && time.Now().Before(deadline) {
+	synctest.Test(t, func(t *testing.T) {
+		dir := t.TempDir()
+		path := filepath.Join(dir, "command.profile.gz")
+		writeProfile(t, path, trace)
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// Keep all JSON but remove part of the gzip footer.
+		if err := os.WriteFile(path, data[:len(data)-5], 0600); err != nil {
+			t.Fatal(err)
+		}
+		p := []model.Process{{PID: 42, Type: "BAZEL_SERVER", BazelOutputBase: dir}}
+		w := NewWatcher()
+		w.Poll(t.Context(), p)
+		synctest.Wait()
 		if got := w.Poll(t.Context(), p); len(got) != 0 {
 			t.Fatal("truncated profile emitted", got)
 		}
-		time.Sleep(time.Millisecond)
-	}
-	if w.pending != nil {
-		t.Fatal("invalid profile blocked watcher")
-	}
-	writeProfile(t, path, trace)
-	var got []builds.Build
-	for len(got) == 0 && time.Now().Before(deadline) {
+		if w.files[path].pending != nil {
+			t.Fatal("invalid profile blocked watcher")
+		}
+		writeProfile(t, path, trace)
+		w.Poll(t.Context(), p)
+		synctest.Wait()
+		got := w.Poll(t.Context(), p)
+		if len(got) != 1 || got[0].FinalStatus != builds.StatusCompletedNoOutcome {
+			t.Fatalf("replacement=%+v", got)
+		}
+		if err := os.WriteFile(filepath.Join(dir, "command.log"), []byte("INFO: Invocation ID: build-1\nERROR: Build did NOT complete successfully\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+		w.Poll(t.Context(), p)
+		synctest.Wait()
 		got = w.Poll(t.Context(), p)
-		time.Sleep(time.Millisecond)
-	}
-	if len(got) != 1 || got[0].FinalStatus != builds.StatusCompletedNoOutcome {
-		t.Fatalf("replacement=%+v", got)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "command.log"), []byte("INFO: Invocation ID: build-1\nERROR: Build did NOT complete successfully\n"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	got = nil
-	for len(got) == 0 && time.Now().Before(deadline) {
-		got = w.Poll(t.Context(), p)
-		time.Sleep(time.Millisecond)
-	}
-	if len(got) != 1 || got[0].FinalStatus != builds.StatusFailed {
-		t.Fatalf("late outcome=%+v", got)
-	}
+		if len(got) != 1 || got[0].FinalStatus != builds.StatusFailed {
+			t.Fatalf("late outcome=%+v", got)
+		}
+	})
 }

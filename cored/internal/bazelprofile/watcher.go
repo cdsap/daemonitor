@@ -30,23 +30,31 @@ func signature(path string) fingerprint {
 	return fingerprint{stat(path), stat(filepath.Join(filepath.Dir(path), "command.log"))}
 }
 
-type tracked struct{ observed, attempted fingerprint }
-
-// Watcher is owned by the service refresh loop. At most one bounded parse runs
-// asynchronously; Poll never waits for decompression or JSON processing.
-type Watcher struct {
-	files   map[string]tracked
-	pending chan builds.Build
+type tracked struct {
+	attempted fingerprint
+	pending   chan builds.Build
 }
 
-func NewWatcher() *Watcher { return &Watcher{files: map[string]tracked{}} }
+// Watcher is owned by the service refresh loop. At most one bounded parse per
+// output base runs asynchronously; Poll never waits for decompression or JSON.
+type Watcher struct {
+	files map[string]*tracked
+	read  func(string) (builds.Build, error)
+}
+
+func NewWatcher() *Watcher {
+	return &Watcher{files: map[string]*tracked{}, read: readProfile}
+}
 
 func (w *Watcher) Poll(ctx context.Context, processes []model.Process) []builds.Build {
 	var out []builds.Build
-	if w.pending != nil {
+	for _, file := range w.files {
+		if file.pending == nil {
+			continue
+		}
 		select {
-		case r := <-w.pending:
-			w.pending = nil
+		case r := <-file.pending:
+			file.pending = nil
 			if r.BuildID != "" {
 				out = append(out, r)
 			}
@@ -68,16 +76,19 @@ func (w *Watcher) Poll(ctx context.Context, processes []model.Process) []builds.
 		path := filepath.Join(base, "command.profile.gz")
 		active[path] = true
 		sig := signature(path)
-		old := w.files[path]
-		w.files[path] = tracked{observed: sig, attempted: old.attempted}
-		if sig.profile == nil || !sig.equal(old.observed) || sig.equal(old.attempted) || w.pending != nil {
+		file := w.files[path]
+		if file == nil {
+			file = &tracked{}
+			w.files[path] = file
+		}
+		if sig.profile == nil || sig.equal(file.attempted) || file.pending != nil {
 			continue
 		}
-		w.files[path] = tracked{observed: sig, attempted: sig}
+		file.attempted = sig
 		ch := make(chan builds.Build, 1)
-		w.pending = ch
+		file.pending = ch
 		go func(p model.Process, path string, sig fingerprint) {
-			b, err := readProfile(path)
+			b, err := w.read(path)
 			// The first build can launch the server after the trace begins.
 			if err == nil && b.EndTimeMs != nil && *b.EndTimeMs >= p.StartTimeMs {
 				b.DaemonPID = int64(p.PID)
@@ -91,6 +102,8 @@ func (w *Watcher) Poll(ctx context.Context, processes []model.Process) []builds.
 					b.FinalStatus = completionStatus(filepath.Join(filepath.Dir(path), "command.log"), b.BuildID)
 				}
 				if sig.equal(signature(path)) {
+					// Keep a validated result even if a later invocation replaces
+					// the source before the next Poll drains this channel.
 					ch <- b
 					return
 				}
@@ -98,8 +111,8 @@ func (w *Watcher) Poll(ctx context.Context, processes []model.Process) []builds.
 			ch <- builds.Build{}
 		}(p, path, sig)
 	}
-	for path := range w.files {
-		if !active[path] {
+	for path, file := range w.files {
+		if !active[path] && file.pending == nil {
 			delete(w.files, path)
 		}
 	}
