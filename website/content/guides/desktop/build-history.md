@@ -13,6 +13,7 @@ Build history behavior differs by build system:
 | Build system | How builds are recorded | Log snippet |
 |---|---|---|
 | **Gradle** | Passive correlation of Gradle daemon `.out.log` files (`Marking the daemon as busy` → `idle` brackets containing a build-start marker) | Up to 100 redacted lines / 16,000 characters |
+| **Bazel** | Passive capture from existing Build Event Protocol (BEP) output or Bazel's default `command.profile.gz` trace profile | Retained failure snippet when available |
 | **Xcode** | Explicit or passive observation sessions captured by `daemonitor-cored` (stored with `daemonIdentity` prefixed `xcode:`) | None (displays *"Captured from Xcode observation session (no Gradle daemon log)."*) |
 | **Kotlin Toolchain / Amper** | Not recorded as build history (live and historical process samples are still stored) | None |
 
@@ -21,6 +22,7 @@ Build history behavior differs by build system:
 Filters combine with `AND`:
 
 - **Time range chips**: `7 days`, `15 days` (default), `30 days`, `60 days`, `90 days` (matching `RetentionPolicy.DEFAULT.presets`).
+- **Tool filter**: Choose a build system, such as **Bazel** or **Xcode**, to narrow the list.
 - **Project dropdown**: `All projects` or a specific recorded `projectPath`.
 
 Table columns: `Started`, `Project`, `Duration`, `Peak RSS`, `Status`, `Source`, and `Agent`. Use mouse click or `Up` / `Down` arrow keys to select a build and inspect its details.
@@ -40,6 +42,10 @@ Table columns: `Started`, `Project`, `Duration`, `Peak RSS`, `Status`, `Source`,
 - **Per-build command line**: Gradle daemon logs do not record the full client command line for each build, so `commandLine` is `null` by design for passive Gradle builds.
 - **`--no-daemon` builds**: Passive correlation relies on Gradle daemon `.out.log` files; `--no-daemon` runs are not recorded unless wrapped with `daemonitor-cli observe`.
 - **IDE vs. coding-agent attribution**: When a build is attributed to an IDE (`Source.IDE`), coding-agent attribution is suppressed to avoid misattributing IDE-launched builds.
+
+## Bazel build details
+
+Select a Bazel build to inspect the data Daemonitor captured for that invocation. Trace profiles can provide phase timings, critical path duration, and peak counters. BEP can provide test results, action cache statistics, and an abort reason. The available fields depend on the captured output. See [Bazel capture requirements](../../build-systems/bazel/index.md#build-event-protocol-bep-and-json-profiles).
 
 ## Persisted Xcode session details
 
