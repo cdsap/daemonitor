@@ -28,6 +28,8 @@ Flags may appear before or after the subcommand (for example, `daemonitor-cli ps
 
 ## Global options
 
+For remote core setup, SSH config examples, and connection troubleshooting, see [SSH connections](../guides/ssh-connections.md).
+
 | Option | Type | Default | Description & validation |
 |---|---|---|---|
 | `--socket PATH` | string | OS default IPC path | Override `daemonitor-cored` Unix socket or Windows named pipe. Cannot be combined with `--host` |
