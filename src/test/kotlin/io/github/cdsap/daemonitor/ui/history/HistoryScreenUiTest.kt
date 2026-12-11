@@ -295,6 +295,7 @@ class HistoryScreenUiTest {
         ).copy(
             bazelProfile = io.github.cdsap.daemonitor.domain.model.BazelProfileSummary(
                 bazelVersion = "8.1.1",
+                phaseSeconds = mapOf("Analysis" to 99.0, "Execution" to 98.0),
                 criticalPathSeconds = 3.2,
                 criticalPathComponents = 7,
             ),
@@ -339,6 +340,8 @@ class HistoryScreenUiTest {
         onNodeWithText("Phase timings").assertExists()
         onNodeWithText("1.5 s").assertExists()
         onNodeWithText("8.2 s").assertExists()
+        onNodeWithText("99.0 s").assertDoesNotExist()
+        onNodeWithText("98.0 s").assertDoesNotExist()
         onNodeWithText("Action cache").assertExists()
         onNodeWithText("40").assertExists()
         onNodeWithText("Memory & GC deltas").assertExists()
@@ -348,6 +351,68 @@ class HistoryScreenUiTest {
         onNodeWithText("Workers & tests").assertExists()
         onNodeWithText("6 total (5 passed, 1 failed, 2 cached)").assertExists()
         onNodeWithText("(Anthropic)").assertExists()
+    }
+
+    @Test
+    fun `bazel CPU-only timing retains profile phases and optional evidence`() = runComposeUiTest {
+        val bazel = sampleBuild(tool = BuildTool.BAZEL).copy(
+            bazelProfile = io.github.cdsap.daemonitor.infrastructure.telemetry.BazelBuildTelemetryParser.parseProfile(
+                """{"phase_seconds":{"Loading":1.0,"Analysis":2.0,"Execution":3.0},"critical_path_seconds":2.5,"peak_counters":{"Memory usage (heap)/used":84.5}}""",
+            ),
+            bazelDetails = io.github.cdsap.daemonitor.infrastructure.telemetry.BazelBuildTelemetryParser.parseDetails(
+                null, null, null,
+                """{"timing":{"cpu_ms":4200},"test_totals":{"total":3,"flaky":1,"timeout":2},"diagnostics":{"abort_reason":"USER_INTERRUPTED"}}""",
+            ),
+        )
+        setContent { WatcherTheme { HistoryScreen(HistoryUiState(builds = listOf(bazel)), {}, {}) } }
+        onNodeWithText("my-app").performClick()
+        for (phase in listOf("Loading", "Analysis", "Execution", "Critical path", "CPU time")) {
+            onNodeWithText(phase).assertExists()
+        }
+        onNodeWithText("1.0 s").assertExists()
+        onNodeWithText("2.0 s").assertExists()
+        onNodeWithText("3.0 s").assertExists()
+        onNodeWithText("2.5 s").assertExists()
+        onNodeWithText("4.2 s").assertExists()
+        onNodeWithText("3 total (1 flaky, 2 timeout)").assertExists()
+        onNodeWithText("Abort reason").assertExists()
+        onNodeWithText("USER_INTERRUPTED").assertExists()
+        onNodeWithText("Profile peak counters").assertExists()
+        onNodeWithText("Memory usage (heap)/used").assertExists()
+        onNodeWithText("84.5").assertExists()
+    }
+
+    @Test
+    fun `bazel wall-only timing retains profile phases without inventing test counts`() = runComposeUiTest {
+        val bazel = sampleBuild(tool = BuildTool.BAZEL).copy(
+            bazelProfile = io.github.cdsap.daemonitor.domain.model.BazelProfileSummary(
+                phaseSeconds = mapOf("Loading" to 1.0, "Analysis" to 2.0, "Execution" to 3.0),
+                criticalPathSeconds = 2.5,
+            ),
+            bazelDetails = io.github.cdsap.daemonitor.domain.model.BazelDetailsSummary(wallTimeMs = 5000, testsTotal = 3),
+        )
+        setContent { WatcherTheme { HistoryScreen(HistoryUiState(builds = listOf(bazel)), {}, {}) } }
+        onNodeWithText("my-app").performClick()
+        for (phase in listOf("Loading", "Analysis", "Execution", "Critical path", "Wall time")) {
+            onNodeWithText(phase).assertExists()
+        }
+        onNodeWithText("3 total").assertExists()
+        onNodeWithText("flaky", substring = true).assertDoesNotExist()
+        onNodeWithText("timeout", substring = true).assertDoesNotExist()
+        onNodeWithText("Abort reason").assertDoesNotExist()
+        onNodeWithText("Profile peak counters").assertDoesNotExist()
+    }
+
+    @Test
+    fun `bazel partial test totals retain measured zero`() = runComposeUiTest {
+        val bazel = sampleBuild(tool = BuildTool.BAZEL).copy(
+            bazelDetails = io.github.cdsap.daemonitor.infrastructure.telemetry.BazelBuildTelemetryParser.parseDetails(
+                null, null, null, """{"test_totals":{"passed":0,"flaky":0,"timeout":0}}""",
+            ),
+        )
+        setContent { WatcherTheme { HistoryScreen(HistoryUiState(builds = listOf(bazel)), {}, {}) } }
+        onNodeWithText("my-app").performClick()
+        onNodeWithText("0 passed, 0 flaky, 0 timeout").assertExists()
     }
 
     @Test

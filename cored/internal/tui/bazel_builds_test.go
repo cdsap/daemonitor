@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"encoding/json"
 	"io"
 	"net/http"
 	"strings"
@@ -248,5 +249,46 @@ func TestFetchDetailsNonBuildProcessSkipsBuilds(t *testing.T) {
 	loaded := m.fetchDetails(p)().(detailsLoadedMsg)
 	if len(loaded.builds.Builds) != 0 {
 		t.Fatalf("builds=%+v", loaded.builds)
+	}
+}
+
+func TestBazelBuildRetainedEvidence(t *testing.T) {
+	for _, timing := range []string{`{"cpu_ms":4200}`, `{"wall_ms":5000}`} {
+		t.Run(timing, func(t *testing.T) {
+			var build client.BuildRecord
+			err := json.Unmarshal([]byte(`{"bazel_profile":{"phase_seconds":{"Loading":1,"Analysis":2,"Execution":3},"critical_path_seconds":2.5,"peak_counters":{"heap/used":84.5}},"bazel_details":{"metrics":{"timing":`+timing+`,"test_totals":{"total":3,"flaky":1,"timeout":2},"diagnostics":{"abort_reason":"USER_INTERRUPTED"}}}}`), &build)
+			if err != nil {
+				t.Fatal(err)
+			}
+			body := strings.Join(bazelBuildMetricLines(build), "\n")
+			for _, want := range []string{"Loading 1.0s", "Analysis 2.0s", "Execution 3.0s", "crit 2.5s", "1 flaky", "2 timeout", "abort=USER_INTERRUPTED", "heap/used=84.5"} {
+				if !strings.Contains(body, want) {
+					t.Fatalf("missing %q in %s", want, body)
+				}
+			}
+		})
+	}
+}
+
+func TestBazelPhasePrecedence(t *testing.T) {
+	for _, tc := range []struct{ timing, want string }{
+		{`{"analysis_phase_ms":1500}`, "analysis 1.5s, crit 2.5s"},
+		{`{"execution_phase_ms":8200}`, "exec 8.2s, crit 2.5s"},
+		{`{"wall_ms":5000}`, "wall 5.0s, crit 2.5s"},
+	} {
+		t.Run(tc.timing, func(t *testing.T) {
+			var build client.BuildRecord
+			phases := `"phase_seconds":{"Analysis":99,"Execution":98},`
+			if strings.Contains(tc.timing, "wall_ms") {
+				phases = ""
+			}
+			err := json.Unmarshal([]byte(`{"bazel_profile":{`+phases+`"critical_path_seconds":2.5},"bazel_details":{"metrics":{"timing":`+tc.timing+`}}}`), &build)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := bazelPhaseSummary(build); got != tc.want {
+				t.Fatalf("got %q, want %q", got, tc.want)
+			}
+		})
 	}
 }

@@ -846,10 +846,18 @@ func bazelBuildMetricLines(build client.BuildRecord) []string {
 			lines = append(lines, fmt.Sprintf("workers=%d", len(m.Workers)))
 		}
 		if m.TestTotals != nil && m.TestTotals.Total > 0 {
-			lines = append(lines, fmt.Sprintf("tests=%d pass/%d fail/%d cached", m.TestTotals.Passed, m.TestTotals.Failed, m.TestTotals.Cached))
+			lines = append(lines, fmt.Sprintf("tests=%d pass/%d fail/%d cached/%d flaky/%d timeout", m.TestTotals.Passed, m.TestTotals.Failed, m.TestTotals.Cached, m.TestTotals.Flaky, m.TestTotals.Timeout))
+		}
+		if m.Diagnostics != nil && m.Diagnostics.AbortReason != "" {
+			lines = append(lines, "abort="+m.Diagnostics.AbortReason)
 		}
 		if mem := bazelMemorySummary(m.Memory); mem != "" {
 			lines = append(lines, "memory="+mem)
+		}
+	}
+	if build.BazelProfile != nil {
+		for _, name := range slices.Sorted(maps.Keys(build.BazelProfile.PeakCounters)) {
+			lines = append(lines, fmt.Sprintf("peak %s=%g", name, build.BazelProfile.PeakCounters[name]))
 		}
 	}
 	if win := bazelWindowSummary(build.WindowSummaries); win != "" {
@@ -868,9 +876,6 @@ func bazelPhaseSummary(build client.BuildRecord) string {
 		if t.ExecutionPhaseMs != nil {
 			parts = append(parts, fmt.Sprintf("exec %.1fs", float64(*t.ExecutionPhaseMs)/1000))
 		}
-		if t.WallTimeMs != nil && len(parts) == 0 {
-			parts = append(parts, fmt.Sprintf("wall %.1fs", float64(*t.WallTimeMs)/1000))
-		}
 	}
 	if len(parts) == 0 && build.BazelProfile != nil && len(build.BazelProfile.PhaseSeconds) > 0 {
 		for _, k := range slices.Sorted(maps.Keys(build.BazelProfile.PhaseSeconds)) {
@@ -878,6 +883,11 @@ func bazelPhaseSummary(build client.BuildRecord) string {
 				break
 			}
 			parts = append(parts, fmt.Sprintf("%s %.1fs", k, build.BazelProfile.PhaseSeconds[k]))
+		}
+	}
+	if len(parts) == 0 && build.BazelDetails != nil && build.BazelDetails.Metrics.Timing != nil {
+		if wall := build.BazelDetails.Metrics.Timing.WallTimeMs; wall != nil {
+			parts = append(parts, fmt.Sprintf("wall %.1fs", float64(*wall)/1000))
 		}
 	}
 	if build.BazelProfile != nil && build.BazelProfile.CriticalPathSeconds > 0 {
