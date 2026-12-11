@@ -49,11 +49,22 @@ class DefaultDaemonitorQueryServiceTest {
             history,
         )
 
-        val result = queries.searchHistory("session", limit = 999)
+        val limits = listOf(
+            Int.MIN_VALUE to 1L,
+            0 to 1L,
+            1 to 1L,
+            50 to 50L,
+            200 to 200L,
+            999 to 200L,
+            Int.MAX_VALUE to 200L,
+        )
+        for ((limit, expectedLimit) in limits) {
+            val result = queries.searchHistory("session", limit = limit)
 
-        assertEquals(listOf(session, buildEntry), result)
-        assertEquals("session", history.lastQuery)
-        assertEquals(200L, history.lastLimit)
+            assertEquals(listOf(session, buildEntry), result)
+            assertEquals("session", history.lastQuery)
+            assertEquals(expectedLimit, history.lastLimit, "requested limit: $limit")
+        }
     }
 
     @Test

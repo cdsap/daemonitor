@@ -1,4 +1,4 @@
 package io.github.cdsap.daemonitor.application
 
-/** Storage implementation of the mixed history read. */
-interface HistoryRepository : HistoryQuery
+/** Compatibility name retained for existing application-package consumers. */
+interface HistoryRepository : io.github.cdsap.daemonitor.persistence.HistoryRepository
