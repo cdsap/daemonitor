@@ -2,6 +2,7 @@ package bep_test
 
 import (
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/cdsap/daemonitor/cored/internal/bep"
@@ -15,11 +16,18 @@ func TestLooksLikeBazelClient(t *testing.T) {
 		{"/opt/homebrew/bin/bazel build //:hi", true},
 		{"bazelisk test //...", true},
 		{"env FOO=1 /usr/bin/bazelisk build //:x", true},
+		{`"/opt/Bazel Tools/bazel" build //:hi`, true},
+		{`'/opt/Bazel Tools/bazelisk' test //...`, true},
+		{`"C:\Program Files\Bazel\bazel.exe" build //:hi`, true},
+		{`'C:\Program Files\Bazel\BAZELISK.EXE' test //...`, true},
+		{`env FOO=1 "/opt/Bazel  Tools/bazel" build //:hi`, true},
 		{"java -jar /x/A-server.jar --product_name=Bazel --workspace_directory=/ws", false},
 		{"gradle build", false},
 		{"python script.py --build_event_json_file=/tmp/events", false},
 		{"echo bazel --build_event_json_file=/tmp/events", false},
 		{"sh -c bazel build --build_event_json_file=/tmp/events", false},
+		{`"/opt/Other Tools/echo" bazel --build_event_json_file=/tmp/events`, false},
+		{`"/opt/Bazel Tools/bazel build //:hi`, false},
 		{"", false},
 		{" \t\n", false},
 		{"env", false},
@@ -37,9 +45,46 @@ func TestParseSinksRejectsNonClients(t *testing.T) {
 		"python script.py --build_event_json_file=/tmp/events",
 		"echo bazel --build_event_binary_file=/tmp/events",
 		"java -jar A-server.jar --build_event_json_file=/tmp/events",
+		`echo bazel --build_event_json_file "/tmp/build events.json"`,
+		`sh -c bazel build --build_event_binary_file /tmp/events`,
+		`"/opt/Other Tools/echo" bazel --build_event_binary_file /tmp/events`,
 	} {
 		if got := bep.ParseSinksFromArgv(cmd, "/tmp", 1); len(got) != 0 {
 			t.Errorf("ParseSinksFromArgv(%q) = %v", cmd, got)
+		}
+	}
+}
+
+func TestParseSinksSpaceSeparatedFlags(t *testing.T) {
+	for _, flag := range []struct {
+		name   string
+		format bep.Format
+	}{
+		{"--build_event_json_file", bep.FormatJSON},
+		{"--build_event_binary_file", bep.FormatBinary},
+	} {
+		for _, tc := range []struct{ value, cwd, path string }{
+			{`/tmp/events`, "", "/tmp/events"},
+			{`"/tmp/build events"`, "", "/tmp/build events"},
+			{`'out/build events'`, "/tmp/ws", filepath.Join("/tmp/ws", "out/build events")},
+			{`events`, "/tmp/ws", filepath.Join("/tmp/ws", "events")},
+			{`events`, "", ""},
+		} {
+			t.Run(flag.name+"/"+tc.value+"/"+tc.cwd, func(t *testing.T) {
+				for _, client := range []string{"bazel", `"C:\Program Files\Bazel\bazel.exe"`} {
+					for _, separator := range []string{"=", " ", "\t"} {
+						cmd := client + " build " + flag.name + separator + tc.value
+						got := bep.ParseSinksFromArgv(cmd, tc.cwd, 42)
+						var want []bep.Sink
+						if tc.path != "" {
+							want = []bep.Sink{{Path: tc.path, Format: flag.format, ClientPID: 42, Cwd: tc.cwd}}
+						}
+						if !slices.Equal(got, want) {
+							t.Errorf("ParseSinksFromArgv(%q) = %+v, want %+v", cmd, got, want)
+						}
+					}
+				}
+			})
 		}
 	}
 }
