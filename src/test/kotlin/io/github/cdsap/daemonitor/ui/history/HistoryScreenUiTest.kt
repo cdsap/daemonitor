@@ -532,6 +532,28 @@ class HistoryScreenUiTest {
     }
 
     @Test
+    fun `history filters stay readable at the width beside the left rail`() = runSkikoComposeUiTest(Size(948f, 760f), Density(1f)) {
+        val state = HistoryUiState(builds = listOf(sampleBuild()), isEmptyResult = false)
+        setContent {
+            WatcherTheme {
+                HistoryScreen(state, onProject = {}, onTimeRange = {}, onTool = {})
+            }
+        }
+
+        val width = 948f
+        listOf("90 days", "All projects").forEach { label ->
+            val bounds = onNodeWithText(label).fetchSemanticsNode().boundsInRoot
+            assertTrue(bounds.left >= 0f && bounds.right <= width + 1f, "$label clipped: $bounds")
+        }
+        val project = onNodeWithTag("history-filter-project").fetchSemanticsNode().boundsInRoot
+        assertTrue(project.left >= 0f && project.right <= width + 1f, "PROJECT clipped: $project")
+        assertTrue(project.width >= 40f, "PROJECT squeezed to a letter: $project")
+        val duration = onNodeWithText("DURATION").fetchSemanticsNode().boundsInRoot
+        val status = onNodeWithText("STATUS").fetchSemanticsNode().boundsInRoot
+        assertTrue(duration.height <= status.height + 1f, "DURATION wrapped: $duration vs $status")
+    }
+
+    @Test
     fun `history started timestamp and long bazel uuid header fit cleanly at 1180x760`() = runSkikoComposeUiTest(Size(1180f, 760f), Density(1f)) {
         val bazel = sampleBuild(
             buildId = "a08a35af-1a07-4345-9f8e-1234567890ab",

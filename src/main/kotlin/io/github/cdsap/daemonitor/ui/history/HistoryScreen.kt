@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -193,44 +194,69 @@ private fun Filters(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(start = Space.lg, end = Space.lg, bottom = Space.sm),
         )
-        Row(
+        Column(
             modifier = Modifier.fillMaxWidth().padding(start = Space.lg, end = Space.lg, bottom = Space.md),
-            horizontalArrangement = Arrangement.spacedBy(Space.sm),
-            verticalAlignment = Alignment.CenterVertically,
+            verticalArrangement = Arrangement.spacedBy(Space.sm),
         ) {
-            Text("TOOL", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            ToolFilter.entries.forEach { tool ->
-                FilterChip(
-                    selected = state.filter.tool == tool,
-                    onClick = { onTool(tool) },
-                    label = { Text(tool.label) },
-                    shape = RoundedCornerShape(Radius.sm),
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    ),
-                )
+            FilterRow {
+                FilterLabel("TOOL")
+                ToolFilter.entries.forEach { tool ->
+                    FilterChip(
+                        selected = state.filter.tool == tool,
+                        onClick = { onTool(tool) },
+                        label = { Text(tool.label, maxLines = 1, softWrap = false) },
+                        shape = RoundedCornerShape(Radius.sm),
+                        colors = historyChipColors(),
+                    )
+                }
             }
-            Spacer(Modifier.width(Space.sm))
-            Text("RANGE", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            TimeRange.entries.forEach { range ->
-                FilterChip(
-                    selected = state.filter.timeRange == range,
-                    onClick = { onTimeRange(range) },
-                    label = { Text(range.label) },
-                    shape = RoundedCornerShape(Radius.sm),
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    ),
-                )
+            FilterRow {
+                FilterLabel("RANGE")
+                TimeRange.entries.forEach { range ->
+                    FilterChip(
+                        selected = state.filter.timeRange == range,
+                        onClick = { onTimeRange(range) },
+                        label = { Text(range.label, maxLines = 1, softWrap = false) },
+                        shape = RoundedCornerShape(Radius.sm),
+                        colors = historyChipColors(),
+                    )
+                }
+                Spacer(Modifier.width(Space.sm))
+                FilterLabel("PROJECT")
+                ProjectDropdown(state.projects, state.filter.projectPath, onProject)
             }
-            Spacer(Modifier.width(Space.sm))
-            Text("PROJECT", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            ProjectDropdown(state.projects, state.filter.projectPath, onProject)
         }
     }
 }
+
+@Composable
+private fun FilterRow(content: @Composable () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(Space.sm),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        content()
+    }
+}
+
+@Composable
+private fun FilterLabel(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
+        softWrap = false,
+        modifier = Modifier.testTag("history-filter-${text.lowercase()}"),
+    )
+}
+
+@Composable
+private fun historyChipColors() = FilterChipDefaults.filterChipColors(
+    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+    selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+)
 
 @Composable
 private fun ProjectDropdown(projects: List<String>, selected: String?, onProject: (String?) -> Unit) {
