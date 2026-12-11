@@ -19,7 +19,7 @@ When width is `>= 120`, use `Tab` / `Shift+Tab` (or `h` / `l`) to switch focus b
 ### Information displayed
 
 - **Attributes**: OS activity (CPU, threads, I/O, page faults, context switches, descriptors), JVM memory pools / native physical footprint, GC counters and recent GC rate, JIT compilation and code cache, process lifecycle, host resource context, and collection capabilities.
-- **Resource trends**: RSS and Heap sparklines over the recent 30-minute window, sustained memory growth assessment, and build retention deltas.
+- **Resource trends**: RSS sparklines over the recent 30-minute window, with heap history for JVM processes and physical footprint history for native processes such as Xcode build tools when enough samples are available. This pane also shows sustained memory growth assessments and build retention deltas.
 - **Recent builds** (`GRADLE_DAEMON`): Up to 3 recent correlated builds with status, duration, and memory delta.
 - **Gradle log** (`GRADLE_DAEMON`): Scrollable redacted tail of the daemon `.out.log` file.
 

@@ -26,6 +26,7 @@ The `RSS & Heap` chart plots aggregate and per-process line series with an inter
   - `<label> · Heap used` (when live heap is available)
   - `<label> · Heap limit` (dashed, when `-Xmx` is configured)
 - **Optional per-process series** (hidden by default; click legend chips to toggle):
+  - `Physical footprint`, when the selected window contains footprint samples. Enable it to compare a native process such as an Xcode compiler with its RSS over the same window.
   - `Threads`, `Read`, `Write`, `Page faults`, `Context switches`, `Open files`, `Metaspace`, `Young GC`, `Old GC`.
 
 ## Window and refresh behavior
