@@ -148,6 +148,7 @@ internal fun DaemonitorContent(
                         state = hosts,
                         onSelect = service::selectHost,
                         onAddAlias = service::addSshAlias,
+                        onRemoveAlias = service::removeSshAlias,
                     )
                 },
                 visualContent = {

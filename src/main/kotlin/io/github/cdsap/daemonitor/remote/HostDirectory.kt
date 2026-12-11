@@ -69,6 +69,15 @@ class HostDirectory(private val store: SshAliasStore) {
         _state.value = current.copy(aliases = aliases)
         return true
     }
+
+    fun removeAlias(alias: String): Boolean {
+        val current = _state.value
+        if (alias !in current.aliases) return false
+        val aliases = current.aliases - alias
+        store.save(aliases)
+        _state.value = current.copy(aliases = aliases)
+        return true
+    }
 }
 
 /** Alias names only. A null path keeps the catalog in memory for tests. */

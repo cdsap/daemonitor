@@ -11,12 +11,17 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -40,12 +45,13 @@ import io.github.cdsap.daemonitor.ui.common.Radius
 import io.github.cdsap.daemonitor.ui.common.ScreenHeader
 import io.github.cdsap.daemonitor.ui.common.Space
 
-/** Where SSH aliases are added. The Live screen selects among the ones saved here. */
+/** Where SSH aliases are managed. The Live screen selects among the ones saved here. */
 @Composable
 fun ConnectionsScreen(
     state: HostUiState,
     onSelect: (HostTarget) -> Unit,
     onAddAlias: (String) -> Unit,
+    onRemoveAlias: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var draft by rememberSaveable { mutableStateOf("") }
@@ -87,7 +93,12 @@ fun ConnectionsScreen(
                 }
                 state.aliases.forEach { alias ->
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    ConnectionRow(alias, state.target == HostTarget.Remote(alias), "connection-$alias") {
+                    ConnectionRow(
+                        alias,
+                        state.target == HostTarget.Remote(alias),
+                        "connection-$alias",
+                        onRemove = { onRemoveAlias(alias) },
+                    ) {
                         onSelect(HostTarget.Remote(alias))
                     }
                 }
@@ -128,7 +139,13 @@ fun ConnectionsScreen(
 }
 
 @Composable
-private fun ConnectionRow(label: String, selected: Boolean, tag: String, onClick: () -> Unit) {
+private fun ConnectionRow(
+    label: String,
+    selected: Boolean,
+    tag: String,
+    onRemove: (() -> Unit)? = null,
+    onClick: () -> Unit,
+) {
     val background = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent
     val color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
     Row(
@@ -143,9 +160,24 @@ private fun ConnectionRow(label: String, selected: Boolean, tag: String, onClick
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Text(label, style = MaterialTheme.typography.titleMedium, color = color)
-        if (selected) {
-            Text("Current", style = MaterialTheme.typography.labelSmall, color = color)
+        Text(label, style = MaterialTheme.typography.titleMedium, color = color, modifier = Modifier.weight(1f))
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(Space.sm),
+        ) {
+            if (selected) {
+                Text("Current", style = MaterialTheme.typography.labelSmall, color = color)
+            }
+            if (onRemove != null) {
+                IconButton(onClick = onRemove, modifier = Modifier.size(16.dp)) {
+                    Icon(
+                        Icons.Outlined.Delete,
+                        contentDescription = "Remove $label",
+                        tint = color,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
         }
     }
 }
