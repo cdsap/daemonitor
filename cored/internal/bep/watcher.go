@@ -310,6 +310,9 @@ func (w *Watcher) readFile(tf *trackedFile, budget *int64) ([]builds.Build, erro
 		return nil, nil
 	}
 	sink := w.sinkFor(tf)
+	if !sinkWithinWorkspace(sink) {
+		return nil, errors.New("BEP rc sink leaves workspace")
+	}
 	f, info, err := openSink(sink.Path)
 	if err != nil {
 		return nil, err
@@ -394,7 +397,7 @@ func applyClientAttribution(closed []builds.Build, c clientObservation) {
 	}
 }
 
-// DiscoverFromProcesses scrapes Bazel client argv for BEP file flags.
+// DiscoverFromProcesses reads Bazel client argv and bazelrc BEP file flags.
 // On Unix, ownership must be established before reading argv or cwd.
 func DiscoverFromProcesses(ctx context.Context) ([]Sink, error) {
 	pids, err := process.PidsWithContext(ctx)
@@ -421,7 +424,7 @@ func DiscoverFromProcesses(ctx context.Context) ([]Sink, error) {
 			continue
 		}
 		cwd, _ := p.CwdWithContext(ctx)
-		for _, sink := range ParseSinksFromArgv(cmdline, cwd, pid) {
+		for _, sink := range discoverSinks(cmdline, cwd, pid) {
 			if _, ok := seen[sink.Path]; ok {
 				continue
 			}

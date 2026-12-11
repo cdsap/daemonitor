@@ -31,7 +31,7 @@ Because Bazel spawns short-lived sandboxed actions (`sandbox-exec`, `linux-sandb
 
 ## Build Event Protocol (BEP) and JSON profiles
 
-- **Passive BEP discovery**: When a `bazel` / `bazelisk` client specifies `--build_event_json_file` or `--build_event_binary_file`, `daemonitor-cored` parses the BEP stream into structured `BazelBuildDetails` (`memory`, `timing`, `actions`, `workers`, `worker_pools`, `tests`, `test_totals`, `diagnostics`) stored in `bazel_build_details`.
+- **Passive BEP discovery**: When a `bazel` / `bazelisk` build client specifies `--build_event_json_file` or `--build_event_binary_file`, `daemonitor-cored` parses the BEP stream into structured `BazelBuildDetails` (`memory`, `timing`, `actions`, `workers`, `worker_pools`, `tests`, `test_totals`, `diagnostics`) stored in `bazel_build_details`. Discovery also reads unconditional applicable sections in the workspace and user `.bazelrc`, accepting `--flag=value` and `--flag value`. Relative rc paths resolve from the client working directory and must stay within the workspace. Imports, try-imports, and named rc configs are not expanded. Daemonitor only reads existing build outputs; it never enables BEP.
 - **JSON trace profiles**: `cored/internal/bazelprofile` can also ingest Bazel's default gzipped JSON trace profiles without requiring BEP flags.
 - **Incarnation-scoped build windows**: Peak/average RSS and CPU are computed per Bazel server incarnation (`ResolveBazelServerIncarnation`) without double-counting workers.
 

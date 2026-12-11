@@ -47,7 +47,7 @@ func (w *Watcher) ObserveProcess(ctx context.Context, p *process.Process, cmdlin
 		return
 	}
 	cwd, _ := p.CwdWithContext(ctx)
-	sinks := ParseSinksFromArgv(cmdline, cwd, p.Pid)
+	sinks := discoverSinks(cmdline, cwd, p.Pid)
 	if len(sinks) == 0 {
 		return
 	}

@@ -1,6 +1,7 @@
 package bep
 
 import (
+	"os"
 	posixpath "path"
 	"path/filepath"
 	"regexp"
@@ -25,12 +26,76 @@ type Sink struct {
 	ClientPID int32
 	// Cwd is the client working directory used to resolve relative paths.
 	Cwd string
+	// workspace bounds paths learned from an rc file, including at read time.
+	workspace string
 }
 
 var (
 	jsonFlag   = regexp.MustCompile(`(?:^|\s)--build_event_json_file(?:=|\s+)(?:"([^"]+)"|'([^']+)'|([^\s]+))`)
 	binaryFlag = regexp.MustCompile(`(?:^|\s)--build_event_binary_file(?:=|\s+)(?:"([^"]+)"|'([^']+)'|([^\s]+))`)
 )
+
+func discoverSinks(cmdline, cwd string, clientPID int32) []Sink {
+	if !LooksLikeBazelClient(cmdline) {
+		return nil
+	}
+	words := rcWords(cmdline)
+	if len(words) == 0 {
+		return nil
+	}
+	command := ""
+	for _, word := range words[1:] {
+		if strings.HasPrefix(word, "-") || strings.Contains(word, "=") {
+			continue
+		}
+		if commandline.ExecutableBase(word) == "bazel" || commandline.ExecutableBase(word) == "bazelisk" {
+			continue
+		}
+		command = word
+		break
+	}
+	if !isBuildCommand(command) {
+		return nil
+	}
+	argvSinks := ParseSinksFromArgv(cmdline, cwd, clientPID)
+	var sinks []Sink
+	if cwd == "" || !filepath.IsAbs(cwd) {
+		return argvSinks
+	}
+	workspace := workspaceForRC(cwd)
+	ignoreAll, workspaceRC, homeRC := false, true, true
+	for _, word := range words {
+		switch word {
+		case "--ignore_all_rc_files", "--ignore_all_rc_files=true":
+			ignoreAll = true
+		case "--noworkspace_rc", "--workspace_rc=false":
+			workspaceRC = false
+		case "--nohome_rc", "--home_rc=false":
+			homeRC = false
+		}
+	}
+	if ignoreAll {
+		return argvSinks
+	}
+	if workspaceRC {
+		sinks = append(sinks, rcSinks(filepath.Join(workspace, ".bazelrc"), command, cwd, workspace, clientPID)...)
+	}
+	if home, err := os.UserHomeDir(); homeRC && err == nil {
+		sinks = append(sinks, rcSinks(filepath.Join(home, ".bazelrc"), command, cwd, workspace, clientPID)...)
+	}
+	// Bazel reads the home rc after the workspace rc; argv overrides both.
+	sinks = append(sinks, argvSinks...)
+	var effective []Sink
+	for _, format := range []Format{FormatJSON, FormatBinary} {
+		for i := len(sinks) - 1; i >= 0; i-- {
+			if sinks[i].Format == format {
+				effective = append(effective, sinks[i])
+				break
+			}
+		}
+	}
+	return effective
+}
 
 // LooksLikeBazelClient reports whether cmdline is a bazel/bazelisk client
 // invocation (not A-server.jar). Used to bound argv scraping.
