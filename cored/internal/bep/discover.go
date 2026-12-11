@@ -3,6 +3,7 @@ package bep
 import (
 	posixpath "path"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/cdsap/daemonitor/cored/internal/commandline"
@@ -27,8 +28,8 @@ type Sink struct {
 }
 
 var (
-	jsonFlag   = commandline.QuotedFlag("--build_event_json_file")
-	binaryFlag = commandline.QuotedFlag("--build_event_binary_file")
+	jsonFlag   = regexp.MustCompile(`(?:^|\s)--build_event_json_file(?:=|\s+)(?:"([^"]+)"|'([^']+)'|([^\s]+))`)
+	binaryFlag = regexp.MustCompile(`(?:^|\s)--build_event_binary_file(?:=|\s+)(?:"([^"]+)"|'([^']+)'|([^\s]+))`)
 )
 
 // LooksLikeBazelClient reports whether cmdline is a bazel/bazelisk client
@@ -45,12 +46,15 @@ func LooksLikeBazelClient(cmdline string) bool {
 	// Only env assignments may precede the client executable. A Bazel token
 	// in another program's arguments is not evidence of a Bazel client.
 	if commandline.ExecutableBase(fields[0]) == "env" {
+		cmdline = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(cmdline), fields[0]))
 		fields = fields[1:]
 		for len(fields) > 0 && strings.Contains(fields[0], "=") && !strings.HasPrefix(fields[0], "-") {
+			cmdline = strings.TrimSpace(strings.TrimPrefix(cmdline, fields[0]))
 			fields = fields[1:]
 		}
 	}
-	return len(fields) > 0 && (commandline.ExecutableBase(fields[0]) == "bazel" || commandline.ExecutableBase(fields[0]) == "bazelisk")
+	executable := commandline.CommandExecutable(cmdline)
+	return executable == "bazel" || executable == "bazelisk"
 }
 
 // ParseSinksFromArgv extracts BEP file sinks from a client command line.
