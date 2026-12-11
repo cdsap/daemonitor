@@ -217,6 +217,12 @@ class WatcherService(
         hostDirectory.addAlias(raw)
     }
 
+    fun removeSshAlias(alias: String) {
+        if (hostDirectory.removeAlias(alias) && hostDirectory.state.value.target == HostTarget.Remote(alias)) {
+            selectHost(HostTarget.ThisMachine)
+        }
+    }
+
     fun selectHost(target: HostTarget) {
         val generation = hostDirectory.select(target)
         val previous = remoteExchange

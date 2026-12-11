@@ -801,11 +801,61 @@ class WatcherServiceTest {
         check("storage", pinned, """{"host_id":"host-a","core_instance_id":"core-1","storage_id":"store-2","process_sampled_at_ms":4102444800000}""", reconnect)
     }
 
+    @Test
+    fun `removing another alias preserves ssh and removing the current alias returns Live to local`(@TempDir tmp: Path) = runTest {
+        val database = WatcherDatabase.inMemory()
+        val frames = GateFrames("unused")
+        var closes = 0
+        var opens = 0
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val service = remoteDesktop(database, tmp, dispatcher, "remove.properties", listOf(sampleProcess(42, 100))) {
+            opens++
+            object : FrameExchange {
+                override fun get(path: String) = frames.get(path)
+                override fun close() { closes++ }
+            }
+        }
+        try {
+            service.start(backgroundScope)
+            service.addSshAlias("lab")
+            service.addSshAlias("other")
+            service.selectHost(HostTarget.Remote("lab"))
+            runCurrent()
+            val selected = service.hostDirectory.state.value
+            assertEquals(HostPhase.Ready, selected.phase)
+            assertEquals(listOf(7L), service.liveViewModel.state.value.processes.map { it.pid })
+
+            service.removeSshAlias("other")
+            assertEquals(listOf("lab"), service.hostDirectory.state.value.aliases)
+            assertEquals(selected.copy(aliases = listOf("lab")), service.hostDirectory.state.value)
+            assertEquals(0, closes)
+            advanceTimeBy(2_000)
+            runCurrent()
+            assertEquals(1, opens)
+            assertEquals(listOf(7L), service.liveViewModel.state.value.processes.map { it.pid })
+
+            service.removeSshAlias("lab")
+            runCurrent()
+            assertEquals(HostTarget.ThisMachine, service.hostDirectory.state.value.target)
+            assertEquals(HostPhase.Ready, service.hostDirectory.state.value.phase)
+            assertEquals(emptyList(), service.hostDirectory.state.value.aliases)
+            assertTrue(service.hostDirectory.state.value.generation > selected.generation)
+            assertTrue(closes > 0)
+            assertTrue(service.liveViewModel.state.value.processes.isEmpty())
+            service.pollSafely()
+            assertEquals(listOf(42L), service.liveViewModel.state.value.processes.map { it.pid })
+        } finally {
+            service.stop()
+            database.close()
+        }
+    }
+
     private fun remoteDesktop(
         database: WatcherDatabase,
         tmp: Path,
         dispatcher: CoroutineDispatcher,
         settingsName: String,
+        localProcesses: List<GradleProcess> = emptyList(),
         frames: (String) -> FrameExchange,
     ) = WatcherService.forTests(
         runtime = WatcherRuntime(
@@ -821,7 +871,7 @@ class WatcherServiceTest {
         retentionRepository = database,
         settingsRepository = SettingsStore(tmp.resolve(settingsName)),
         clock = { 1_800_000L },
-        pollAction = { PollMonitoring.PollResult(emptyList(), emptyList(), buildsChanged = false) },
+        pollAction = { PollMonitoring.PollResult(localProcesses, emptyList(), buildsChanged = false) },
         mcpServerFactory = { DaemonitorMcpServer(DefaultDaemonitorQueryService(database, database, ProcessSource { emptyList() })) },
         uiDispatcher = dispatcher,
         ioDispatcher = dispatcher,
