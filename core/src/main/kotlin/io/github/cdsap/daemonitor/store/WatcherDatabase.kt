@@ -8,7 +8,7 @@ import io.github.cdsap.daemonitor.application.BazelBuildDetailsQuery
 import io.github.cdsap.daemonitor.application.BazelBuildDetailsRecord
 import io.github.cdsap.daemonitor.application.BuildHistoryEntry
 import io.github.cdsap.daemonitor.application.HistoryEntry
-import io.github.cdsap.daemonitor.application.HistoryRepository
+import io.github.cdsap.daemonitor.application.HistoryQuery
 import io.github.cdsap.daemonitor.application.ObservationProcessSummary
 import io.github.cdsap.daemonitor.application.ObservationSessionHistoryEntry
 import io.github.cdsap.daemonitor.application.ProcessSampleQuery
@@ -79,7 +79,7 @@ class WatcherDatabase private constructor(
     ProcessSampleQuery,
     RetainedProcessSampleRepository,
     RetentionRepository,
-    HistoryRepository,
+    HistoryQuery,
     BuildSampleProvider {
 
     override fun close() {
