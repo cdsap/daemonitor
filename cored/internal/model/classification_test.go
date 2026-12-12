@@ -20,6 +20,7 @@ func TestFallbackClassificationIsConservative(t *testing.T) {
 		{"BAZEL_SERVER", BuildSystemBazel, RuntimeJVM, ToolchainUnknown},
 		{"BAZEL_WORKER", BuildSystemBazel, RuntimeUnknown, ToolchainUnknown},
 		{"BAZEL_TEST", BuildSystemBazel, RuntimeUnknown, ToolchainUnknown},
+		{"BAZEL_ACTION", BuildSystemBazel, RuntimeNative, ToolchainUnknown},
 		{"XCODE_BUILD", BuildSystemXcode, RuntimeNative, ToolchainUnknown},
 		{"XCODE_BUILD_SERVICE", BuildSystemXcode, RuntimeNative, ToolchainUnknown},
 		{"XCODE_COMPILER", BuildSystemXcode, RuntimeNative, ToolchainUnknown},

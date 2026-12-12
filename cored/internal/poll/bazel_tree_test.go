@@ -162,3 +162,11 @@ func TestBazelActionsCountSandboxesRatherThanCompilerChildren(t *testing.T) {
 		t.Fatalf("actions=%d want 2", out[0].ActiveSandboxedActionCount)
 	}
 }
+
+func TestBazelNativeActionEligibility(t *testing.T) {
+	for _, cmd := range []string{"gcc -c a.c", "g++ -c a.cc", "cc1plus a.cc", "collect2 a.o", "ld.gold a.o", "ld.lld a.o"} {
+		if !isBazelCompiler(cmd) {
+			t.Errorf("native compiler/linker not recognized: %s", cmd)
+		}
+	}
+}

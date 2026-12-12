@@ -273,7 +273,7 @@ object GradleProcessClassifier {
             ownership.hasXcodeAncestor -> return BuildSystem.XCODE
         }
         return when (type) {
-            ProcessType.BAZEL_SERVER, ProcessType.BAZEL_WORKER, ProcessType.BAZEL_TEST -> BuildSystem.BAZEL
+            ProcessType.BAZEL_SERVER, ProcessType.BAZEL_WORKER, ProcessType.BAZEL_TEST, ProcessType.BAZEL_ACTION -> BuildSystem.BAZEL
             ProcessType.KOTLIN_TOOLCHAIN -> BuildSystem.AMPER
             ProcessType.GRADLE_DAEMON,
             ProcessType.GRADLE_WRAPPER,
@@ -328,6 +328,7 @@ object GradleProcessClassifier {
             ProcessType.XCODE_BUILD_SERVICE,
             ProcessType.XCODE_COMPILER,
             ProcessType.XCODE_TOOL,
+            ProcessType.BAZEL_ACTION,
             -> ProcessRuntime.NATIVE
             ProcessType.BAZEL_WORKER, ProcessType.BAZEL_TEST -> when {
                 BAZEL_TEST_SETUP.containsMatchIn(commandLine) || isKnownNativeToolExecutable(cmdBase) ->

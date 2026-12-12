@@ -51,6 +51,7 @@ fun ProcessTypeIcon(type: ProcessType, modifier: Modifier = Modifier, size: Dp =
         ProcessType.BAZEL_SERVER -> Emoji("🧱", size, tagged)
         ProcessType.BAZEL_TEST -> Emoji("🧪", size, tagged)
         ProcessType.BAZEL_WORKER -> Emoji("⚙️", size, tagged)
+        ProcessType.BAZEL_ACTION -> Emoji("🔧", size, tagged)
         ProcessType.TEST_WORKER -> Emoji("🧪", size, tagged)
         ProcessType.GRADLE_WORKER -> Emoji("⚙️", size, tagged)
         ProcessType.UNKNOWN_GRADLE_WORKER -> Emoji("⚙️", size, tagged)
