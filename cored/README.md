@@ -92,6 +92,9 @@ runs on Linux and macOS; Windows relies on the Go IPC integration test (Git Bash
 breaks the shell/JDK smoke there). The **Package standalone CLI** job also runs the packaging
 shared-DB E2E and asserts `daemonitor-cored` is inside the CLI zip.
 
+For headless Bazel phase/RSS alignment, see the
+[supported history query and join contract](../docs/daemon-history-correlation.md#bazel-phases-and-sampled-rss-headless-api).
+
 ## API sketch
 
 Effective JVM flags use a separate per-incarnation metadata document. See

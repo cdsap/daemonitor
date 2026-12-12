@@ -2,9 +2,11 @@ package bazelprofile
 
 import (
 	"compress/gzip"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"testing/synctest"
@@ -439,4 +441,57 @@ func TestWatcherRecoversFromTruncatedProfileAndLateCompletion(t *testing.T) {
 			t.Fatalf("late outcome=%+v", got)
 		}
 	})
+}
+
+// Assert the JSON contract so retained summaries cannot silently lose timing.
+func TestPhaseIntervalHistoryContract(t *testing.T) {
+	for _, tc := range []struct {
+		name, body string
+		want       []map[string]any
+	}{
+		{"complete events with launch offset", trace, []map[string]any{
+			{"name": "Launch Blaze", "start_time_ms": float64(1795395599900), "end_time_ms": float64(1795395600000)},
+			{"name": "Loading", "start_time_ms": float64(1795395600000), "end_time_ms": float64(1795395601000)},
+			{"name": "Analysis", "start_time_ms": float64(1795395601000), "end_time_ms": float64(1795395603000)},
+			{"name": "Execution", "start_time_ms": float64(1795395603000), "end_time_ms": float64(1795395606000)},
+		}},
+		{"instant markers sorted and combined label retained", `{"otherData":{"build_id":"instant","profile_start_ts":10000},"traceEvents":[
+   {"cat":"build phase marker","name":"Execution","ph":"i","ts":2000000},
+   {"cat":"build phase marker","name":"Load and analyze packages","ph":"i","ts":0},
+   {"cat":"build phase marker","name":"Complete build","ph":"i","ts":3000000}]}`, []map[string]any{
+			{"name": "Load and analyze packages", "start_time_ms": float64(10000), "end_time_ms": float64(12000)},
+			{"name": "Execution", "start_time_ms": float64(12000), "end_time_ms": float64(13000)},
+			{"name": "Complete build", "start_time_ms": float64(13000), "end_time_ms": float64(13000)},
+		}},
+
+		{"repeated names and submillisecond offsets", `{"otherData":{"build_id":"repeated","profile_start_ts":10000},"traceEvents":[
+   {"cat":"build phase marker","name":"Execution","ph":"X","ts":2000,"dur":1000},
+   {"cat":"build phase marker","name":"Load packages","ph":"X","ts":-500,"dur":500},
+   {"cat":"build phase marker","name":"Execution","ph":"X","ts":0,"dur":1000}]}`, []map[string]any{
+			{"name": "Loading", "start_time_ms": float64(9999), "end_time_ms": float64(10000)},
+			{"name": "Execution", "start_time_ms": float64(10000), "end_time_ms": float64(10001)},
+			{"name": "Execution", "start_time_ms": float64(10002), "end_time_ms": float64(10003)},
+		}},
+		{"no markers", `{"otherData":{"build_id":"no-markers","profile_start_ts":10000},"traceEvents":[{"cat":"action","ph":"X","ts":0,"dur":1000000}]}`, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			b, err := parse([]byte(tc.body))
+			if err != nil {
+				t.Fatal(err)
+			}
+			data, err := json.Marshal(b.BazelProfile)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got struct {
+				Intervals []map[string]any `json:"phase_intervals"`
+			}
+			if err := json.Unmarshal(data, &got); err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(got.Intervals, tc.want) {
+				t.Fatalf("intervals=%v want=%v", got.Intervals, tc.want)
+			}
+		})
+	}
 }
