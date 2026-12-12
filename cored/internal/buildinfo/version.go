@@ -2,4 +2,4 @@
 package buildinfo
 
 // Version is overridden by release builds with Go's -ldflags -X option.
-var Version = "1.4.1"
+var Version = "1.5.0"
