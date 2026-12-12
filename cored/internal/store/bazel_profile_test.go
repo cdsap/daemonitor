@@ -19,7 +19,7 @@ func TestBazelProfileMergeBothOrders(t *testing.T) {
 			end := int64(4000)
 			duration := 3.0
 			cmd := "bazel build"
-			profile := builds.Build{BuildID: "shared", DaemonPID: 42, StartTimeMs: 900, Tool: builds.ToolBazel, InferredSource: builds.SourceProfile, FinalStatus: builds.StatusCompletedNoOutcome, BazelProfile: &builds.BazelProfile{BazelVersion: "8.0", PhaseSeconds: map[string]float64{"Execution": 2}}}
+			profile := builds.Build{BuildID: "shared", DaemonPID: 42, StartTimeMs: 900, Tool: builds.ToolBazel, InferredSource: builds.SourceProfile, FinalStatus: builds.StatusCompletedNoOutcome, BazelProfile: &builds.BazelProfile{BazelVersion: "8.0", PhaseSeconds: map[string]float64{"Execution": 2}, PhaseIntervals: []builds.BazelPhaseInterval{{Name: "Execution", StartTimeMs: 2000, EndTimeMs: 4000}}}}
 			bep := builds.Build{BuildID: "shared", DaemonPID: 42, CommandLine: &cmd, ProjectPath: "/ws", StartTimeMs: 1000, EndTimeMs: &end, DurationSeconds: &duration, Tool: builds.ToolBazel, InferredSource: builds.SourceBEP, FinalStatus: builds.StatusFailed}
 			input := []builds.Build{profile, bep, profile}
 			if !profileFirst {
@@ -43,6 +43,10 @@ func TestBazelProfileMergeBothOrders(t *testing.T) {
 			b := rows[0]
 			if b.DaemonPID != 42 || b.InferredSource != builds.SourceBEP || b.FinalStatus != builds.StatusFailed || b.CommandLine == nil || *b.CommandLine != cmd || b.StartTimeMs != 1000 || b.ProjectPath != "/ws" || b.DurationSeconds == nil || *b.DurationSeconds != 3 || b.BazelProfile == nil || b.BazelProfile.PhaseSeconds["Execution"] != 2 {
 				t.Fatalf("merged=%+v", b)
+			}
+			intervals := b.BazelProfile.PhaseIntervals
+			if len(intervals) != 1 || intervals[0].Name != "Execution" || intervals[0].StartTimeMs != 2000 || intervals[0].EndTimeMs != 4000 {
+				t.Fatalf("merged intervals=%+v", intervals)
 			}
 		})
 	}

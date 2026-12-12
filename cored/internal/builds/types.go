@@ -70,10 +70,19 @@ type Sample struct {
 // Counter keys combine the trace series name and argument; units remain those
 // supplied by Bazel, rather than being guessed or coerced to process metrics.
 type BazelProfile struct {
-	BazelVersion           string             `json:"bazel_version,omitempty"`
-	Date                   string             `json:"date"`
-	PhaseSeconds           map[string]float64 `json:"phase_seconds"`
-	CriticalPathSeconds    float64            `json:"critical_path_seconds"`
-	CriticalPathComponents int                `json:"critical_path_components"`
-	PeakCounters           map[string]float64 `json:"peak_counters"`
+	BazelVersion           string               `json:"bazel_version,omitempty"`
+	Date                   string               `json:"date"`
+	PhaseSeconds           map[string]float64   `json:"phase_seconds"`
+	PhaseIntervals         []BazelPhaseInterval `json:"phase_intervals,omitempty"`
+	CriticalPathSeconds    float64              `json:"critical_path_seconds"`
+	CriticalPathComponents int                  `json:"critical_path_components"`
+	PeakCounters           map[string]float64   `json:"peak_counters"`
+}
+
+// BazelPhaseInterval is trace timing context in Unix milliseconds, independent
+// of sampled RSS. Intervals are half-open; a zero-length interval is a marker.
+type BazelPhaseInterval struct {
+	Name        string `json:"name"`
+	StartTimeMs int64  `json:"start_time_ms"`
+	EndTimeMs   int64  `json:"end_time_ms"`
 }
