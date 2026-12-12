@@ -432,9 +432,12 @@ jobs:
           if gh release view "$TAG_NAME" >/dev/null 2>&1; then
             exit 0
           fi
-          gh release create "$TAG_NAME" \
-            --title "$TAG_NAME" \
-            --notes "Daemonitor ${TAG_NAME}"
+          notes_file="docs/release/${TAG_NAME#v}-notes.md"
+          notes_args=(--notes "Daemonitor ${TAG_NAME}")
+          if [[ -f "$notes_file" ]]; then
+            notes_args=(--notes-file "$notes_file")
+          fi
+          gh release create "$TAG_NAME" --title "$TAG_NAME" "${notes_args[@]}"
 
       - name: Upload assets and metadata to GitHub release
         env:

@@ -10,9 +10,9 @@ plugins {
 }
 
 group = "io.github.cdsap.daemonitor"
-version = "1.4.1"
+version = "1.5.0"
 
-val nativePackageVersion = "1.4.1"
+val nativePackageVersion = "1.5.0"
 val nativeVersionLdflags =
     "-s -w -X github.com/cdsap/daemonitor/cored/internal/buildinfo.Version=$nativePackageVersion"
 
