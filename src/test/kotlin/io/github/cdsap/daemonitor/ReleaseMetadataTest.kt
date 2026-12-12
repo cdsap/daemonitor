@@ -92,7 +92,7 @@ class ReleaseMetadataTest {
         assertTrue(workflow.contains("release-metadata/checksums.txt"), workflow)
         assertTrue(workflow.contains("update_ext: zip"), workflow)
         assertTrue(workflow.contains("update_ext: tar.gz"), workflow)
-        assertTrue(workflow.contains("listing=\$(unzip -l"), workflow)
+        assertTrue(workflow.contains("listing=\$(jar tf"), workflow)
         assertTrue(workflow.contains("sed 's#\\\\#/#g'"), workflow)
         val metadataIndex = workflow.indexOf("name: Generate release metadata")
         val createReleaseIndex = workflow.indexOf("name: Create or update release")
