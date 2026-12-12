@@ -1,6 +1,10 @@
 package classification
 
-import "regexp"
+import (
+	"regexp"
+
+	"github.com/cdsap/daemonitor/cored/internal/commandline"
+)
 
 var (
 	gradleDaemon       = regexp.MustCompile(`org\.gradle\.launcher\.daemon\.bootstrap\.GradleDaemon|GradleDaemon`)
@@ -82,6 +86,30 @@ func PromoteBazelNativeTest(commandLine, parentKind string) string {
 		return "BAZEL_TEST"
 	}
 	return ""
+}
+
+// PromoteBazelNativeAction requires a validated Bazel owner at the call site.
+// Known native tools also run without sandboxes. Arbitrary action executables
+// require a sandbox ancestor; wrapper spines remain hidden rollup samples.
+func PromoteBazelNativeAction(commandLine string, sandboxed bool) string {
+	base := commandline.CommandExecutable(commandLine)
+	if base == "" || isWrapperExecutable(base) || isJVMExecutable(base) {
+		return ""
+	}
+	if sandboxed || IsBazelCompiler(commandLine) {
+		return "BAZEL_ACTION"
+	}
+	return ""
+}
+
+// IsBazelCompiler matches executable names, never compiler names in arguments.
+func IsBazelCompiler(commandLine string) bool {
+	switch commandline.CommandExecutable(commandLine) {
+	case "clang", "clang++", "gcc", "g++", "cc", "c++", "cc1", "cc1plus", "collect2",
+		"swiftc", "javac", "kotlinc", "rustc", "ld", "ld.gold", "ld.lld":
+		return true
+	}
+	return false
 }
 
 func isBazelWorker(commandLine string) bool {

@@ -46,6 +46,7 @@ enum class BuildSystem {
             ProcessType.BAZEL_SERVER,
             ProcessType.BAZEL_TEST,
             ProcessType.BAZEL_WORKER,
+            ProcessType.BAZEL_ACTION,
             -> BAZEL
             ProcessType.XCODE_BUILD,
             ProcessType.XCODE_BUILD_SERVICE,
@@ -95,6 +96,7 @@ enum class ProcessRuntime {
             ProcessType.UNKNOWN_GRADLE_WORKER,
             ProcessType.JAVA_GRADLE_RELATED,
             -> JVM
+            ProcessType.BAZEL_ACTION,
             ProcessType.XCODE_BUILD,
             ProcessType.XCODE_BUILD_SERVICE,
             ProcessType.XCODE_COMPILER,

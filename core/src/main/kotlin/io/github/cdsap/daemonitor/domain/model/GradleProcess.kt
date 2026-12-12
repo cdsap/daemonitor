@@ -17,6 +17,8 @@ enum class ProcessType {
     BAZEL_TEST,
     /** Bazel persistent worker (`--persistent_worker`, e.g. JavaBuilder / Kotlin / Swift). */
     BAZEL_WORKER,
+    /** Native tool owned by a Bazel server, including sandboxed action executables. */
+    BAZEL_ACTION,
     TEST_WORKER,
     GRADLE_WORKER,
     UNKNOWN_GRADLE_WORKER,

@@ -167,7 +167,7 @@ func FallbackBuildSystem(processType string) BuildSystem {
 	switch processType {
 	case "GRADLE_DAEMON", "GRADLE_WRAPPER", "TEST_WORKER", "GRADLE_WORKER", "UNKNOWN_GRADLE_WORKER", "JAVA_GRADLE_RELATED":
 		return BuildSystemGradle
-	case "BAZEL_SERVER", "BAZEL_TEST", "BAZEL_WORKER":
+	case "BAZEL_SERVER", "BAZEL_TEST", "BAZEL_WORKER", "BAZEL_ACTION":
 		return BuildSystemBazel
 	case "XCODE_BUILD", "XCODE_BUILD_SERVICE", "XCODE_COMPILER", "XCODE_TOOL":
 		return BuildSystemXcode
@@ -187,7 +187,7 @@ func FallbackRuntime(processType string) ProcessRuntime {
 	case "GRADLE_DAEMON", "KOTLIN_DAEMON", "KOTLIN_TOOLCHAIN", "BAZEL_SERVER",
 		"TEST_WORKER", "GRADLE_WORKER", "UNKNOWN_GRADLE_WORKER", "JAVA_GRADLE_RELATED":
 		return RuntimeJVM
-	case "XCODE_BUILD", "XCODE_BUILD_SERVICE", "XCODE_COMPILER", "XCODE_TOOL":
+	case "BAZEL_ACTION", "XCODE_BUILD", "XCODE_BUILD_SERVICE", "XCODE_COMPILER", "XCODE_TOOL":
 		return RuntimeNative
 	default:
 		return RuntimeUnknown
