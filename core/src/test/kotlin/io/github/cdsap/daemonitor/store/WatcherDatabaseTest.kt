@@ -2,9 +2,9 @@ package io.github.cdsap.daemonitor.store
 
 import app.cash.sqldelight.driver.jdbc.sqlite.JdbcSqliteDriver
 import io.github.cdsap.daemonitor.application.BuildHistoryReader
+import io.github.cdsap.daemonitor.application.HistoryQuery
 import io.github.cdsap.daemonitor.application.ProcessSampleQuery
 import io.github.cdsap.daemonitor.domain.BuildSample
-import io.github.cdsap.daemonitor.persistence.HistoryRepository
 import io.github.cdsap.daemonitor.domain.model.Build
 import io.github.cdsap.daemonitor.domain.model.FinalStatus
 import io.github.cdsap.daemonitor.domain.model.GradleProcess
@@ -824,7 +824,9 @@ class WatcherDatabaseTest {
         seedCoredObservation(path)
 
         WatcherDatabase.open(path).use { database ->
-            val history = (database as HistoryRepository).searchHistory("", limit = 10)
+            val historyQuery: HistoryQuery = database
+            val history = historyQuery.searchHistory("", limit = 10)
+            assertEquals(history, historyQuery.searchHistory(""))
             assertEquals(listOf("build-1", "session-1"), history.map {
                 when (it) {
                     is io.github.cdsap.daemonitor.application.ObservationSessionHistoryEntry -> it.name
