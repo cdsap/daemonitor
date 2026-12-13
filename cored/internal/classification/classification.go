@@ -64,7 +64,7 @@ func ClassifyBuildSystem(kind, commandLine string, owner OwnershipInfo) model.Bu
 	}
 
 	switch kind {
-	case "BAZEL_SERVER", "BAZEL_WORKER", "BAZEL_TEST":
+	case "BAZEL_SERVER", "BAZEL_WORKER", "BAZEL_TEST", "BAZEL_ACTION":
 		return model.BuildSystemBazel
 	case "KOTLIN_TOOLCHAIN":
 		return model.BuildSystemAmper
@@ -123,7 +123,7 @@ func ClassifyRuntime(kind, commandLine, executable string) model.ProcessRuntime 
 	case "GRADLE_DAEMON", "KOTLIN_DAEMON", "KOTLIN_TOOLCHAIN", "BAZEL_SERVER",
 		"TEST_WORKER", "GRADLE_WORKER", "UNKNOWN_GRADLE_WORKER", "JAVA_GRADLE_RELATED":
 		return model.RuntimeJVM
-	case TypeXcodeBuild, TypeXcodeBuildService, TypeXcodeCompiler, TypeXcodeTool:
+	case "BAZEL_ACTION", TypeXcodeBuild, TypeXcodeBuildService, TypeXcodeCompiler, TypeXcodeTool:
 		return model.RuntimeNative
 	case "BAZEL_WORKER", "BAZEL_TEST":
 		if bazelTestSetup.MatchString(commandLine) || isKnownNativeToolExecutable(cmdBase) {
@@ -165,7 +165,7 @@ func ClassifyToolchain(kind, commandLine, executable string) model.Toolchain {
 		return model.ToolchainSwift
 	case "clang", "clang++", "clang-stat-cache":
 		return model.ToolchainClang
-	case "g++", "c++", "cc1plus":
+	case "gcc", "g++", "cc", "c++", "cc1", "cc1plus", "collect2":
 		return model.ToolchainCPP
 	case "rustc", "cargo":
 		return model.ToolchainRust
@@ -180,7 +180,7 @@ func ClassifyToolchain(kind, commandLine, executable string) model.Toolchain {
 		return model.ToolchainSwift
 	case "clang", "clang++", "clang-stat-cache":
 		return model.ToolchainClang
-	case "g++", "c++", "cc1plus":
+	case "gcc", "g++", "cc", "c++", "cc1", "cc1plus", "collect2":
 		return model.ToolchainCPP
 	case "rustc", "cargo":
 		return model.ToolchainRust
@@ -214,7 +214,7 @@ func ClassifyToolchain(kind, commandLine, executable string) model.Toolchain {
 // to disambiguate runtime or telemetry eligibility for kind.
 func NeedsExecutableForClassification(kind string) bool {
 	switch kind {
-	case "BAZEL_WORKER", "BAZEL_TEST", "GRADLE_WRAPPER":
+	case "BAZEL_WORKER", "BAZEL_TEST", "BAZEL_ACTION", "GRADLE_WRAPPER":
 		return true
 	default:
 		return false

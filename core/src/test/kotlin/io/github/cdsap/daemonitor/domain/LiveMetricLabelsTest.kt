@@ -85,6 +85,7 @@ class LiveMetricLabelsTest {
             ProcessType.XCODE_BUILD_SERVICE to "native Xcode build services",
             ProcessType.XCODE_COMPILER to "native Xcode compilers",
             ProcessType.XCODE_TOOL to "native Xcode tools",
+            ProcessType.BAZEL_ACTION to "native Bazel actions",
         )
         ProcessType.entries.forEach { type ->
             val expected = unprobed[type]?.let { "unavailable (not probed for $it)" } ?: "unavailable"

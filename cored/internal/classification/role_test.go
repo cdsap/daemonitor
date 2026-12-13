@@ -231,3 +231,25 @@ func TestShouldProbeLiveHeap(t *testing.T) {
 		}
 	}
 }
+
+func TestPromoteBazelNativeAction(t *testing.T) {
+	for _, tc := range []struct {
+		cmd     string
+		sandbox bool
+		want    string
+	}{
+		{"g++ -c hello.cc", false, "BAZEL_ACTION"},
+		{"/usr/bin/clang++ -c hello.cc", false, "BAZEL_ACTION"},
+		{"/sandbox/execroot/ws/bazel-out/bin/long_action", true, "BAZEL_ACTION"},
+		{"/sandbox/execroot/ws/bazel-out/bin/long_action", false, ""},
+		{"/bin/sh -c g++ hello.cc", true, ""},
+		{"linux-sandbox -- g++ hello.cc", true, ""},
+		{"process-wrapper -- g++ hello.cc", true, ""},
+		{"java Main", true, ""},
+		{"", true, ""},
+	} {
+		if got := classification.PromoteBazelNativeAction(tc.cmd, tc.sandbox); got != tc.want {
+			t.Errorf("%q sandbox=%v: got %q want %q", tc.cmd, tc.sandbox, got, tc.want)
+		}
+	}
+}

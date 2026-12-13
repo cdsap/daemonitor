@@ -236,6 +236,9 @@ func (c *Collector) Snapshot(ctx context.Context) (model.Snapshot, error) {
 		}
 		if kind == "" && owner != 0 {
 			kind = classification.PromoteBazelNativeTest(cmdline, bazelTestAncestor(pid, nodes))
+			if kind == "" {
+				kind = classification.PromoteBazelNativeAction(cmdline, bazelSandboxAction(pid, nodes) != 0)
+			}
 		}
 		hasXcodeAncestor := false
 		if owner == 0 {

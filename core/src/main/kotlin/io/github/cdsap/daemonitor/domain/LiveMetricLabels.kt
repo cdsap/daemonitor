@@ -84,6 +84,7 @@ object LiveMetricLabels {
         ProcessType.XCODE_BUILD_SERVICE -> "native Xcode build services"
         ProcessType.XCODE_COMPILER -> "native Xcode compilers"
         ProcessType.XCODE_TOOL -> "native Xcode tools"
+        ProcessType.BAZEL_ACTION -> "native Bazel actions"
         else -> "non-daemon JVMs"
     }
 }

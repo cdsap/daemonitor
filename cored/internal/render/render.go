@@ -569,6 +569,8 @@ func TypeDisplay(t string) string {
 		return "Bazel test"
 	case "BAZEL_WORKER":
 		return "Bazel worker"
+	case "BAZEL_ACTION":
+		return "Bazel action"
 	case "GRADLE_WRAPPER":
 		return "Gradle wrapper"
 	case "KOTLIN_DAEMON":

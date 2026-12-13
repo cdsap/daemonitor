@@ -10,6 +10,7 @@ This page lists every process type identifier emitted by `daemonitor-cored` (`co
 | `BAZEL_SERVER` | Bazel server | Bazel | JVM | `A-server.jar` + (`--product_name=Bazel` or `--output_base=`) | Yes (owner) | Yes (embedded JDK) |
 | `BAZEL_WORKER` | Bazel worker (`Java`/`Kotlin`/`Swift worker`) | Bazel | JVM / Native / Unknown | `--persistent_worker` + `JavaBuilder_deploy.jar`, `rules_kotlin`, `rules_swift`, `io.bazel.`, `_bazel_`, `rules_java` | No | If `JVM` |
 | `BAZEL_TEST` | Bazel test | Bazel | JVM / Native / Unknown | `BazelTestRunner`, `-Dbazel.test_suite=`, `test-setup.sh`, or promoted native test leaf (`.runfiles` + sandbox) | No | If `JVM` |
+| `BAZEL_ACTION` | Bazel action | Bazel | Native | Known compiler or linker under a Bazel server, or a native executable under a Bazel sandbox, excluding wrappers | No | No |
 | `KOTLIN_DAEMON` | Kotlin daemon | Gradle / Bazel / Amper / Unknown | JVM | `org.jetbrains.kotlin.daemon` or `KotlinCompileDaemon` | No | Yes |
 | `KOTLIN_TOOLCHAIN` | Kotlin Toolchain | Kotlin Toolchain / Amper | JVM | `org.jetbrains.amper.cli.MainKt` | No | Yes |
 | `TEST_WORKER` | Gradle test worker | Gradle | JVM | `GradleWorkerMain` + `Gradle Test Executor` | No | Yes |

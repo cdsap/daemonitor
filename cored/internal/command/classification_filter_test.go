@@ -104,3 +104,43 @@ func TestParseArgsAndFilterByBuildSystemRuntimeToolchain(t *testing.T) {
 		}
 	}
 }
+
+func TestNativeBazelActionSnapshotContract(t *testing.T) {
+	opts, err := ParseArgs([]string{"ps", "--build-system", "bazel", "--runtime", "native", "--json"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rss := int64(32 * 1024 * 1024)
+	for _, resident := range []*int64{&rss, nil} {
+		row := model.Process{PID: 13, ParentPID: 12, OwnerPID: 10, OwnerStartTimeMs: 100, StartTimeMs: 130, Type: "BAZEL_ACTION", ResidentBytes: resident}
+		if resident != nil {
+			row.RSSMemoryMB = *resident / (1024 * 1024)
+		}
+		snapshot := model.Snapshot{Processes: filterProcesses([]model.Process{row}, opts)}
+		var output bytes.Buffer
+		if err := writeProcesses(&output, snapshot, opts.Output, false); err != nil {
+			t.Fatal(err)
+		}
+		var decoded struct {
+			Processes []map[string]any `json:"processes"`
+		}
+		if err := json.Unmarshal(output.Bytes(), &decoded); err != nil {
+			t.Fatal(err)
+		}
+		if len(decoded.Processes) != 1 {
+			t.Fatalf("action filtered out: %s", output.String())
+		}
+		got := decoded.Processes[0]
+		if got["type"] != "BAZEL_ACTION" || got["owner_pid"] != float64(10) || got["owner_start_time_ms"] != float64(100) || got["parent_pid"] != float64(12) {
+			t.Fatalf("lost action identity: %v", got)
+		}
+		if resident == nil {
+			value, present := got["resident_bytes"]
+			if !present || value != nil || got["rss_memory_mb"] != float64(0) {
+				t.Fatalf("lost unavailable RSS: %v", got)
+			}
+		} else if got["resident_bytes"] != float64(rss) || got["rss_memory_mb"] != float64(32) {
+			t.Fatalf("lost RSS: %v", got)
+		}
+	}
+}

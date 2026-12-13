@@ -10,6 +10,24 @@ import kotlin.test.assertEquals
 class GoCoreSnapshotParserClassificationTest {
 
     @Test
+    fun retainsNativeBazelActionRows() {
+        val parsed = GoCoreSnapshotParser.parseProcesses(
+            """{"sampled_at_ms": 1000, "processes": [
+                {"pid": 42, "parent_pid": 41, "owner_pid": 10, "owner_start_time_ms": 100,
+                 "type": "BAZEL_ACTION", "command_line": "g++ -c hello.cc",
+                 "rss_memory_mb": 32, "resident_bytes": 33554432, "start_time_ms": 200, "status": "R"}
+            ]}""",
+        )
+        assertEquals(1, parsed.size)
+        assertEquals(ProcessType.BAZEL_ACTION, parsed.single().type)
+        assertEquals(BuildSystem.BAZEL, parsed.single().buildSystem)
+        assertEquals(ProcessRuntime.NATIVE, parsed.single().runtime)
+        assertEquals(32L, parsed.single().rssMemoryMb)
+        assertEquals(10L, parsed.single().ownerPid)
+        assertEquals(100L, parsed.single().ownerStartTimeMs)
+    }
+
+    @Test
     fun parsesExplicitBuildSystemRuntimeAndToolchain() {
         val json = """
             {

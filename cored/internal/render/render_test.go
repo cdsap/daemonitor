@@ -73,6 +73,7 @@ func TestTypeDisplayForGradleWorkerKinds(t *testing.T) {
 		{kind: "BAZEL_SERVER", want: "Bazel server"},
 		{kind: "BAZEL_TEST", want: "Bazel test"},
 		{kind: "BAZEL_WORKER", want: "Bazel worker"},
+		{kind: "BAZEL_ACTION", want: "Bazel action"},
 		{kind: "TEST_WORKER", want: "Gradle test worker"},
 		{kind: "GRADLE_WORKER", want: "Gradle worker"},
 		{kind: "UNKNOWN_GRADLE_WORKER", want: "Unknown Gradle worker"},

@@ -170,11 +170,7 @@ func (c *Collector) bazelCPUUsage(key incarnationKey, current priorCPU) *float64
 }
 
 func isBazelCompiler(cmd string) bool {
-	switch commandline.CommandExecutable(cmd) {
-	case "clang", "clang++", "swiftc", "javac", "kotlinc", "rustc", "ld":
-		return true
-	}
-	return false
+	return classification.IsBazelCompiler(cmd)
 }
 
 // One sandbox invocation is one action, even when it contains several compiler
