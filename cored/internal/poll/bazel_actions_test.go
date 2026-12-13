@@ -7,11 +7,13 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"runtime"
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -36,10 +38,16 @@ func TestBazelActionTreeHelper(t *testing.T) {
 	if level < 0 {
 		return
 	}
+	// JVM attach tools can send SIGQUIT to the simulated Bazel server.
+	// The Go runtime would dump its stacks and exit between polls.
+	if level == 0 {
+		signal.Ignore(syscall.SIGQUIT)
+	}
 	pids := []int{os.Getpid()}
 	if level < 3 {
 		name := []string{"server", "linux-sandbox", "sh", "g++"}[level+1]
 		cmd := exec.Command(filepath.Join(dir, name), "-test.run=^TestBazelActionTreeHelper$", "--", "--action-dir="+dir, fmt.Sprintf("--action-level=%d", level+1))
+		cmd.Stderr = os.Stderr
 		input, err := cmd.StdinPipe()
 		if err != nil {
 			panic(err)
@@ -80,6 +88,7 @@ func startBazelActionTree(t *testing.T) ([]int, func()) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	cmd := exec.CommandContext(ctx, filepath.Join(dir, "server"), "-test.run=^TestBazelActionTreeHelper$", "--", "--action-dir="+dir, "--action-level=0", "-jar", "/install/A-server.jar", "--product_name=Bazel", "--output_base="+dir)
+	cmd.Stderr = os.Stderr
 	input, err := cmd.StdinPipe()
 	if err != nil {
 		t.Fatal(err)
