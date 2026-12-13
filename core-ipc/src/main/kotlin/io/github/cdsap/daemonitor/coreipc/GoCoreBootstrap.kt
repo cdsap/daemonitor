@@ -2,6 +2,7 @@ package io.github.cdsap.daemonitor.coreipc
 
 import io.github.cdsap.daemonitor.config.RetentionPolicy
 import io.github.cdsap.daemonitor.platform.AppDirectories
+import io.github.cdsap.daemonitor.platform.validateCoreSocketPath
 import java.io.PrintStream
 import java.nio.file.Files
 import java.nio.file.Path
@@ -64,6 +65,7 @@ fun resolveGoCore(
         is GoCorePreference.ExplicitSocket -> preference.path
         else -> defaultSocket
     }
+    validateCoreSocketPath(socket)
     val transport = (preference as? GoCorePreference.ExplicitSocket)?.transport ?: CoreTransport.LOCAL
     val requireCore = preference is GoCorePreference.ExplicitSocket
     val days = RetentionPolicy.DEFAULT.clamp(retentionDays)
