@@ -1,0 +1,10 @@
+(version 1)
+(deny default)
+(allow process*)
+(allow signal (target self))
+(allow sysctl-read)
+(allow mach-lookup)
+(allow file-read*)
+; The helper may persist data and create IPC only inside the test container.
+(allow file-write* (subpath (param "CONTAINER")))
+(allow network* (local unix-socket (subpath (param "CONTAINER"))))

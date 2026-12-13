@@ -17,6 +17,21 @@ import kotlin.test.assertTrue
 
 class GoCoreBootstrapTest {
     @Test
+    fun `oversized endpoint fails before probing or starting a core`() {
+        org.junit.jupiter.api.Assumptions.assumeFalse(System.getProperty("os.name").startsWith("Windows"))
+        val failure = assertFailsWith<IllegalArgumentException> {
+            resolveGoCore(
+                GoCorePreference.PreferGo, Path("/unused.db"),
+                defaultDatabase = Path("/unused.db"), defaultSocket = Path("/" + "界".repeat(60)),
+                fetch = { _, _ -> error("must not fetch") },
+                findBinary = { error("must not find binary") },
+                startCore = { _, _, _, _ -> error("must not start") },
+            )
+        }
+        assertTrue(failure.message!!.contains("shorter"))
+    }
+
+    @Test
     fun `polling succeeds immediately without sleeping`() {
         val clock = PollingClock()
         var checks = 0
