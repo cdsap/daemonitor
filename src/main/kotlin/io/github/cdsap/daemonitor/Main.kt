@@ -54,13 +54,24 @@ fun main(args: Array<String>) {
         println(DesktopLaunchOptions.USAGE)
         return
     }
-    val resolved = options.resolveCore()
+    val resolved = try {
+        options.resolveCore()
+    } catch (failure: IllegalStateException) {
+        System.err.println(failure.message)
+        kotlin.system.exitProcess(1)
+    } catch (failure: IllegalArgumentException) {
+        System.err.println(failure.message)
+        kotlin.system.exitProcess(2)
+    }
     resolved.wiring.banner?.let(System.err::println)
+    val helperShutdown = Thread({ resolved.close() }, "daemonitor-helper-shutdown")
+    Runtime.getRuntime().addShutdownHook(helperShutdown)
     try {
         DesktopDockIcon.configure()
         launchDesktop(options, resolved)
     } finally {
         resolved.close()
+        runCatching { Runtime.getRuntime().removeShutdownHook(helperShutdown) }
     }
 }
 
@@ -91,6 +102,7 @@ private fun launchDesktop(
     Window(
         onCloseRequest = {
             shutdownDesktop()
+            resolved.close()
             exitApplication()
         },
         state = windowState,

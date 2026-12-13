@@ -131,3 +131,81 @@ Dual-channel architecture is the right end state, but **App Store distribution i
 replace or ship beside DIRECT** until process introspection is proven under sandbox. Implement the
 `DIRECT` / `APP_STORE` variant and entitlement scaffolding now; keep releasing macOS users through
 GitHub Releases until the sandbox matrix above is green on a real App Store build.
+
+## Nested Go helper packaging and launch (#882)
+
+Apple's [helper guidance](https://developer.apple.com/documentation/xcode/embedding-a-helper-tool-in-a-sandboxed-app)
+requires the child to carry exactly `com.apple.security.app-sandbox` and
+`com.apple.security.inherit`. `packaging/macos/app-store-helper.entitlements` supplies those two keys;
+the Go child receives no JVM exceptions or independent file access entitlements.
+
+For `APP_STORE`, Compose first constructs its app image and signs the embedded runtime and native
+dependencies. The app-image task then runs `packaging/macos/finalize-app-store-helper.py` before
+`packagePkg` consumes that image. The finalizer checks the existing host and runtime signatures,
+moves the resource executable into `Contents/MacOS/daemonitor-cored`, makes it executable, signs
+that child using the host's signing identity, and reseals the outer app last. It checks the child,
+host, and runtime separately, requires matching teams, checks the child's exact entitlement set,
+and verifies the complete final signature. It never uses `codesign --deep` to sign. Unsigned or
+ad hoc images fail this step. Python 3 is required on the packaging runner. Provisioning and
+signing identities remain runner configuration; this task does not provision an identity.
+
+On the authorized signing runner, configure Compose signing as usual, for example:
+
+```bash
+./gradlew packagePkg -Pdaemonitor.distribution=APP_STORE \
+  -Pcompose.desktop.mac.sign=true \
+  -Pcompose.desktop.mac.signing.identity='Your identity name (TEAMID)'
+```
+
+The installed host resolves the helper relative to `compose.application.resources.dir`, exclusively
+at `Contents/MacOS/daemonitor-cored`. It never searches PATH or runs the resources copy for
+`APP_STORE`. The desktop retains the child process handle and stops that child on window Quit,
+normal application return, or JVM shutdown. Reopening starts a new child. It does not attach to
+an already-running core, and only accepts health from the child it just started. Its socket uses a
+short process-specific name under the JVM temporary directory to avoid replacing a shared core socket. Startup failures
+are printed to stderr and exit unsuccessfully; child stderr remains visible. A later IPC failure
+remains a Go-core failure rather than switching collectors. App Store launches reject
+`--jvm-collector` and `--core-socket`. `DIRECT` retains its existing resources/bin/PATH lookup,
+optional JVM collector, fallback, and shared long-lived core.
+
+### Signed installed-app proof gate
+
+**Not yet proven:** local regression tests exercise packaging order with a mocked signer and
+process ownership with a real subprocess. They do not establish an inherited Apple sandbox,
+App Store eligibility, or successful runtime access. No signed installed-app result is recorded
+for #882. Run the following on a clean Mac with the authorized team-signed installer before
+marking the issue's signed-runtime acceptance complete:
+
+1. Install the produced `.pkg`. Inspect the installed app, `Contents/runtime`, and
+   `Contents/MacOS/daemonitor-cored` independently using `codesign --verify --strict` and
+   `codesign --display --verbose=4 --entitlements :-`. Save the team/identity and entitlements for
+   each; the child must have exactly the two inheritance keys, and the resource copy must be absent.
+   Also run `codesign --verify --deep --strict` against the installed app.
+2. Launch the **installed host**, retaining stderr, with PATH cleared of Go and daemonitor tools.
+   Use the normal container database. Record the helper PID and `/v1/health` response and confirm
+   that collection is served by that PID. Running the helper directly from Terminal is not an
+   inheritance test. If container path resolution or IPC is denied, record a failure here.
+3. Quit the host. Confirm that its recorded child PID exits, then reopen and confirm a different
+   healthy child PID. Repeat Quit, including the macOS Quit action. Record any surviving child as
+   a failure. This is host relaunch/restart proof, not a claim of automatic crash recovery.
+4. Create a new disposable directory outside the app container, with no Open-panel grant or
+   bookmark. Confirm the current user can write a harmless control file there from Terminal.
+   Launch the installed host with `--db /absolute/path/to/that/directory/control.db`.
+   Require **helper-originated permission denial** on stderr and unsuccessful host startup, with
+   no JVM fallback and no database created. A host-only failure or an unrelated signing/IPC error
+   is inconclusive. Do not use protected personal files as the control. Delete the disposable
+   directory after the test.
+5. Relaunch normally after the denied control; confirm recovery and shutdown again. Save macOS,
+   architecture, JDK, commit, installer identity, observed paths/PIDs, errors, and pass/fail results.
+   Keep #881's runtime/entitlement eligibility gate separate from this helper gate.
+6. Build `createDistributable -Pdaemonitor.distribution=DIRECT` and inspect/launch that app. Its
+   helper must remain executable under resources, and shared-core behavior and explicit JVM
+   selection must still work. This packaging regression does not require an App Store identity.
+
+Focused local regression commands:
+
+```bash
+python3 -B -m unittest discover -s packaging/macos -p 'test_*.py'
+./gradlew :core-ipc:test --tests '*AppStoreCoreTest' --tests '*GoCoreBootstrapTest' \
+  :test --tests '*DesktopLaunchOptionsTest'
+```

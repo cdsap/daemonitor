@@ -18,17 +18,17 @@ class StoreCoreBootstrapTest {
         for (channel in listOf("DIRECT", "APP_STORE")) {
             val root = Files.createTempDirectory("store-core")
             try {
-                Files.createFile(root.resolve(daemonitorCoredBinaryName())).toFile().setExecutable(true)
+                Files.createFile(Files.createDirectories(root.resolve("Contents/MacOS")).resolve("daemonitor-cored")).toFile().setExecutable(true)
                 val process = FakeHelper()
                 val resolve = {
                     resolveOwnedStoreCore(root.resolve("db"), root.resolve("default.sock"), 15,
-                        resourcesDirectory = root.toString(), waitHealthyMs = 0,
+                        resourcesDirectory = root.resolve("Contents/app/resources").toString(), waitHealthyMs = 0,
                         fetch = { _, path ->
                             assertEquals("/v1/health", path)
-                            """{"status":"ok","distribution":"$channel","host_id":"h","core_instance_id":"i","storage_id":"s"}"""
+                            """{"status":"ok","pid":42,"distribution":"$channel","host_id":"h","core_instance_id":"i","storage_id":"s"}"""
                         },
                         start = { binary, socket, _, _ ->
-                            assertEquals(root.resolve(daemonitorCoredBinaryName()), binary)
+                            assertEquals(Files.createDirectories(root.resolve("Contents/MacOS")).resolve("daemonitor-cored"), binary)
                             assertFalse(socket == root.resolve("default.sock"))
                             Files.createFile(socket)
                             process
@@ -57,7 +57,7 @@ class StoreCoreBootstrapTest {
             assertFailsWith<IllegalStateException> {
                 resolveOwnedStoreCore(root.resolve("db"), root.resolve("core.sock"), 15,
                     fetch = { _, _ -> error("must not connect") }, waitHealthyMs = 0,
-                    resourcesDirectory = root.toString(),
+                    resourcesDirectory = root.resolve("Contents/app/resources").toString(),
                     start = { _, _, _, _ -> error("must not start") },
                 )
             }
@@ -83,13 +83,13 @@ class StoreCoreBootstrapTest {
     fun `failed startup stops helper instead of using JVM fallback`() {
         val root = Files.createTempDirectory("store-core")
         try {
-            val binary = Files.createFile(root.resolve(daemonitorCoredBinaryName()))
+            val binary = Files.createFile(Files.createDirectories(root.resolve("Contents/MacOS")).resolve("daemonitor-cored"))
             binary.toFile().setExecutable(true)
             val process = FakeHelper()
             assertFailsWith<IllegalStateException> {
                 resolveOwnedStoreCore(root.resolve("db"), root.resolve("core.sock"), 15,
                     fetch = { _, _ -> error("not ready") }, waitHealthyMs = 0,
-                    resourcesDirectory = root.toString(), start = { _, _, _, _ -> process },
+                    resourcesDirectory = root.resolve("Contents/app/resources").toString(), start = { _, _, _, _ -> process },
                 )
             }
             assertFalse(process.isAlive)
@@ -113,6 +113,7 @@ class StoreCoreBootstrapTest {
 
     private class FakeHelper : Process() {
         private var alive = true
+        override fun pid() = 42L
         var forced = false
         override fun getOutputStream() = ByteArrayOutputStream()
         override fun getInputStream() = ByteArrayInputStream(byteArrayOf())

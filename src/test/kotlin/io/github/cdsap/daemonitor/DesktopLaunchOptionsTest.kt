@@ -4,12 +4,24 @@ import java.io.ByteArrayOutputStream
 import java.io.PrintStream
 import kotlin.io.path.Path
 import kotlin.test.Test
+import io.github.cdsap.daemonitor.distribution.DistributionChannel
+import kotlin.test.assertFailsWith
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class DesktopLaunchOptionsTest {
+    @Test
+    fun `app store launch rejects alternate collectors while direct preserves them`() {
+        val jvm = DesktopLaunchOptions(jvmCollector = true)
+        val socket = DesktopLaunchOptions(coreSocket = Path("/tmp/external.sock"))
+        assertFailsWith<IllegalArgumentException> { jvm.goCorePreference(DistributionChannel.APP_STORE) }
+        assertFailsWith<IllegalArgumentException> { socket.goCorePreference(DistributionChannel.APP_STORE) }
+        assertTrue(jvm.goCorePreference(DistributionChannel.DIRECT) is io.github.cdsap.daemonitor.coreipc.GoCorePreference.JvmCollector)
+        assertTrue(socket.goCorePreference(DistributionChannel.DIRECT) is io.github.cdsap.daemonitor.coreipc.GoCorePreference.ExplicitSocket)
+    }
+
     @Test
     fun `retired headless option remains rejected`() {
         val error = ByteArrayOutputStream()

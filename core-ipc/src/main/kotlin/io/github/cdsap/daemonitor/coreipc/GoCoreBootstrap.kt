@@ -27,7 +27,7 @@ sealed class GoCorePreference {
 
 data class GoCoreResolveResult(
     val wiring: GoCoreWiring,
-    /** True when this process started `daemonitor-cored` (left running for later clients). */
+    /** True when this process started `daemonitor-cored`; DIRECT leaves it running for later clients. */
     val startedCore: Boolean = false,
     /** Store helpers are owned by this desktop session and must stop on Quit. */
     val ownedHelper: AutoCloseable? = null,
