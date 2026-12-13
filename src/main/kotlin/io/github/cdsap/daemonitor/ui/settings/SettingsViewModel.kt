@@ -24,6 +24,7 @@ data class SettingsUiState(
     val appearance: AppearancePreference = AppearancePreference.SYSTEM,
     val updateState: UpdateUiState = UpdateUiState.NotChecked,
     val mcpEnabled: Boolean = false,
+    val mcpAvailable: Boolean = true,
     val mcpPort: Int = Defaults.DEFAULT_MCP_PORT,
     val mcpToken: String = "",
     val mcpState: McpUiState = McpUiState.Stopped,
@@ -90,6 +91,7 @@ class SettingsViewModel(
     }
 
     fun setMcpEnabled(enabled: Boolean) {
+        if (!_state.value.mcpAvailable) return
         if (enabled == _state.value.mcpEnabled) return
         _state.value = _state.value.copy(
             mcpEnabled = enabled,

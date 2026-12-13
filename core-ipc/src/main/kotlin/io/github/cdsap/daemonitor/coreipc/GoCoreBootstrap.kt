@@ -1,5 +1,6 @@
 package io.github.cdsap.daemonitor.coreipc
 
+import io.github.cdsap.daemonitor.distribution.CapabilityPolicy
 import io.github.cdsap.daemonitor.config.RetentionPolicy
 import io.github.cdsap.daemonitor.platform.AppDirectories
 import io.github.cdsap.daemonitor.platform.validateCoreSocketPath
@@ -28,7 +29,11 @@ data class GoCoreResolveResult(
     val wiring: GoCoreWiring,
     /** True when this process started `daemonitor-cored` (left running for later clients). */
     val startedCore: Boolean = false,
-)
+    /** Store helpers are owned by this desktop session and must stop on Quit. */
+    val ownedHelper: AutoCloseable? = null,
+) : AutoCloseable {
+    override fun close() { ownedHelper?.close() }
+}
 
 /**
  * Resolve Go-core wiring for launch.
@@ -54,6 +59,15 @@ fun resolveGoCore(
     stopCore: (socket: Path, pid: Long?) -> Boolean = ::stopDaemonitorCored,
     waitHealthyMs: Long = 5_000L,
 ): GoCoreResolveResult {
+    if (!CapabilityPolicy.current.backgroundRelaunch) {
+        check(preference == GoCorePreference.PreferGo) {
+            "Mac App Store monitoring requires the bundled collector; custom sockets and JVM fallback are unavailable"
+        }
+        // The sandbox container's Application Support path can exceed macOS's
+        // AF_UNIX path limit. The app's sandbox temp directory is shorter.
+        val storeSocket = Path(System.getProperty("java.io.tmpdir")).resolve("daemonitor.sock")
+        return resolveOwnedStoreCore(databasePath, storeSocket, retentionDays, fetch, waitHealthyMs)
+    }
     when (preference) {
         GoCorePreference.JvmCollector -> return GoCoreResolveResult(GoCoreWiring())
         is GoCorePreference.ExplicitSocket,
@@ -206,6 +220,7 @@ internal fun startDaemonitorCored(
     database: Path,
     retentionDays: Long,
 ): Boolean {
+    if (!CapabilityPolicy.current.backgroundRelaunch) return false
     val days = RetentionPolicy.DEFAULT.clamp(retentionDays)
     return runCatching {
         val builder = ProcessBuilder(
@@ -227,6 +242,7 @@ internal fun startDaemonitorCored(
  * Uses only local process command lines matching cored and the socket; peer PIDs are never used.
  */
 internal fun stopDaemonitorCored(socket: Path, @Suppress("UNUSED_PARAMETER") pid: Long?): Boolean {
+    if (!CapabilityPolicy.current.processTermination) return false
     var stopped = false
     val socketAbs = socket.toAbsolutePath().toString()
     ProcessHandle.allProcesses().use { processes ->

@@ -11,6 +11,7 @@ import (
 	"github.com/cdsap/daemonitor/cored/internal/app"
 	"github.com/cdsap/daemonitor/cored/internal/buildinfo"
 	"github.com/cdsap/daemonitor/cored/internal/client"
+	"github.com/cdsap/daemonitor/cored/internal/distribution"
 	"github.com/cdsap/daemonitor/cored/internal/ipc"
 	"github.com/cdsap/daemonitor/cored/internal/remote"
 	"github.com/cdsap/daemonitor/cored/internal/runtimeconfig"
@@ -56,6 +57,9 @@ func main() {
 }
 
 func runRemoteBridge() error {
+	if distribution.Restricted() {
+		return distribution.ErrUnavailable
+	}
 	cfg := runtimeconfig.Default()
 	fs := flag.NewFlagSet("remote-bridge", flag.ContinueOnError)
 	fs.StringVar(&cfg.SocketPath, "socket", cfg.SocketPath, "local IPC endpoint")

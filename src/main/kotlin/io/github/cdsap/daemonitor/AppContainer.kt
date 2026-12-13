@@ -1,5 +1,6 @@
 package io.github.cdsap.daemonitor
 
+import io.github.cdsap.daemonitor.distribution.CapabilityPolicy
 import io.github.cdsap.daemonitor.application.DaemonLogSource
 import io.github.cdsap.daemonitor.application.DaemonBuildSource
 import io.github.cdsap.daemonitor.application.DefaultDaemonitorQueryService
@@ -47,6 +48,7 @@ class AppContainer(
         processSource = processSource,
         logSource = logSource,
         mode = mode,
+        capabilities = CapabilityPolicy(distribution),
     )
 
     val database: WatcherDatabase = core.database
@@ -67,6 +69,7 @@ class AppContainer(
         uiDispatcher: CoroutineDispatcher = Dispatchers.Main,
         ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     ): WatcherService = WatcherService(
+        capabilities = CapabilityPolicy(distributionChannel),
         runtime = runtime,
         hostContextSource = liveProcessSource as? io.github.cdsap.daemonitor.application.HostContextSource,
         historyService = HistoryService(database),
@@ -88,6 +91,8 @@ class AppContainer(
     fun createMcpServer(
         currentProcessesProvider: () -> List<GradleProcess> = { liveProcessSource.currentProcesses() },
     ): DaemonitorMcpServer {
+        val policy = CapabilityPolicy(distributionChannel)
+        policy.requireAllowed(policy.mcp)
         val builds: BuildRepository = database
         val samples: ProcessSampleQuery = database
         return DaemonitorMcpServer(

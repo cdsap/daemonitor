@@ -1,5 +1,6 @@
 package io.github.cdsap.daemonitor
 
+import io.github.cdsap.daemonitor.distribution.CapabilityPolicy
 import io.github.cdsap.daemonitor.mcp.DaemonitorMcpHttpServer
 import io.github.cdsap.daemonitor.mcp.DaemonitorMcpServer
 
@@ -17,6 +18,8 @@ class McpServiceController(
         get() = server != null
 
     fun start(port: Int, token: String): Result<String> {
+        val policy = CapabilityPolicy.current
+        if (!policy.mcp) return Result.failure(IllegalStateException(CapabilityPolicy.UNAVAILABLE_REASON))
         val existing = server
         if (existing != null) return Result.success(existing.endpoint)
         return runCatching {

@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"os/exec"
 	"sync"
+
+	"github.com/cdsap/daemonitor/cored/internal/distribution"
 )
 
 // SSHSession is one OpenSSH stdio bridge. Close ends the SSH process only.
@@ -26,6 +28,9 @@ type SSHSession struct {
 // DialSSH starts the fixed remote-bridge command. A host-key failure is returned
 // to the caller and is not retried here.
 func DialSSH(ctx context.Context, alias string) (*SSHSession, error) {
+	if distribution.Restricted() {
+		return nil, distribution.ErrUnavailable
+	}
 	args, err := OpenSSHArgs(alias)
 	if err != nil {
 		return nil, err

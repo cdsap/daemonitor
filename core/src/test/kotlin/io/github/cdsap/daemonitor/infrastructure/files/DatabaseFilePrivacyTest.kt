@@ -11,6 +11,18 @@ import kotlin.test.assertTrue
 
 class DatabaseFilePrivacyTest {
     @Test
+    fun `Store file hardening never launches backup tooling`() {
+        val dir = Files.createTempDirectory("store-privacy")
+        try {
+            LocalDatabaseFilePrivacy(
+                startProcess = { error("must not execute external commands") },
+                capabilities = io.github.cdsap.daemonitor.distribution.CapabilityPolicy(
+                    io.github.cdsap.daemonitor.distribution.DistributionChannel.APP_STORE),
+            ).harden(dir.resolve("db"), true)
+        } finally { Files.delete(dir) }
+    }
+
+    @Test
     fun `stuck backup process is bounded and destroyed`() {
         if (!System.getProperty("os.name").startsWith("Mac", ignoreCase = true)) return
         val process = StuckProcess()

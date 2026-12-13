@@ -5,6 +5,15 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class RedactorTest {
+    @Test
+    fun `quoted authentication paths are redacted in commands and logs`() {
+        val input = """xcodebuild -authenticationKeyPath "/Users/private dir/AuthKey.p8" -authenticationKeyID SECRET build"""
+        for (out in listOf(Redactor.redactCommandLine(input), Redactor.redactLogLine("[INFO] $input"))) {
+            kotlin.test.assertFalse(out.contains("private") || out.contains("AuthKey") || out.contains("SECRET"), out)
+            kotlin.test.assertTrue(out.contains("build"))
+        }
+    }
+
 
     @Test
     fun `masks -P and -D secret values, leaves safe flags`() {

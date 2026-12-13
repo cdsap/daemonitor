@@ -1,5 +1,6 @@
 package io.github.cdsap.daemonitor.infrastructure.files
 
+import io.github.cdsap.daemonitor.distribution.CapabilityPolicy
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.attribute.PosixFilePermissions
@@ -19,12 +20,14 @@ class LocalDatabaseFilePrivacy(
     },
     private val timeoutMillis: Long = 250,
     private val onFailure: (String) -> Unit = { System.err.println(it) },
+    private val capabilities: CapabilityPolicy = CapabilityPolicy.current,
 ) : DatabaseFilePrivacy {
     override fun harden(path: Path, excludeFromBackup: Boolean) {
         listOf(path, path.resolveSibling("${path.fileName}-wal"), path.resolveSibling("${path.fileName}-shm"))
             .forEach { file ->
                 runCatching { Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rw-------")) }
             }
+        if (!capabilities.externalCommands) return
         if (!excludeFromBackup || !System.getProperty("os.name").startsWith("Mac", ignoreCase = true)) return
         var process: Process? = null
         try {

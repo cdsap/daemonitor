@@ -1,5 +1,6 @@
 package io.github.cdsap.daemonitor
 
+import io.github.cdsap.daemonitor.distribution.CapabilityPolicy
 import io.github.cdsap.daemonitor.application.DaemonLogSource
 import io.github.cdsap.daemonitor.application.MonitoringMode
 import io.github.cdsap.daemonitor.application.ProcessSource
@@ -23,10 +24,14 @@ class CoreContainer(
     processSource: ProcessSource? = null,
     logSource: DaemonLogSource? = null,
     mode: MonitoringMode = MonitoringMode.Local,
+    capabilities: CapabilityPolicy = CapabilityPolicy.current,
 ) : AutoCloseable {
-    val processSource: ProcessSource = processSource ?: ProcessCollector()
+    val processSource: ProcessSource = processSource ?: ProcessCollector(capabilities = capabilities)
     val daemonLogSource: DaemonLogSource = logSource ?: DaemonLogWatcher()
-    val database = if (mode is MonitoringMode.HttpReadOnly) WatcherDatabase.inMemory() else WatcherDatabase.open(databasePath)
+    val database = if (mode is MonitoringMode.HttpReadOnly) WatcherDatabase.inMemory() else WatcherDatabase.open(
+        databasePath,
+        filePrivacy = io.github.cdsap.daemonitor.infrastructure.files.LocalDatabaseFilePrivacy(capabilities = capabilities),
+    )
     val retentionRepository: RetentionRepository = database
     val settingsStore = SettingsStore(settingsPath)
     val settingsService: SettingsService = SettingsService(settingsStore, retentionRepository, clock)

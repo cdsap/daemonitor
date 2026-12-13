@@ -22,6 +22,18 @@ class UpdateServiceForDistributionTest {
         }
         assertEquals(UpdateCheckResult.ManagedByAppStore, service.check())
         assertEquals(null, service.prepare(candidate = unusedCandidate(), onProgress = {}))
+        // Direct API calls must not open an installer, release URL, or exit the app.
+        service.openReleaseUrl("https://example.com/unused")
+        service.applyAndRestart(io.github.cdsap.daemonitor.update.StagedUpdate(
+            candidate = unusedCandidate(), artifactPath = java.nio.file.Path.of("unused"),
+            payloadPath = java.nio.file.Path.of("unused"),
+            installation = io.github.cdsap.daemonitor.update.InstallationInfo(
+                kind = io.github.cdsap.daemonitor.update.InstallationKind.UNSUPPORTED,
+                platform = io.github.cdsap.daemonitor.update.DesktopPlatform.UNKNOWN,
+                architecture = io.github.cdsap.daemonitor.update.CpuArchitecture.UNKNOWN,
+                installRoot = null, relaunchCommand = emptyList(),
+            ),
+        ))
     }
 
     private fun unusedCandidate() = io.github.cdsap.daemonitor.update.UpdateCandidate(

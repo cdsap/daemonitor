@@ -1,5 +1,6 @@
 package io.github.cdsap.daemonitor.remote
 
+import io.github.cdsap.daemonitor.distribution.CapabilityPolicy
 import io.github.cdsap.daemonitor.application.isStrictSshFailure
 import io.github.cdsap.daemonitor.application.sshBridgeArgv
 import io.github.cdsap.daemonitor.json.Json
@@ -117,6 +118,8 @@ class SshFrames internal constructor(
 }
 
 private fun startSsh(alias: String): Process {
+    val policy = CapabilityPolicy.current
+    policy.requireAllowed(policy.ssh)
     val argv = sshBridgeArgv(alias) ?: error("ssh alias is not allowed")
     return ProcessBuilder(argv).redirectErrorStream(false).start()
 }

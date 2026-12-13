@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/cdsap/daemonitor/cored/internal/distribution"
 	"github.com/cdsap/daemonitor/cored/internal/model"
 )
 
@@ -36,6 +37,9 @@ func UnavailableFlags(pid int32, start int64, reason string) model.JVMFlagsMetad
 // FlagsFor requires a caller-verified same-user incarnation. Both successes and
 // failures are cached separately from dynamic heap metrics for ten minutes.
 func (p *Prober) FlagsFor(ctx context.Context, pid int32, start int64) model.JVMFlagsMetadata {
+	if distribution.Restricted() {
+		return UnavailableFlags(pid, start, distribution.UnavailableReason)
+	}
 	if p == nil || start <= 0 {
 		return UnavailableFlags(pid, start, "identity_unavailable")
 	}

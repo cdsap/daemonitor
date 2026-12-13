@@ -5,6 +5,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/cdsap/daemonitor/cored/internal/distribution"
 	"github.com/cdsap/daemonitor/cored/internal/heap"
 	"github.com/cdsap/daemonitor/cored/internal/model"
 	"github.com/cdsap/daemonitor/cored/internal/observe"
@@ -57,6 +58,15 @@ func (c *Collector) scheduleJVM(ctx context.Context, now time.Time, jobs []pendi
 	c.jvmMu.Lock()
 	defer c.jvmMu.Unlock()
 	result := make(map[incarnationKey]jvmSamples, len(jobs))
+	if distribution.Restricted() {
+		for _, job := range jobs {
+			failure := jvmResult{failure: distribution.UnavailableReason, at: now.UnixMilli()}
+			flags := heap.UnavailableFlags(job.pid, job.startMs, distribution.UnavailableReason)
+			failure.flags = &flags
+			result[incarnationKey{job.pid, job.startMs}] = jvmSamples{heap: failure}
+		}
+		return result
+	}
 	if c.jvmClosed || ctx.Err() != nil || c.Heap == nil {
 		return result
 	}

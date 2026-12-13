@@ -13,8 +13,6 @@ group = "io.github.cdsap.daemonitor"
 version = "1.5.0"
 
 val nativePackageVersion = "1.5.0"
-val nativeVersionLdflags =
-    "-s -w -X github.com/cdsap/daemonitor/cored/internal/buildinfo.Version=$nativePackageVersion"
 
 val distributionChannel = (findProperty("daemonitor.distribution") as String?)
     ?.trim()
@@ -28,6 +26,9 @@ val distributionChannel = (findProperty("daemonitor.distribution") as String?)
         }
     }
 val isAppStoreDistribution = distributionChannel == "APP_STORE"
+val nativeVersionLdflags =
+    "-s -w -X github.com/cdsap/daemonitor/cored/internal/buildinfo.Version=$nativePackageVersion " +
+        "-X github.com/cdsap/daemonitor/cored/internal/buildinfo.Distribution=$distributionChannel"
 
 dependencies {
     implementation(project(":core"))
@@ -115,6 +116,7 @@ val buildDaemonitorCored = tasks.register<Exec>("buildDaemonitorCored") {
         ok
     }
     workingDir = file("cored")
+    inputs.property("distribution", distributionChannel)
     outputs.file(coredOutput)
     inputs.files(
         fileTree(file("cored")) {
@@ -145,6 +147,7 @@ val buildDaemonitorGoCli = tasks.register<Exec>("buildDaemonitorGoCli") {
     description = "Build native Go daemonitor-cli (Bubble Tea TUI) for the host OS."
     onlyIf { goAvailable.getOrElse(false) }
     workingDir = file("cored")
+    inputs.property("distribution", distributionChannel)
     outputs.file(goCliOutput)
     inputs.files(
         fileTree(file("cored")) {
