@@ -2,6 +2,11 @@
 
 Issue: cdsap/daemonitor#108
 
+Phase 1 follow-up: [Compose Desktop runtime and public API eligibility (#881)](mac-app-store-runtime-assessment.md),
+part of #880. That assessment records the current source audit, entitlement removal experiments,
+and the outstanding clean-Mac runtime gate for **all monitored languages**. Neither this document
+nor the `MacAppStoreSandboxAssessment` inventory establishes App Review approval.
+
 ## Recommendation
 
 Do **not** ship Daemonitor on the Mac App Store until a signed, sandboxed App Store build proves
@@ -56,19 +61,21 @@ Status meanings:
 
 ## Minimum App Sandbox entitlements
 
-App + JVM runtime entitlements for an App Store experiment live under `packaging/macos/`:
+The minimum has **not been demonstrated**. The following are the existing prototype entitlements,
+not an approved or experimentally minimized set. See the [#881 audit](mac-app-store-runtime-assessment.md#entitlement-audit)
+before treating a JVM exception as necessary. App + JVM runtime files live under `packaging/macos/`:
 
 - `app-store.entitlements`
 - `app-store-runtime.entitlements`
 
-Minimum keys for Daemonitor's intended App Store surface:
+Current keys for Daemonitor's intended App Store surface:
 
 | Entitlement | Why |
 |-------------|-----|
 | `com.apple.security.app-sandbox` | Required for App Store / TestFlight |
-| `com.apple.security.cs.allow-jit` | JVM |
-| `com.apple.security.cs.allow-unsigned-executable-memory` | JVM |
-| `com.apple.security.cs.disable-library-validation` | JVM / bundled native libs (SQLDelight/SQLite, OSHI helpers) |
+| `com.apple.security.cs.allow-jit` | Candidate for JVM JIT; exact packaged JVM requires validation |
+| `com.apple.security.cs.allow-unsigned-executable-memory` | Removal candidate; no repository evidence that the exact runtime needs it |
+| `com.apple.security.cs.disable-library-validation` | Removal candidate after all bundled native code is signed consistently and loaded from the bundle |
 | `com.apple.security.network.server` | Bind MCP HTTP to `127.0.0.1` |
 | `com.apple.security.files.user-selected.read-only` | User-picked `~/.gradle` (or parent) access |
 | `com.apple.security.files.bookmarks.app-scope` | Persist that grant across launches |
@@ -112,7 +119,7 @@ for final sign-off) and verify:
 3. After granting `~/.gradle` via Open panel + bookmark, daemon log discovery and tailing work.
 4. MCP binds to `127.0.0.1` and answers authenticated requests.
 5. Desktop → headless relaunch and tray actions still work.
-6. App Review entitlement set is limited to the minimum table above.
+6. Each signed executable's actual entitlements are audited and minimized using the #881 experiment matrix.
 
 ## Decision
 
