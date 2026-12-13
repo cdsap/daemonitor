@@ -17,6 +17,22 @@ import kotlin.test.assertTrue
 
 class GoCoreBootstrapTest {
     @Test
+    fun `direct packaging continues to resolve the resources executable`() {
+        val dir = Files.createTempDirectory("direct-resources")
+        val property = "compose.application.resources.dir"
+        val previous = System.getProperty(property)
+        try {
+            val executable = dir.resolve(daemonitorCoredBinaryName())
+            Files.writeString(executable, "direct executable").toFile().setExecutable(true)
+            System.setProperty(property, dir.toString())
+            assertEquals(executable, findDaemonitorCoredBinary())
+        } finally {
+            if (previous == null) System.clearProperty(property) else System.setProperty(property, previous)
+            dir.toFile().deleteRecursively()
+        }
+    }
+
+    @Test
     fun `polling succeeds immediately without sleeping`() {
         val clock = PollingClock()
         var checks = 0

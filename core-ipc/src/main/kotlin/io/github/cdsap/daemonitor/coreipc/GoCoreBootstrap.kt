@@ -25,9 +25,12 @@ sealed class GoCorePreference {
 
 data class GoCoreResolveResult(
     val wiring: GoCoreWiring,
-    /** True when this process started `daemonitor-cored` (left running for later clients). */
+    /** True when this process started `daemonitor-cored`; DIRECT leaves it running for later clients. */
     val startedCore: Boolean = false,
-)
+    private val onClose: () -> Unit = {},
+) : AutoCloseable {
+    override fun close() = onClose()
+}
 
 /**
  * Resolve Go-core wiring for launch.

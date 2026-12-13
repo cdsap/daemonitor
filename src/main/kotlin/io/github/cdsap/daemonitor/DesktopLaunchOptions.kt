@@ -3,6 +3,8 @@ package io.github.cdsap.daemonitor
 import io.github.cdsap.daemonitor.config.RetentionPolicy
 import io.github.cdsap.daemonitor.coreipc.GoCorePreference
 import io.github.cdsap.daemonitor.coreipc.GoCoreResolveResult
+import io.github.cdsap.daemonitor.coreipc.launchAppStoreCore
+import io.github.cdsap.daemonitor.distribution.DistributionChannel
 import io.github.cdsap.daemonitor.coreipc.resolveGoCore as resolveGoCoreSession
 import io.github.cdsap.daemonitor.platform.AppDirectories
 import io.github.cdsap.daemonitor.store.SettingsStore
@@ -19,7 +21,11 @@ data class DesktopLaunchOptions(
     fun resolveDatabasePath(): Path =
         databasePath ?: AppDirectories.system.databasePath
 
-    fun goCorePreference(): GoCorePreference = when {
+    fun goCorePreference(distribution: DistributionChannel = BuildInfo.current.distribution): GoCorePreference = when {
+        distribution == DistributionChannel.APP_STORE -> {
+            require(!jvmCollector && coreSocket == null) { "App Store builds require the signed bundled core" }
+            GoCorePreference.PreferGo
+        }
         jvmCollector -> GoCorePreference.JvmCollector
         coreSocket != null -> GoCorePreference.ExplicitSocket(coreSocket)
         else -> GoCorePreference.PreferGo
@@ -29,8 +35,12 @@ data class DesktopLaunchOptions(
         val retentionDays = RetentionPolicy.DEFAULT.clamp(
             SettingsStore(AppDirectories.system.settingsPath).load().retentionDays,
         )
+        val preference = goCorePreference()
+        if (BuildInfo.current.distribution == DistributionChannel.APP_STORE) {
+            return launchAppStoreCore(resolveDatabasePath(), retentionDays, error = error)
+        }
         return resolveGoCoreSession(
-            goCorePreference(),
+            preference,
             resolveDatabasePath(),
             retentionDays = retentionDays,
             error = error,

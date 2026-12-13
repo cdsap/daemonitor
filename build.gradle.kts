@@ -1,4 +1,5 @@
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
+import org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask
 
 // Version matrix (U1 / KTD): Kotlin 2.4.20 ↔ Compose 1.7.3 ↔ SQLDelight 2.0.2 ↔ OSHI 6.x.
 // The Compose Gradle plugin and SQLDelight plugin both pin a Kotlin range; this triple is
@@ -295,15 +296,38 @@ compose.desktop {
     }
 }
 
-listOf("prepareAppResources", "createDistributable", "packageDeb", "packageMsi", "packageDmg", "packagePkg").forEach { taskName ->
+listOf("prepareAppResources", "prepareReleaseAppResources", "createDistributable", "createReleaseDistributable", "packageDeb", "packageMsi", "packageDmg", "packagePkg").forEach { taskName ->
     tasks.matching { it.name == taskName }.configureEach {
         dependsOn(stageDaemonitorCoredAppResources)
     }
 }
 
-tasks.matching { it.name == "createDistributable" }.configureEach {
-    doLast { markPackagedCoredExecutable() }
+tasks.withType<AbstractJPackageTask>().matching { it.targetFormat == TargetFormat.AppImage }.configureEach {
+    if (isAppStoreDistribution && System.getProperty("os.name").startsWith("Mac", ignoreCase = true)) {
+        inputs.files(
+            "packaging/macos/finalize-app-store-helper.py",
+            "packaging/macos/app-store-helper.entitlements",
+            "packaging/macos/app-store.entitlements",
+        )
+        doLast {
+            // Compose has signed the runtime/native dependencies. Relocate and sign the child,
+            // then reseal the outer app before packagePkg consumes this app image.
+            val signing = providers.exec {
+                isIgnoreExitValue = true
+                commandLine(
+                    "python3", "packaging/macos/finalize-app-store-helper.py",
+                    destinationDir.dir("Daemonitor.app").get().asFile.absolutePath,
+                )
+            }
+            logger.lifecycle(signing.standardOutput.asText.get())
+            check(signing.result.get().exitValue == 0) {
+                "App Store helper packaging failed: ${signing.standardError.asText.get()}"
+            }
+        }
+    } else {
+        doLast { markPackagedCoredExecutable() }
+    }
 }
 tasks.matching { it.name.startsWith("package") }.configureEach {
-    doLast { markPackagedCoredExecutable() }
+    if (!isAppStoreDistribution) doLast { markPackagedCoredExecutable() }
 }
