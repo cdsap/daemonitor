@@ -27,6 +27,8 @@ class AppStoreCoreTest {
             assertNull(findAppStoreCoredBinary(resources.toString()))
             assertNull(findAppStoreCoredBinary(null))
             assertNull(findAppStoreCoredBinary(root.toString()))
+            // Linux temporary directories often have only two components below the filesystem root.
+            assertNull(findAppStoreCoredBinary(root.root.resolve("tmp/bundle").toString()))
         } finally {
             root.toFile().deleteRecursively()
         }

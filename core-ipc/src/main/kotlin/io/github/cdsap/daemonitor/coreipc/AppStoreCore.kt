@@ -16,7 +16,7 @@ fun findAppStoreCoredBinary(
     val resources = resourcesDirectory?.takeIf(String::isNotBlank)?.let(Path::of)?.toAbsolutePath()?.normalize()
         ?: return null
     val contents = resources.parent?.parent ?: return null
-    if (contents.fileName.toString() != "Contents" || resources.parent.fileName.toString() != "app") return null
+    if (contents.fileName?.toString() != "Contents" || resources.parent.fileName.toString() != "app") return null
     val helper = contents.resolve("MacOS/daemonitor-cored")
     return helper.takeIf { it.isRegularFile() && it.isExecutable() && !Files.isSymbolicLink(it) }
 }
