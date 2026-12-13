@@ -6,6 +6,7 @@ import io.github.cdsap.daemonitor.domain.model.GradleProcess
 import io.github.cdsap.daemonitor.domain.model.ProcessType
 import io.github.cdsap.daemonitor.domain.model.Source
 import io.github.cdsap.daemonitor.persistence.BuildRepository
+import io.github.cdsap.daemonitor.persistence.HistoryRepository
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -65,6 +66,27 @@ class DefaultDaemonitorQueryServiceTest {
             assertEquals("session", history.lastQuery)
             assertEquals(expectedLimit, history.lastLimit, "requested limit: $limit")
         }
+    }
+
+    @Test
+    fun `legacy history repository supports default limits and application consumers`() {
+        val entry = BuildHistoryEntry(build("legacy", 4_000))
+        val history: HistoryRepository = object : HistoryRepository {
+            override fun searchHistory(query: String, limit: Long): List<HistoryEntry> {
+                assertEquals("legacy", query)
+                assertEquals(50L, limit)
+                return listOf(entry)
+            }
+        }
+        val queries = DefaultDaemonitorQueryService(
+            FakeBuildRepository(),
+            FakeProcessSampleQuery(),
+            ProcessSource { emptyList() },
+            history,
+        )
+
+        assertEquals(listOf(entry), history.searchHistory("legacy"))
+        assertEquals(listOf(entry), queries.searchHistory("legacy", limit = 50))
     }
 
     @Test
