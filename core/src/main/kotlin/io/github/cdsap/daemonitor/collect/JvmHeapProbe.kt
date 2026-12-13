@@ -1,5 +1,6 @@
 package io.github.cdsap.daemonitor.collect
 
+import io.github.cdsap.daemonitor.distribution.CapabilityPolicy
 import io.github.cdsap.daemonitor.domain.model.LiveJvmHeap
 import java.lang.management.ManagementFactory
 import java.lang.management.MemoryMXBean
@@ -49,6 +50,7 @@ fun interface JvmHeapProbe {
 
 class AttachJvmHeapProbe(
     private val timeoutMs: Long = PROBE_TIMEOUT_MS,
+    private val capabilities: CapabilityPolicy = CapabilityPolicy.current,
 ) : JvmHeapProbe, AutoCloseable {
     private val connectorAddresses = ConcurrentHashMap<ProcessIdentity, String>()
     private val executor = Executors.newCachedThreadPool { runnable ->
@@ -59,6 +61,7 @@ class AttachJvmHeapProbe(
         probe(pid, startTimeMs = 0L, sampledAtMs)
 
     override fun probe(pid: Long, startTimeMs: Long, sampledAtMs: Long): LiveJvmHeap {
+        if (!capabilities.jvmDiagnostics) return LiveJvmHeap.unavailable(sampledAtMs, CapabilityPolicy.UNAVAILABLE_REASON)
         if (pid <= 0L) return LiveJvmHeap.unavailable(sampledAtMs)
         // Self-attach can deadlock HotSpot; treat as unavailable.
         if (pid == ProcessHandle.current().pid()) return LiveJvmHeap.unavailable(sampledAtMs)

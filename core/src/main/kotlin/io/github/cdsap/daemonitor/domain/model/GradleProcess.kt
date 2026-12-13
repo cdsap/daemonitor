@@ -47,14 +47,16 @@ data class LiveJvmHeap(
     val maxMb: Long? = null,
     val sampledAtMs: Long,
     val available: Boolean,
+    val unavailableReason: String? = null,
 ) {
     companion object {
-        fun unavailable(sampledAtMs: Long): LiveJvmHeap = LiveJvmHeap(
+        fun unavailable(sampledAtMs: Long, reason: String? = null): LiveJvmHeap = LiveJvmHeap(
             usedMb = null,
             committedMb = null,
             maxMb = null,
             sampledAtMs = sampledAtMs,
             available = false,
+            unavailableReason = reason,
         )
     }
 }

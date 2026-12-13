@@ -16,6 +16,7 @@ import (
 	"github.com/cdsap/daemonitor/cored/internal/classification"
 	"github.com/cdsap/daemonitor/cored/internal/client"
 	"github.com/cdsap/daemonitor/cored/internal/commandline"
+	"github.com/cdsap/daemonitor/cored/internal/distribution"
 	"github.com/cdsap/daemonitor/cored/internal/redaction"
 	"github.com/cdsap/daemonitor/cored/internal/render"
 	"github.com/cdsap/daemonitor/cored/internal/sessions"
@@ -26,6 +27,10 @@ import (
 const observeFailureExitCode = 125
 
 func runObserve(ctx context.Context, opts Options, rest []string, stdout, stderr io.Writer) int {
+	if distribution.Restricted() {
+		fmt.Fprintln(stderr, distribution.ErrUnavailable)
+		return 2
+	}
 	cmdArgs := opts.CommandArgs
 	if len(cmdArgs) == 0 {
 		cmdArgs = rest
@@ -51,6 +56,10 @@ func runObserve(ctx context.Context, opts Options, rest []string, stdout, stderr
 }
 
 func runObservedCommand(ctx context.Context, c *client.Client, opts Options, rest []string, stdout, stderr io.Writer) int {
+	if distribution.Restricted() {
+		fmt.Fprintln(stderr, distribution.ErrUnavailable)
+		return 2
+	}
 	cmdArgs := opts.CommandArgs
 	if len(cmdArgs) == 0 {
 		cmdArgs = rest

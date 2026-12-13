@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/cdsap/daemonitor/cored/internal/distribution"
 	"github.com/shirou/gopsutil/v4/process"
 )
 
@@ -17,6 +18,9 @@ type TerminateFunc func(ctx context.Context, pid int32, startTimeMs int64) error
 // on Windows). When startTimeMs is known it must equal the live process create
 // time, so the PID is confirmed to still belong to the sampled process.
 func TerminateProcess(ctx context.Context, pid int32, startTimeMs int64) error {
+	if distribution.Restricted() {
+		return distribution.ErrUnavailable
+	}
 	if pid <= 0 {
 		return fmt.Errorf("invalid pid %d", pid)
 	}

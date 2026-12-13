@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/cdsap/daemonitor/cored/internal/distribution"
 	"github.com/shirou/gopsutil/v4/process"
 )
 
@@ -162,6 +163,9 @@ type gcCacheEntry struct {
 
 // GCFor returns the selected collector from a bounded, cached jinfo probe.
 func (p *Prober) GCFor(ctx context.Context, pid int32, startTimeMs int64) (*string, error) {
+	if distribution.Restricted() {
+		return nil, &ProbeError{Category: distribution.UnavailableReason, err: ErrUnavailable}
+	}
 	if p == nil {
 		return nil, ErrUnavailable
 	}
@@ -224,6 +228,9 @@ func findJDKTool(home, name string) string {
 // SampleFor returns a cached or fresh live-heap sample for pid.
 // startTimeMs keys the cache so PID reuse cannot return another lifetime's sample.
 func (p *Prober) SampleFor(ctx context.Context, pid int32, startTimeMs int64) (Sample, error) {
+	if distribution.Restricted() {
+		return Sample{}, &ProbeError{Category: distribution.UnavailableReason, err: ErrUnavailable}
+	}
 	if p == nil {
 		return Sample{}, ErrUnavailable
 	}
@@ -602,6 +609,9 @@ func defaultRunner(ctx context.Context, name string, args ...string) (string, er
 // owns cadence and deduplication. Revalidate before every command so a sequence
 // cannot attach to a reused PID after its first command completes.
 func (p *Prober) ProbeFamily(ctx context.Context, pid int32, startTimeMs int64, advanced bool) (Sample, error) {
+	if distribution.Restricted() {
+		return Sample{}, &ProbeError{Category: distribution.UnavailableReason, err: ErrUnavailable}
+	}
 	timeout := p.Timeout
 	if timeout <= 0 {
 		timeout = DefaultTimeout

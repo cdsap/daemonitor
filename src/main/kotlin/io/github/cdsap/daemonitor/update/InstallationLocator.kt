@@ -176,6 +176,7 @@ object InstallationLocator {
     )
 
     private fun isLinuxPackageManaged(path: Path): Boolean {
+        if (!io.github.cdsap.daemonitor.distribution.CapabilityPolicy.current.externalCommands) return false
         val normalized = path.toAbsolutePath().normalize().toString()
         if (normalized.startsWith("/usr/") || normalized == "/usr") return true
         return runCatching {

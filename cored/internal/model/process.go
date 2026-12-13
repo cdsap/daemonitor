@@ -177,6 +177,7 @@ type Health struct {
 	ProcessSampledAtMs int64  `json:"process_sampled_at_ms"`
 	Status             string `json:"status"`
 	Version            string `json:"version"`
+	Distribution       string `json:"distribution"`
 	Socket             string `json:"socket"`
 	SampleCount        int64  `json:"sample_count"`
 	DBPath             string `json:"db_path,omitempty"`

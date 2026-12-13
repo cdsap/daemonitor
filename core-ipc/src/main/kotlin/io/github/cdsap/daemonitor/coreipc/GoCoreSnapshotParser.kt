@@ -1,5 +1,6 @@
 package io.github.cdsap.daemonitor.coreipc
 
+import io.github.cdsap.daemonitor.distribution.CapabilityPolicy
 import io.github.cdsap.daemonitor.application.DaemonLog
 import io.github.cdsap.daemonitor.application.HostContext
 import io.github.cdsap.daemonitor.application.LifecycleGap
@@ -342,7 +343,12 @@ internal object GoCoreSnapshotParser {
             return null
         }
         if (available != true) {
-            return LiveJvmHeap.unavailable(sampledAt ?: 0L)
+            val restricted = obj.array("heap_probe_diagnostics")?.values?.any { diagnostic ->
+                (diagnostic as? JsonObject)?.string("category") == "app_store_read_only"
+            } == true
+            return LiveJvmHeap.unavailable(sampledAt ?: 0L,
+                if (restricted) CapabilityPolicy.UNAVAILABLE_REASON else null,
+            )
         }
         return LiveJvmHeap(
             usedMb = used,

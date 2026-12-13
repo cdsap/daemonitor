@@ -1,5 +1,6 @@
 package io.github.cdsap.daemonitor.update
 
+import io.github.cdsap.daemonitor.distribution.CapabilityPolicy
 import io.github.cdsap.daemonitor.application.update.UpdateSource
 import io.github.cdsap.daemonitor.json.Json
 import io.github.cdsap.daemonitor.json.JsonObject
@@ -22,6 +23,7 @@ class GitHubReleaseUpdateSource(
     private val client: HttpClient = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build(),
 ) : UpdateSource {
     override suspend fun check(currentVersion: String): UpdateCheckResult = withContext(Dispatchers.IO) {
+        if (!CapabilityPolicy.current.githubUpdater) return@withContext UpdateCheckResult.ManagedByAppStore
         if (platform == DesktopPlatform.UNKNOWN || architecture == CpuArchitecture.UNKNOWN) {
             return@withContext UpdateCheckResult.UnsupportedPlatform(platform)
         }

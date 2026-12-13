@@ -434,6 +434,7 @@ func (s *Server) handleHealth(w http.ResponseWriter, _ *http.Request) {
 		ProcessSampledAtMs: sampledAt,
 		Status:             "ok",
 		Version:            buildinfo.Version,
+		Distribution:       buildinfo.Distribution,
 		Socket:             s.SocketPath,
 		SampleCount:        n,
 		DBPath:             s.DBPath,

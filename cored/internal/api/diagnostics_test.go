@@ -16,6 +16,8 @@ import (
 	"github.com/cdsap/daemonitor/cored/internal/telemetry"
 )
 
+func diagnosticPrivatePath() *string { value := "/Users/private/secret-project"; return &value }
+
 func TestDiagnosticsUsesStoredHostAndRejectsBadRequests(t *testing.T) {
 	st := openStore(t)
 	java := "21"
@@ -25,6 +27,7 @@ func TestDiagnosticsUsesStoredHostAndRejectsBadRequests(t *testing.T) {
 		rss := int64(100 + i*300)
 		if err := st.InsertSnapshotForHost("host-a", model.Snapshot{SampledAtMs: at, Processes: []model.Process{{
 			PID: 7, StartTimeMs: 50, RSSMemoryMB: rss, Status: "R",
+			CommandLine: "java --password PRIVATE_SECRET", ProjectPath: diagnosticPrivatePath(),
 			JavaVersion: &java, JavaVMName: &vm, TotalGCCount: &gc,
 		}}}); err != nil {
 			t.Fatal(err)
@@ -40,6 +43,9 @@ func TestDiagnosticsUsesStoredHostAndRejectsBadRequests(t *testing.T) {
 	url := "/v1/diagnostics?schema_version=1&host_id=host-a&pid=7&create_time_ms=50&since_ms=1000000&until_ms=1240000&limit=10"
 	rec := httptest.NewRecorder()
 	s.handleDiagnostics(rec, httptest.NewRequest(http.MethodGet, url, nil))
+	if strings.Contains(rec.Body.String(), "PRIVATE_SECRET") || strings.Contains(rec.Body.String(), "/Users/private") {
+		t.Fatalf("diagnostics leaked arguments or paths: %s", rec.Body.String())
+	}
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status=%d body=%s", rec.Code, rec.Body.String())
 	}

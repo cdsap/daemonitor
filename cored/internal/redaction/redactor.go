@@ -15,9 +15,8 @@ var (
 	envAssignment   = regexp.MustCompile(`(?s)^([A-Za-z_][A-Za-z0-9_]*)=(.*)$`)
 	authCredentials = regexp.MustCompile(`(?i)\b(Bearer|Basic)([\t ]+)\S+`)
 	// scheme://user:pass@host
-	urlCreds      = regexp.MustCompile(`([a-zA-Z][a-zA-Z0-9+.\-]*://)([^/@\s:]+):([^/@\s]+)@`)
-	wsSplit       = regexp.MustCompile(`\s+`)
-	logLinePieces = regexp.MustCompile(`(\s+)|(\S+)`)
+	urlCreds       = regexp.MustCompile(`([a-zA-Z][a-zA-Z0-9+.\-]*://)([^/@\s:]+):([^/@\s]+)@`)
+	argumentTokens = regexp.MustCompile(`(?:[^\s"']+|"(?:\\.|[^"\\])*(?:"|$)|'(?:\\.|[^'\\])*(?:'|$))+`)
 )
 
 // RedactCommandLine mirrors Kotlin Redactor.redactCommandLine (KTD-7).
@@ -26,7 +25,7 @@ func RedactCommandLine(commandLine string) string {
 	if trimmed == "" {
 		return commandLine
 	}
-	parts := wsSplit.Split(trimmed, -1)
+	parts := argumentTokens.FindAllString(trimmed, -1)
 	return strings.Join(RedactArgs(parts), " ")
 }
 
@@ -98,15 +97,15 @@ func isWrapperKey(key string) bool {
 // RedactLogLine mirrors Kotlin Redactor.redactLogLine.
 func RedactLogLine(line string) string {
 	masked := authCredentials.ReplaceAllString(maskURLCredentials(line), "${1}${2}"+redactMask)
-	// Split keeping whitespace separators, like Kotlin's (?<=\s)|(?=\s).
-	pieces := logLinePieces.FindAllString(masked, -1)
-	for i, piece := range pieces {
-		if strings.TrimSpace(piece) == "" {
-			continue
+	maskNext := false
+	return argumentTokens.ReplaceAllStringFunc(masked, func(token string) string {
+		if maskNext {
+			maskNext = false
+			return redactMask
 		}
-		pieces[i] = RedactToken(piece)
-	}
-	return strings.Join(pieces, "")
+		maskNext = isSensitiveOption(token)
+		return RedactToken(token)
+	})
 }
 
 func isSensitiveKey(key string) bool {

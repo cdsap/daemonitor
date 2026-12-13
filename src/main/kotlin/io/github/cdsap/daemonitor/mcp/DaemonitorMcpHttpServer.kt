@@ -1,5 +1,6 @@
 package io.github.cdsap.daemonitor.mcp
 
+import io.github.cdsap.daemonitor.distribution.CapabilityPolicy
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import io.github.cdsap.daemonitor.json.Json
@@ -35,6 +36,8 @@ class DaemonitorMcpHttpServer private constructor(
             token: String,
             server: DaemonitorMcpServer,
         ): DaemonitorMcpHttpServer {
+            val policy = CapabilityPolicy.current
+            policy.requireAllowed(policy.mcp)
             require(port in 0..65_535) { "MCP port must be between 0 and 65535" }
             require(token.isNotBlank()) { "MCP token must not be blank" }
 

@@ -2,6 +2,7 @@
 
 package io.github.cdsap.daemonitor
 
+import io.github.cdsap.daemonitor.distribution.CapabilityPolicy
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
@@ -43,6 +44,8 @@ import kotlinx.coroutines.withTimeoutOrNull
  */
 fun main(args: Array<String>) {
     if (args.firstOrNull() == "--mcp") {
+        val policy = CapabilityPolicy.current
+        policy.requireAllowed(policy.mcp)
         DaemonitorMcpStdio.run()
         return
     }
@@ -53,8 +56,12 @@ fun main(args: Array<String>) {
     }
     val resolved = options.resolveCore()
     resolved.wiring.banner?.let(System.err::println)
-    DesktopDockIcon.configure()
-    launchDesktop(options, resolved)
+    try {
+        DesktopDockIcon.configure()
+        launchDesktop(options, resolved)
+    } finally {
+        resolved.close()
+    }
 }
 
 private fun launchDesktop(
@@ -74,6 +81,7 @@ private fun launchDesktop(
                 runCatching { activeContainer?.close() }
             }
         }
+        resolved.close()
     }
     val windowState = rememberWindowState(
         size = DpSize(1180.dp, 760.dp),
@@ -135,7 +143,11 @@ internal fun DaemonitorContent(
                 liveContent = {
                     Column(Modifier.fillMaxSize()) {
                         val hosts by service.hostDirectory.state.collectAsState()
-                        HostSelector(hosts, onSelect = service::selectHost)
+                        if (service.capabilities.ssh) HostSelector(hosts, onSelect = service::selectHost)
+                        if (!service.capabilities.jvmDiagnostics) androidx.compose.material3.Text(
+                            CapabilityPolicy.UNAVAILABLE_REASON +
+                                ": JVM attach, external tools, commands, SSH, MCP and background relaunch are disabled. CPU and RSS remain available when permitted by macOS.",
+                        )
                         LiveMonitorScreen(
                             state = liveState,
                             onSelect = service::select,
@@ -144,7 +156,9 @@ internal fun DaemonitorContent(
                 },
                 connectionsContent = {
                     val hosts by service.hostDirectory.state.collectAsState()
-                    ConnectionsScreen(
+                    if (!service.capabilities.ssh) androidx.compose.material3.Text(
+                        CapabilityPolicy.UNAVAILABLE_REASON + ": SSH",
+                    ) else ConnectionsScreen(
                         state = hosts,
                         onSelect = service::selectHost,
                         onAddAlias = service::addSshAlias,

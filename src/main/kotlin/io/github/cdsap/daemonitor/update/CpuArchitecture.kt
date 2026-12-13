@@ -13,7 +13,8 @@ enum class CpuArchitecture(val token: String) {
         ): CpuArchitecture {
             val detected = from(osArch)
             // Under Rosetta, Java reports x86_64; prefer the host CPU for artifact selection.
-            if (detected == X64 && osName.lowercase().contains("mac") && isAppleSiliconHost()) {
+            if (detected == X64 && osName.lowercase().contains("mac") &&
+                io.github.cdsap.daemonitor.distribution.CapabilityPolicy.current.externalCommands && isAppleSiliconHost()) {
                 return ARM64
             }
             return detected
