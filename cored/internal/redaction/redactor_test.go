@@ -178,3 +178,15 @@ func TestRedactArgsPreservesBoundariesAndMasksWholeValues(t *testing.T) {
 		t.Fatal("redaction changed the executed argv")
 	}
 }
+
+func TestQuotedAuthenticationPathsAreRedactedInCommandsAndLogs(t *testing.T) {
+	input := `xcodebuild -authenticationKeyPath "/Users/private dir/AuthKey.p8" -authenticationKeyID SECRET build`
+	for _, out := range []string{redaction.RedactCommandLine(input), redaction.RedactLogLine("[INFO] " + input)} {
+		if strings.Contains(out, "private") || strings.Contains(out, "AuthKey") || strings.Contains(out, "SECRET") {
+			t.Fatalf("leaked sensitive argument/path: %s", out)
+		}
+		if !strings.Contains(out, "build") {
+			t.Fatal("lost supported command context")
+		}
+	}
+}

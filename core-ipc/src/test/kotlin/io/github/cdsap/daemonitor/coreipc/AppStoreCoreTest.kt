@@ -39,7 +39,7 @@ class AppStoreCoreTest {
         val directory = Files.createTempDirectory("missing-helper")
         try {
             assertFailsWith<GoCoreUnavailableException> {
-                launchAppStoreCore(directory.resolve("watcher.db"), findBinary = { null })
+                launchAppStoreCore(directory.resolve("watcher.db"), findBinary = { null }, start = { _, _, _, _ -> error("unexpected start") })
             }
         } finally {
             directory.toFile().deleteRecursively()
@@ -77,7 +77,7 @@ class AppStoreCoreTest {
                         dir.resolve("watcher.db"), socket = socket,
                         findBinary = { dir.resolve("daemonitor-cored") },
                         start = { _, _, _, _ -> process },
-                        fetch = { _, _ -> """{"status":"ok","pid":${process.pid()}}""" },
+                        fetch = { _, _ -> """{"status":"ok","distribution":"APP_STORE","pid":${process.pid()}}""" },
                         waitHealthyMs = 0,
                     )
                     result.close()
@@ -97,7 +97,7 @@ class AppStoreCoreTest {
     fun `failed launch and unrelated health both stop the owned child and fail closed`() {
         val dir = Files.createTempDirectory("failed-core")
         try {
-            for (health in listOf("denied", """{"status":"ok","pid":1}""")) {
+            for (health in listOf("denied", """{"status":"ok","distribution":"APP_STORE","pid":1}""")) {
                 val process = ProcessBuilder("/bin/sleep", "60").start()
                 val socket = dir.resolve("core.sock")
                 if (!Files.exists(socket)) Files.createFile(socket)

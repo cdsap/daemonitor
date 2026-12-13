@@ -1,5 +1,6 @@
 package io.github.cdsap.daemonitor.collect
 
+import io.github.cdsap.daemonitor.distribution.CapabilityPolicy
 import io.github.cdsap.daemonitor.application.ProcessSource
 import io.github.cdsap.daemonitor.domain.LiveMetricLabels
 import io.github.cdsap.daemonitor.domain.model.GradleProcess
@@ -27,17 +28,20 @@ class ProcessCollector internal constructor(
     private val logicalProcessors: Int,
     private val enumerateProcesses: () -> List<ProcessInfo>,
     heapRefreshIntervalMs: Long = JvmHeapUsageCollector.DEFAULT_REFRESH_INTERVAL_MS,
+    private val capabilities: CapabilityPolicy = CapabilityPolicy.current,
 ) : ProcessSource, AutoCloseable {
     constructor(
         systemInfo: SystemInfo = SystemInfo(),
         clock: () -> Long = System::currentTimeMillis,
         heapProbe: JvmHeapProbe = AttachJvmHeapProbe(),
+        capabilities: CapabilityPolicy = CapabilityPolicy.current,
         heapRefreshIntervalMs: Long = JvmHeapUsageCollector.DEFAULT_REFRESH_INTERVAL_MS,
     ) : this(
         clock = clock,
         heapProbe = heapProbe,
         logicalProcessors = systemInfo.hardware.processor.logicalProcessorCount,
         enumerateProcesses = oshiEnumerate(systemInfo),
+        capabilities = capabilities,
         heapRefreshIntervalMs = heapRefreshIntervalMs,
     )
 
@@ -83,7 +87,9 @@ class ProcessCollector internal constructor(
             if (snapshot != null) {
                 // Live heap is orthogonal to RSS / -Xmx; probe failures stay unavailable (not zero).
                 // Keep in sync with poll.ShouldProbeLiveHeap / LiveMetricLabels.isLiveHeapProbedType.
-                val liveHeap = if (LiveMetricLabels.isLiveHeapProbed(snapshot)) {
+                val liveHeap = if (!capabilities.jvmDiagnostics) {
+                    LiveJvmHeap.unavailable(now, CapabilityPolicy.UNAVAILABLE_REASON)
+                } else if (LiveMetricLabels.isLiveHeapProbed(snapshot)) {
                     heapUsageCollector.read(info.pid, info.startTimeMs, now)
                 } else {
                     LiveJvmHeap.unavailable(now)

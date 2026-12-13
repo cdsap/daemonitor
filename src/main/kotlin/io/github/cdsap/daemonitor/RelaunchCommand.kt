@@ -1,5 +1,6 @@
 package io.github.cdsap.daemonitor
 
+import io.github.cdsap.daemonitor.distribution.CapabilityPolicy
 import java.io.File
 
 internal object RelaunchCommand {
@@ -11,6 +12,8 @@ internal object RelaunchCommand {
     )
 
     fun launch(options: Options): Process {
+        val policy = CapabilityPolicy.current
+        policy.requireAllowed(policy.backgroundRelaunch && policy.externalCommands)
         val process = currentProcess()
         return start(
             buildCommand(
@@ -25,6 +28,8 @@ internal object RelaunchCommand {
 
     /** Opens a visible macOS Terminal session for terminal-oriented modes. */
     fun launchInTerminal(options: Options): Process {
+        val policy = CapabilityPolicy.current
+        policy.requireAllowed(policy.backgroundRelaunch && policy.externalCommands)
         val process = currentProcess()
         val command = buildCommand(
             executable = process.executable,

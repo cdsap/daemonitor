@@ -1,5 +1,6 @@
 package io.github.cdsap.daemonitor.ui.settings
 
+import io.github.cdsap.daemonitor.distribution.CapabilityPolicy
 import androidx.compose.foundation.background
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -246,6 +247,7 @@ fun SettingsScreen(
                         .fillMaxWidth()
                         .toggleable(
                             value = state.mcpEnabled,
+                            enabled = state.mcpAvailable,
                             role = Role.Switch,
                             onValueChange = onMcpEnabled,
                         ),
@@ -258,12 +260,14 @@ fun SettingsScreen(
                     }
                     Switch(
                         checked = state.mcpEnabled,
+                        enabled = state.mcpAvailable,
                         onCheckedChange = null,
                     )
                 }
                 Spacer(Modifier.height(Space.sm))
                 Text(
-                    state.mcpState.message(state.mcpPort),
+                    if (state.mcpAvailable) state.mcpState.message(state.mcpPort)
+                    else CapabilityPolicy.UNAVAILABLE_REASON + ": MCP",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

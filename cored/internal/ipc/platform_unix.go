@@ -14,6 +14,9 @@ import (
 type platform struct{}
 
 func (platform) Listen(endpoint string) (net.Listener, error) {
+	if err := ValidateEndpoint(endpoint); err != nil {
+		return nil, err
+	}
 	// Secure the parent before touching the endpoint: it prevents other users
 	// reaching the socket between bind and chmod (also on macOS).
 	dir := filepath.Dir(endpoint)

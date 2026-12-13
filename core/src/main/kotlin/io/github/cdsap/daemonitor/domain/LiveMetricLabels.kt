@@ -38,6 +38,7 @@ object LiveMetricLabels {
 
     fun liveHeapUsedDetail(liveHeap: LiveJvmHeap?, type: ProcessType): String {
         liveHeap?.takeIf { it.available }?.usedMb?.let { return "$it MB" }
+        liveHeap?.unavailableReason?.let { return it }
         return if (isLiveHeapProbedType(type)) {
             HEAP_UNAVAILABLE_DETAIL
         } else {
@@ -50,6 +51,7 @@ object LiveMetricLabels {
         if (process.runtime == ProcessRuntime.NATIVE) {
             return "not applicable (native process)"
         }
+        process.liveHeap?.unavailableReason?.let { return it }
         return if (isLiveHeapProbed(process)) {
             HEAP_UNAVAILABLE_DETAIL
         } else {

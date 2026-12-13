@@ -1,5 +1,6 @@
 package io.github.cdsap.daemonitor.update
 
+import io.github.cdsap.daemonitor.distribution.CapabilityPolicy
 import io.github.cdsap.daemonitor.platform.AppDirectories
 import java.awt.Desktop
 import java.net.URI
@@ -37,6 +38,8 @@ class DesktopUpdateInstaller(
     private val downloader: suspend (UpdateCandidate, Path, (Double?) -> Unit) -> Path = ::downloadAndVerify,
 ) : UpdateInstaller {
     override suspend fun prepare(candidate: UpdateCandidate, onProgress: (Double?) -> Unit): StagedUpdate? {
+        val policy = CapabilityPolicy.current
+        policy.requireAllowed(policy.githubUpdater)
         validateUpdatePaths(candidate)
         validateCandidate(candidate)
         val artifact = downloader(candidate, updateDirectory, onProgress)
@@ -88,6 +91,8 @@ class DesktopUpdateApplier(
     private val processStarter: (List<String>, Path) -> Unit = ::startDetached,
 ) : UpdateApplier {
     override fun applyAfterExit(staged: StagedUpdate) {
+        val policy = CapabilityPolicy.current
+        policy.requireAllowed(policy.githubUpdater)
         val installRoot = staged.installation.installRoot
             ?: error("Installation location is unknown; refusing to apply the update")
         require(staged.installation.supportsAutomaticUpdate) {

@@ -1,5 +1,6 @@
 package io.github.cdsap.daemonitor
 
+import io.github.cdsap.daemonitor.distribution.CapabilityPolicy
 import io.github.cdsap.daemonitor.application.DaemonBuildSource
 import io.github.cdsap.daemonitor.application.isStrictSshFailure
 import io.github.cdsap.daemonitor.coreipc.RemoteHealthSession
@@ -51,6 +52,7 @@ import kotlinx.coroutines.withContext
  */
 class WatcherService(
     private val runtime: WatcherRuntime,
+    val capabilities: CapabilityPolicy = CapabilityPolicy.current,
     private val hostContextSource: HostContextSource? = null,
     private val historyService: HistoryService,
     private val settingsService: SettingsService,
@@ -89,7 +91,8 @@ class WatcherService(
         initial = SettingsUiState(
             retentionDays = initialSettings.retentionDays,
             appearance = initialSettings.appearance,
-            mcpEnabled = initialSettings.mcpEnabled,
+            mcpEnabled = initialSettings.mcpEnabled && capabilities.mcp,
+            mcpAvailable = capabilities.mcp,
             mcpPort = initialSettings.mcpPort,
             mcpToken = initialSettings.mcpToken,
         ),
@@ -113,6 +116,9 @@ class WatcherService(
      * Call this before closing the database so temp-dir cleanup cannot race in-flight SQLite access.
      */
     suspend fun stop() {
+        remoteJob?.cancel()
+        remoteExchange?.close()
+        remoteExchange = null
         mcpController.stop()
         settingsViewModel.close()
         monitoringService.stop()
@@ -214,6 +220,7 @@ class WatcherService(
     }
 
     fun addSshAlias(raw: String) {
+        capabilities.requireAllowed(capabilities.ssh)
         hostDirectory.addAlias(raw)
     }
 
@@ -224,6 +231,7 @@ class WatcherService(
     }
 
     fun selectHost(target: HostTarget) {
+        if (target is HostTarget.Remote) capabilities.requireAllowed(capabilities.ssh)
         val generation = hostDirectory.select(target)
         val previous = remoteExchange
         remoteJob?.cancel()

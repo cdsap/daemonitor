@@ -1,5 +1,7 @@
 package io.github.cdsap.daemonitor.collect
 
+import io.github.cdsap.daemonitor.distribution.DistributionChannel
+import io.github.cdsap.daemonitor.distribution.CapabilityPolicy
 import io.github.cdsap.daemonitor.domain.model.LiveJvmHeap
 import io.github.cdsap.daemonitor.domain.model.ProcessInfo
 import io.github.cdsap.daemonitor.domain.model.ProcessType
@@ -30,6 +32,37 @@ private class RecordingHeapProbe : JvmHeapProbe {
 }
 
 class ProcessCollectorTest {
+    @Test
+    fun `channel policy blocks attach while preserving native and JVM process metrics`() {
+        for (channel in DistributionChannel.entries) {
+            val policy = CapabilityPolicy(channel)
+            val probe = RecordingHeapProbe()
+            val collector = ProcessCollector(
+                clock = { 2_000L }, heapProbe = probe, logicalProcessors = 8,
+                capabilities = policy,
+                enumerateProcesses = { listOf(
+                    CollectorFakeProcess(pid = 77, commandLine = "java -Xmx4g org.gradle.launcher.daemon.bootstrap.GradleDaemon 8.14.3"),
+                    CollectorFakeProcess(pid = 88, name = "xcodebuild", commandLine = "xcodebuild -workspace App.xcworkspace build"),
+                ) },
+            )
+            collector.use {
+                val rows = it.currentProcesses()
+                assertEquals(2, rows.size)
+                assertTrue(rows.all { row -> row.rssMemoryMb == 512L })
+                assertEquals(4096L, rows.first().maxHeapMb)
+                assertEquals(if (policy.jvmDiagnostics) listOf(77L) else emptyList(), probe.probedPids)
+                if (!policy.jvmDiagnostics) {
+                    val heap = rows.first().liveHeap!!
+                    assertEquals(null, heap.usedMb)
+                    assertEquals(null, heap.committedMb)
+                    assertEquals(null, heap.maxMb)
+                    assertEquals(CapabilityPolicy.UNAVAILABLE_REASON,
+                        io.github.cdsap.daemonitor.domain.LiveMetricLabels.liveHeapUsedDetail(rows.first()))
+                }
+            }
+        }
+    }
+
 
     @Test
     fun `ordinary same-user process does not invoke heap collection`() {

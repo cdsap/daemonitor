@@ -3,7 +3,6 @@ package io.github.cdsap.daemonitor
 import io.github.cdsap.daemonitor.config.RetentionPolicy
 import io.github.cdsap.daemonitor.coreipc.GoCorePreference
 import io.github.cdsap.daemonitor.coreipc.GoCoreResolveResult
-import io.github.cdsap.daemonitor.coreipc.launchAppStoreCore
 import io.github.cdsap.daemonitor.distribution.DistributionChannel
 import io.github.cdsap.daemonitor.coreipc.resolveGoCore as resolveGoCoreSession
 import io.github.cdsap.daemonitor.platform.AppDirectories
@@ -36,9 +35,6 @@ data class DesktopLaunchOptions(
             SettingsStore(AppDirectories.system.settingsPath).load().retentionDays,
         )
         val preference = goCorePreference()
-        if (BuildInfo.current.distribution == DistributionChannel.APP_STORE) {
-            return launchAppStoreCore(resolveDatabasePath(), retentionDays, error = error)
-        }
         return resolveGoCoreSession(
             preference,
             resolveDatabasePath(),

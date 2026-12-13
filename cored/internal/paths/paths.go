@@ -9,7 +9,8 @@ import (
 )
 
 // DefaultWatcherDBPath returns the app WatcherDatabase path for this OS, matching Kotlin
-// AppDirectories.discover().databasePath (…/Daemonitor/watcher.db).
+// AppDirectories.discover() DIRECT databasePath (…/Daemonitor/watcher.db).
+// APP_STORE hosts select container paths and pass -db and -socket explicitly.
 func DefaultWatcherDBPath() string {
 	return filepath.Join(DefaultAppSupportDir(), "watcher.db")
 }
