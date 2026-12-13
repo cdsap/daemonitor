@@ -2,6 +2,10 @@
 
 Issue: cdsap/daemonitor#108
 
+Signed packaging and TestFlight procedure: [Store release workflow (#887)](mac-app-store-release.md).
+Protected environment configuration, Apple validation, clean-Mac results and DIRECT
+regression evidence must be recorded there before release approval.
+
 Phase 1 follow-up: [Compose Desktop runtime and public API eligibility (#881)](mac-app-store-runtime-assessment.md),
 part of #880. That assessment records the current source audit, entitlement removal experiments,
 and the outstanding clean-Mac runtime gate for **all monitored languages**. Neither this document

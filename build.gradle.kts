@@ -285,8 +285,28 @@ compose.desktop {
                 if (isAppStoreDistribution) {
                     appStore = true
                     appCategory = "public.app-category.developer-tools"
-                    entitlementsFile.set(project.file("packaging/macos/app-store.entitlements"))
-                    runtimeEntitlementsFile.set(project.file("packaging/macos/app-store-runtime.entitlements"))
+                    val storeFiles = providers.environmentVariable("DAEMONITOR_STORE_FILES").orNull
+                    entitlementsFile.set(
+                        project.file(storeFiles?.let { "$it/app.entitlements" }
+                            ?: "packaging/macos/app-store.entitlements"),
+                    )
+                    runtimeEntitlementsFile.set(
+                        project.file(storeFiles?.let { "$it/runtime.entitlements" }
+                            ?: "packaging/macos/app-store-runtime.entitlements"),
+                    )
+                    providers.environmentVariable("DAEMONITOR_STORE_BUILD").orNull?.let { build ->
+                        require(build.matches(Regex("[1-9][0-9]{0,3}"))) { "Store build must be 1..9999" }
+                        packageBuildVersion = build
+                    }
+                    if (storeFiles != null) {
+                        provisioningProfile.set(project.file("$storeFiles/app.provisionprofile"))
+                        runtimeProvisioningProfile.set(project.file("$storeFiles/runtime.provisionprofile"))
+                        signing {
+                            sign.set(true)
+                            identity.set(providers.environmentVariable("DAEMONITOR_STORE_IDENTITY"))
+                            keychain.set(providers.environmentVariable("DAEMONITOR_STORE_KEYCHAIN"))
+                        }
+                    }
                 }
             }
             windows { iconFile.set(project.file("icons/daemonitor.ico")) }

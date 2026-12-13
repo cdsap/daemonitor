@@ -1,0 +1,68 @@
+name: Mac App Store validation and release
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_number:
+        description: 'Unique increasing CFBundleVersion (1..9999); marketing version comes from source'
+        required: true
+        type: string
+      authorize_upload:
+        description: 'Authorize upload to App Store Connect after validation'
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mac-app-store-release
+  cancel-in-progress: false
+
+jobs:
+  store:
+    if: github.ref == 'refs/heads/main'
+    runs-on: macos-14
+    timeout-minutes: 60
+    # BOTH environments require reviewers, prevent self-review, and allow main only.
+    # Upload credentials are limited to the separately approved upload environment.
+    environment: ${{ inputs.authorize_upload && 'mac-app-store-upload' || 'mac-app-store-validation' }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: cored/go.mod
+          cache: false
+      - name: Focused Store regression checks before credentials are exposed
+        run: ./gradlew :test --tests '*MacAppStore*Test' --no-daemon --no-configuration-cache
+      - name: Build signed APP_STORE Pkg, verify and validate with Apple
+        env:
+          DAEMONITOR_STORE_BUILD: ${{ inputs.build_number }}
+          STORE_AUTHORIZE_UPLOAD: ${{ inputs.authorize_upload }}
+          STORE_TEAM_ID: ${{ vars.STORE_TEAM_ID }}
+          STORE_IDENTITY: ${{ secrets.STORE_IDENTITY }}
+          STORE_CERTIFICATES_BASE64: ${{ secrets.STORE_CERTIFICATES_BASE64 }}
+          STORE_CERTIFICATES_PASSWORD: ${{ secrets.STORE_CERTIFICATES_PASSWORD }}
+          STORE_APP_PROFILE_BASE64: ${{ secrets.STORE_APP_PROFILE_BASE64 }}
+          STORE_RUNTIME_PROFILE_BASE64: ${{ secrets.STORE_RUNTIME_PROFILE_BASE64 }}
+          STORE_API_KEY_ID: ${{ secrets.STORE_API_KEY_ID }}
+          STORE_API_ISSUER: ${{ secrets.STORE_API_ISSUER }}
+          STORE_API_PRIVATE_KEY_BASE64: ${{ secrets.STORE_API_PRIVATE_KEY_BASE64 }}
+        run: bash scripts/mac-app-store-release.sh
+      - name: Remove signing material, logs and packaged profiles
+        if: always()
+        run: |
+          security delete-keychain "$RUNNER_TEMP/daemonitor-store/signing.keychain-db" >/dev/null 2>&1 || true
+          rm -rf "$RUNNER_TEMP/daemonitor-store" build/compose
+      # No caches, logs, profiles, app bundles or installers are uploaded as artifacts.
