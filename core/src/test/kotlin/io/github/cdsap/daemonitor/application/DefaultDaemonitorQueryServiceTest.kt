@@ -6,7 +6,6 @@ import io.github.cdsap.daemonitor.domain.model.GradleProcess
 import io.github.cdsap.daemonitor.domain.model.ProcessType
 import io.github.cdsap.daemonitor.domain.model.Source
 import io.github.cdsap.daemonitor.persistence.BuildRepository
-import io.github.cdsap.daemonitor.persistence.HistoryRepository
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
