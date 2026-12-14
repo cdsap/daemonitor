@@ -99,7 +99,8 @@ class MacAppStoreVerificationTest(unittest.TestCase):
             directory = Path(temporary).resolve()
             app = directory / "Daemonitor.app"
             runtime = app / "Contents/runtime"
-            runtime.mkdir(parents=True)
+            (runtime / "Contents").mkdir(parents=True)
+            (runtime / "Contents/Info.plist").write_bytes(plistlib.dumps({"CFBundleIdentifier": "vendor.fixture"}))
             resource = app / "Contents/app/resources/daemonitor-cored"
             resource.parent.mkdir(parents=True)
             resource.write_bytes(b"fixture")
@@ -132,7 +133,7 @@ class MacAppStoreVerificationTest(unittest.TestCase):
                     source = Path(args[args.index("--entitlements") + 1])
                     rights[args[-1].name] = plistlib.loads(source.read_bytes())
 
-            def inspect(path):
+            def inspect(path, **kwargs):
                 return TEAM, "Apple Distribution: Fixture", rights[path.name]
 
             with patch.object(store, "command", side_effect=tool):
@@ -145,6 +146,13 @@ class MacAppStoreVerificationTest(unittest.TestCase):
                 self.assertEqual(rights[app.name][store.TEAM_KEY], TEAM)
                 pkg = directory / "fixture.pkg"
                 store.verify_pkg(pkg, directory, TEAM, "1.5.0", "1")
+                info = runtime / "Contents/Info.plist"
+                original = info.read_bytes()
+                self.assertEqual(plistlib.loads(original)["CFBundleIdentifier"], "io.github.cdsap.daemonitor.runtime")
+                info.write_bytes(plistlib.dumps({"CFBundleIdentifier": "vendor.fixture"}))
+                with self.assertRaisesRegex(ValueError, "Runtime bundle ID mismatch"):
+                    store.verify_pkg(pkg, directory, TEAM, "1.5.0", "1")
+                info.write_bytes(original)
                 for invalid in ({store.SANDBOX: True}, {**finalizer.HELPER_ENTITLEMENTS, "extra": True}):
                     rights[child.name] = invalid
                     with self.assertRaisesRegex(ValueError, "entitlements differ"):
@@ -160,6 +168,7 @@ class MacAppStoreVerificationTest(unittest.TestCase):
             app = directory / "Daemonitor.app"
             runtime = app / "Contents/runtime"
             (runtime / "Contents").mkdir(parents=True)
+            (runtime / "Contents/Info.plist").write_bytes(plistlib.dumps({"CFBundleIdentifier": store.RUNTIME_ID}))
             helper = app / "Contents/MacOS/daemonitor-cored"
             helper.parent.mkdir()
             helper.write_bytes(b"synthetic Mach-O fixture")

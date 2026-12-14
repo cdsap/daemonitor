@@ -8,7 +8,7 @@ import sys
 import tempfile
 
 BUNDLE_ID = "io.github.cdsap.daemonitor"
-RUNTIME_ID = "com.oracle.java." + BUNDLE_ID
+RUNTIME_ID = BUNDLE_ID + ".runtime"
 TEAM_KEY = "com.apple.developer.team-identifier"
 APP_KEY = "com.apple.application-identifier"
 SANDBOX = "com.apple.security.app-sandbox"
@@ -65,6 +65,8 @@ def verify_bundle(app, directory, team, version, build):
     require(info.get("CFBundleVersion") == build, "Build version mismatch")
     command("codesign", "--verify", "--deep", "--strict", str(app))
     runtime = app / "Contents/runtime"
+    runtime_info = plistlib.loads((runtime / "Contents/Info.plist").read_bytes())
+    require(runtime_info.get("CFBundleIdentifier") == RUNTIME_ID, "Runtime bundle ID mismatch")
     for name, bundle, bundle_id in (("app", app, BUNDLE_ID), ("runtime", runtime, RUNTIME_ID)):
         profile_path = bundle / "Contents/embedded.provisionprofile"
         profile = plistlib.loads(command("security", "cms", "-D", "-i", str(profile_path)))

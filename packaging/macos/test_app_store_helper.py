@@ -22,10 +22,14 @@ class AppStoreHelperPackagingTest(unittest.TestCase):
         self.source.write_bytes(b"helper executable")
         self.child = self.app / "Contents/MacOS/daemonitor-cored"
         self.runtime = self.app / "Contents/runtime"
-        self.runtime.mkdir()
+        (self.runtime / "Contents/MacOS").mkdir(parents=True)
+        (self.runtime / "Contents/Info.plist").write_bytes(plistlib.dumps({
+            "CFBundleIdentifier": "vendor.fixture", "CFBundleExecutable": "fixture",
+            "CFBundlePackageType": "BNDL",
+        }))
         self.host_entitlements = {"com.apple.security.app-sandbox": True}
 
-    def inspection(self, path):
+    def inspection(self, path, **kwargs):
         entitlements = helper.HELPER_ENTITLEMENTS if path == self.child else self.host_entitlements
         return "TEAM", "Apple Distribution: Example (TEAM)", entitlements
 
@@ -42,8 +46,9 @@ class AppStoreHelperPackagingTest(unittest.TestCase):
         self.assertEqual(b"helper executable", self.child.read_bytes())
         self.assertTrue(self.child.stat().st_mode & 0o111)
         self.assertEqual(self.child, calls[0][-1])
-        self.assertEqual(self.app, calls[1][-1])
-        self.assertEqual(("--verify", "--deep", "--strict", self.app), calls[2])
+        self.assertEqual(self.runtime, calls[1][-1])
+        self.assertEqual(self.app, calls[2][-1])
+        self.assertEqual(("--verify", "--deep", "--strict", self.app), calls[3])
         self.assertNotIn("--deep", calls[0])
         self.assertNotIn("--deep", calls[1])
         self.assertEqual(calls[0][2], calls[1][2])
@@ -63,17 +68,34 @@ class AppStoreHelperPackagingTest(unittest.TestCase):
         rights = {**self.host_entitlements, "com.apple.security.files.user-selected.read-only": True}
         plist = self.app.parent / "fixture.plist"
         plist.write_bytes(plistlib.dumps(rights))
+        executable = self.runtime / "Contents/MacOS/fixture"
+        subprocess.run(["cc", "-dynamiclib", "-x", "c", "-", "-o", str(executable)],
+                       input=b"int fixture(void) { return 0; }", check=True)
+        helper.codesign("--force", "--sign", "-", self.runtime)
+        (self.app.parent / "app.entitlements").write_bytes(plist.read_bytes())
+        (self.app.parent / "runtime.entitlements").write_bytes(plist.read_bytes())
         helper.codesign("--force", "--sign", "-", "--entitlements", plist, self.app)
 
-        def inspect(path):
-            if path == self.runtime:
-                return "TEAM", "-", self.host_entitlements
+        def inspect(path, **kwargs):
+            if kwargs.get("expected_id"):
+                details = helper.codesign("--display", "--verbose=4", path).stderr.decode()
+                self.assertIn("Identifier=io.github.cdsap.daemonitor.runtime", details.splitlines())
             helper.codesign("--verify", "--strict", path)
             data = helper.codesign("--display", "--entitlements", ":-", path).stdout
-            return "TEAM", "-", plistlib.loads(data)
+            return "TEAM", "-", plistlib.loads(data) if data else {}
 
-        with patch.object(helper, "inspect", side_effect=inspect):
-            helper.finalize(self.app)
+        # Ad hoc signing has no keychain. Exercise the production reseal flags.
+        real_codesign = helper.codesign
+
+        def adhoc_codesign(*args):
+            if "--keychain" in args:
+                index = args.index("--keychain")
+                args = args[:index] + args[index + 2:]
+            return real_codesign(*args)
+
+        with patch.object(helper, "inspect", side_effect=inspect), patch.object(helper, "codesign", side_effect=adhoc_codesign):
+            helper.finalize(self.app, store_files=self.app.parent, keychain="fixture")
+        self.assertEqual(rights, inspect(self.runtime)[2])
         self.assertEqual(rights, inspect(self.app)[2])
         self.assertEqual(helper.HELPER_ENTITLEMENTS, inspect(self.child)[2])
 
@@ -92,7 +114,7 @@ class AppStoreHelperPackagingTest(unittest.TestCase):
         self.assertFalse(self.child.exists())
 
     def test_child_extra_entitlements_fail_verification(self):
-        def inspect(path):
+        def inspect(path, **kwargs):
             team, identity, entitlements = self.inspection(path)
             if path == self.child:
                 entitlements = dict(entitlements, extra=True)
