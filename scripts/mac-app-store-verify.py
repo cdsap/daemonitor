@@ -74,22 +74,27 @@ def verify_bundle(app, directory, team, version, build):
         actual = plistlib.loads(command("codesign", "-d", "--entitlements", ":-", str(bundle)))
         check_entitlements(actual, expected)
     # Verify each Mach-O, including dylibs and the Go helper, under Apple's trust anchor.
-    count = 0
+    helper = app / "Contents/MacOS/daemonitor-cored"
+    require(list(app.rglob("daemonitor-cored")) == [helper] and helper.is_file()
+            and not helper.is_symlink() and helper.stat().st_mode & 0o111,
+            "Expected a single executable cored helper in Contents/MacOS")
+    helper_verified = False
     for path in app.rglob("*"):
         if not path.is_file() or path.is_symlink():
             continue
         kind = command("file", "-b", str(path)).decode()
         if "Mach-O" not in kind:
             continue
-        count += 1
         command("codesign", "--verify", "--strict", "-R",
                 f'anchor apple generic and certificate leaf[subject.OU] = "{team}"', str(path))
         if "executable" in kind:
             entitlements = plistlib.loads(command("codesign", "-d", "--entitlements", ":-", str(path)))
             require(entitlements.get(SANDBOX) is True, "Nested executable missing sandbox")
             require(not entitlements.get("get-task-allow"), "Debug entitlement rejected")
-    require(count > 0, "No nested native code found")
-    require(any(p.name == "daemonitor-cored" for p in app.rglob("daemonitor-cored")), "Missing cored helper")
+            if path == helper:
+                check_entitlements(entitlements, {SANDBOX: True, "com.apple.security.inherit": True})
+                helper_verified = True
+    require(helper_verified, "Expected a signed Mach-O cored executable")
 
 
 def verify_pkg(pkg, directory, team, version, build):

@@ -1,7 +1,6 @@
 # Mac App Store packaging and TestFlight validation
 
-Scope: #887, following the runtime/access work in #885 and storage/IPC work in
-#886. This runbook does not establish App Store readiness. The source assessments
+This runbook covers #887, helper signing in #882 and storage in #883. This runbook does not establish App Store readiness. The source assessments
 in [distribution](mac-app-store-distribution.md),
 [runtime](mac-app-store-runtime-assessment.md), and
 [storage](mac-app-store-storage.md) remain release gates.
@@ -47,6 +46,28 @@ Marketing version comes from `nativePackageVersion` in source. Supply an unused,
 increasing `build_number` from 1 through 9999 for `CFBundleVersion`, including
 retries after successful upload. Check existing App Store Connect builds first.
 Do not reuse a version/build pair for a different binary.
+
+## Before the first validation
+
+Confirm that the operator dispatching the workflow has a different account from
+the approving reviewer. Check repository branch protection separately from the
+environment's main-only deployment rule. Configure validation credentials first.
+Leave the upload environment empty until an upload is authorized.
+
+Run these tests from the repository root without release credentials.
+
+```sh
+python3 -B packaging/macos/test_app_store_helper.py
+python3 -B scripts/test_mac_app_store.py
+```
+
+On macOS the helper suite uses real ad hoc signatures on a temporary executable.
+The pipeline test simulates Apple tools and carries generated profile entitlements
+through helper relocation, host resealing and verification of an expanded package.
+A signed validation run is still required. Both signing calls must use the isolated
+keychain. The host must retain the exact prepared rights including the team and
+app IDs. The only cored executable must be in `Contents/MacOS` with exactly
+the sandbox and inheritance keys.
 
 ## Run and authorize
 
@@ -118,7 +139,7 @@ recovery is unavailable or helper startup fails, record FAIL and keep release bl
 Run **every scenario for Gradle, Bazel and Xcode**, on the minimum supported macOS
 version and latest supported macOS version, on both Intel and Apple Silicon where
 claimed supported. Record exact OS, hardware, tool/JDK/Xcode versions and any
-unsupported combinations. `macos-14` packaging CI is not this hardware matrix.
+unsupported combinations. `macos-15` packaging CI is not this hardware matrix.
 
 | Scenario | Required observation | Result |
 | --- | --- | --- |

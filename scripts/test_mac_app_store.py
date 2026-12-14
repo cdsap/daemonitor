@@ -89,14 +89,81 @@ class MacAppStoreVerificationTest(unittest.TestCase):
                         store.verify_bundle(app, Path(temporary), TEAM, "1.5.0", "1")
                     command.assert_not_called()
 
+    def test_prepared_profiles_survive_finalization_and_installer_verification(self):
+        # Exercise all three stages together, substituting only the macOS tools.
+        script = Path(__file__).resolve().parents[1] / "packaging/macos/finalize-app-store-helper.py"
+        spec = importlib.util.spec_from_file_location("finalizer", script)
+        finalizer = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(finalizer)
+        with tempfile.TemporaryDirectory() as temporary:
+            directory = Path(temporary).resolve()
+            app = directory / "Daemonitor.app"
+            runtime = app / "Contents/runtime"
+            runtime.mkdir(parents=True)
+            resource = app / "Contents/app/resources/daemonitor-cored"
+            resource.parent.mkdir(parents=True)
+            resource.write_bytes(b"fixture")
+            child = app / "Contents/MacOS/daemonitor-cored"
+            keychain = str(directory / "isolated.keychain-db")
+            (app / "Contents/Info.plist").write_bytes(plistlib.dumps({
+                "CFBundleIdentifier": store.BUNDLE_ID,
+                "CFBundleShortVersionString": "1.5.0", "CFBundleVersion": "1",
+            }))
+            rights = {}
+
+            def tool(*args):
+                if args[0] == "security":
+                    bundle = store.RUNTIME_ID if "runtime" in args[-1] else store.BUNDLE_ID
+                    return plistlib.dumps(profile(bundle))
+                if args[0] == "pkgutil":
+                    if args[1] == "--check-signature":
+                        return (f"Status: signed by a certificate trusted by macOS\n"
+                                f"3rd Party Mac Developer Installer: Fixture ({TEAM})").encode()
+                    shutil.copytree(app, Path(args[-1]) / app.name)
+                if args[0] == "file":
+                    return b"Mach-O 64-bit executable" if Path(args[-1]).name == child.name else b"data"
+                if "--entitlements" in args:
+                    return plistlib.dumps(rights[Path(args[-1]).name])
+                return b""
+
+            def sign(*args):
+                if "--force" in args:
+                    self.assertEqual(args[args.index("--keychain") + 1], keychain)
+                    source = Path(args[args.index("--entitlements") + 1])
+                    rights[args[-1].name] = plistlib.loads(source.read_bytes())
+
+            def inspect(path):
+                return TEAM, "Apple Distribution: Fixture", rights[path.name]
+
+            with patch.object(store, "command", side_effect=tool):
+                store.prepare(directory, TEAM)
+                for name, bundle in (("app", app), ("runtime", runtime)):
+                    rights[bundle.name] = plistlib.loads((directory / f"{name}.entitlements").read_bytes())
+                with patch.object(finalizer, "codesign", side_effect=sign), patch.object(finalizer, "inspect", side_effect=inspect):
+                    finalizer.finalize(app, store_files=directory, keychain=keychain)
+                self.assertEqual(rights[app.name][store.APP_KEY], f"{TEAM}.{store.BUNDLE_ID}")
+                self.assertEqual(rights[app.name][store.TEAM_KEY], TEAM)
+                pkg = directory / "fixture.pkg"
+                store.verify_pkg(pkg, directory, TEAM, "1.5.0", "1")
+                for invalid in ({store.SANDBOX: True}, {**finalizer.HELPER_ENTITLEMENTS, "extra": True}):
+                    rights[child.name] = invalid
+                    with self.assertRaisesRegex(ValueError, "entitlements differ"):
+                        store.verify_pkg(pkg, directory, TEAM, "1.5.0", "1")
+                rights[child.name] = finalizer.HELPER_ENTITLEMENTS
+                resource.write_bytes(b"duplicate")
+                with self.assertRaisesRegex(ValueError, "single executable"):
+                    store.verify_pkg(pkg, directory, TEAM, "1.5.0", "1")
+
     def test_nested_helper_must_be_signed_and_sandboxed(self):
         with tempfile.TemporaryDirectory() as temporary:
             directory = Path(temporary)
             app = directory / "Daemonitor.app"
             runtime = app / "Contents/runtime"
             (runtime / "Contents").mkdir(parents=True)
-            helper = app / "Contents/daemonitor-cored"
+            helper = app / "Contents/MacOS/daemonitor-cored"
+            helper.parent.mkdir()
             helper.write_bytes(b"synthetic Mach-O fixture")
+            helper.chmod(0o755)
             with open(app / "Contents/Info.plist", "wb") as target:
                 plistlib.dump({"CFBundleIdentifier": store.BUNDLE_ID,
                               "CFBundleShortVersionString": "1.5.0", "CFBundleVersion": "1"}, target)
@@ -110,7 +177,9 @@ class MacAppStoreVerificationTest(unittest.TestCase):
                 if args[0] == "file":
                     return b"Mach-O 64-bit executable" if args[-1] == str(helper) else b"data"
                 if "--entitlements" in args:
-                    return plistlib.dumps({store.SANDBOX: args[-1] != str(helper) or sandboxed})
+                    if args[-1] == str(helper):
+                        return plistlib.dumps({store.SANDBOX: sandboxed, "com.apple.security.inherit": True})
+                    return plistlib.dumps({store.SANDBOX: True})
                 if args[-1] == str(helper) and not signed:
                     raise ValueError("Unsigned helper")
                 return b""

@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Finalize Compose's signed app image before jpackage consumes it for the installer."""
 import argparse
+import os
 from pathlib import Path
 import plistlib
 import subprocess
 import sys
+import tempfile
 
 
 CODESIGN = "/usr/bin/codesign"
@@ -34,7 +36,7 @@ def inspect(path):
     return team, authority, entitlements
 
 
-def finalize(app):
+def finalize(app, *, store_files=None, keychain=None):
     app = Path(app).resolve(strict=True)
     contents = app / "Contents"
     source = contents / "app/resources/daemonitor-cored"
@@ -49,17 +51,30 @@ def finalize(app):
         raise RuntimeError("Host and runtime must each enable app-sandbox")
     if source.is_symlink() or not source.is_file() or helper.exists() or helper.is_symlink():
         raise RuntimeError("Expected exactly one resource helper and an empty nested executable destination")
+    if bool(store_files) != bool(keychain):
+        raise RuntimeError("Store signing requires both generated files and an isolated keychain")
+    if store_files:
+        with (Path(store_files) / "app.entitlements").open("rb") as source_plist:
+            if plistlib.load(source_plist) != host_entitlements:
+                raise RuntimeError("Host entitlements differ from prepared Store entitlements")
+    keychain_args = ("--keychain", keychain) if keychain else ()
     helper.parent.mkdir(exist_ok=True)
     source.replace(helper)
     helper.chmod(helper.stat().st_mode | 0o111)
     entitlements = Path(__file__).with_name("app-store-helper.entitlements")
-    codesign("--force", "--sign", identity, "--options", "runtime", "--identifier",
+    codesign("--force", "--sign", identity, *keychain_args, "--options", "runtime", "--identifier",
              "io.github.cdsap.daemonitor.cored", "--entitlements", entitlements, helper)
     # Runtime/native dependencies were signed by Compose. Seal the modified outer bundle last.
-    codesign("--force", "--sign", identity, "--entitlements",
-             Path(__file__).with_name("app-store.entitlements"), app)
+    # Reseal with the verified host rights, including profile-specific identifiers.
+    with tempfile.TemporaryDirectory() as directory:
+        host_plist = Path(directory) / "host.entitlements"
+        host_plist.write_bytes(plistlib.dumps(host_entitlements))
+        codesign("--force", "--sign", identity, *keychain_args,
+                 "--entitlements", host_plist, app)
     child_team, child_identity, child_entitlements = inspect(helper)
-    final_team, final_identity, _ = inspect(app)
+    final_team, final_identity, final_entitlements = inspect(app)
+    if final_entitlements != host_entitlements:
+        raise RuntimeError("Host entitlements changed during signing")
     if (child_team != team or final_team != team or child_identity != identity
             or final_identity != identity or child_entitlements != HELPER_ENTITLEMENTS):
         raise RuntimeError("Nested helper signature, team, or inheritance entitlements do not match")
@@ -71,7 +86,8 @@ if __name__ == "__main__":
     parser.add_argument("app", type=Path)
     args = parser.parse_args()
     try:
-        finalize(args.app)
+        finalize(args.app, store_files=os.getenv("DAEMONITOR_STORE_FILES"),
+                 keychain=os.getenv("DAEMONITOR_STORE_KEYCHAIN"))
     except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as failure:
         if isinstance(failure, subprocess.CalledProcessError):
             print(failure.stderr.decode(errors="replace"), file=sys.stderr)

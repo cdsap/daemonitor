@@ -23,7 +23,7 @@ concurrency:
 jobs:
   store:
     if: github.ref == 'refs/heads/main'
-    runs-on: macos-14
+    runs-on: macos-15
     timeout-minutes: 60
     # BOTH environments require reviewers, prevent self-review, and allow main only.
     # Upload credentials are limited to the separately approved upload environment.
@@ -45,7 +45,11 @@ jobs:
           go-version-file: cored/go.mod
           cache: false
       - name: Focused Store regression checks before credentials are exposed
-        run: ./gradlew :test --tests '*MacAppStore*Test' --no-daemon --no-configuration-cache
+        run: |
+          xcodebuild -version
+          xcrun --find altool
+          python3 -B packaging/macos/test_app_store_helper.py
+          ./gradlew :test --tests '*MacAppStore*Test' --no-daemon --no-configuration-cache
       - name: Build signed APP_STORE Pkg, verify and validate with Apple
         env:
           DAEMONITOR_STORE_BUILD: ${{ inputs.build_number }}
