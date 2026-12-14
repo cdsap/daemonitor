@@ -16,6 +16,7 @@ Install dependencies from the lockfile and start the live-reloading preview serv
 ```bash
 cd website
 uv sync --locked
+uv run python scripts/sync_release.py
 uv run zensical serve
 ```
 
@@ -26,6 +27,7 @@ Build the static site into `website/build/` (gitignored):
 ```bash
 cd website
 uv sync --locked
+uv run python scripts/sync_release.py
 uv run zensical build --clean
 ```
 
