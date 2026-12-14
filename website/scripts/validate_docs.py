@@ -7,6 +7,7 @@ import argparse
 import hashlib
 import re
 import sys
+import sync_release
 import tomllib
 from pathlib import Path
 
@@ -114,7 +115,7 @@ def validate_screenshot_parity(errors: list[str]) -> None:
     ]
     pairs.extend(
         (REPO_ROOT / "docs/images" / name, CONTENT_DIR / "assets/screenshots/desktop" / name)
-        for name in ("host-context-1.4.1.png", "process-io-1.4.1.png", "xcode-session-1.4.1.png")
+        for name in ("host-context.png", "process-io.png", "xcode-session.png")
     )
     for src, dst in pairs:
         if not src.is_file():
@@ -215,6 +216,13 @@ def validate_build_output(errors: list[str]) -> None:
         if not (BUILD_DIR / required).is_file():
             errors.append(f"expected generated build artifact missing: build/{required}")
 
+    version = sync_release.version_of(REPO_ROOT)
+    for page, marker in (("index.html", f"What’s new in {version}"),
+                         ("changelog/index.html", f"/releases/tag/v{version}")):
+        path = BUILD_DIR / page
+        if not path.is_file() or marker not in path.read_text(encoding="utf-8"):
+            errors.append(f"build/{page} missing current release {version}")
+
     search_path = BUILD_DIR / "search.json"
     if search_path.is_file():
         search_text = search_path.read_text(encoding="utf-8").lower()
@@ -253,6 +261,13 @@ def main() -> int:
     args = parser.parse_args()
 
     errors: list[str] = []
+    try:
+        sync_release.sync(check=True)
+        marker = REPO_ROOT / "docs/images/desktop-version.txt"
+        if marker.read_text().strip() != sync_release.version_of(REPO_ROOT):
+            errors.append("Stale desktop captures. Run ./gradlew captureReadmeScreenshots")
+    except (OSError, ValueError) as error:
+        errors.append(str(error))
     validate_nav_and_links(errors)
     validate_screenshot_parity(errors)
     validate_implementation_sync(errors)

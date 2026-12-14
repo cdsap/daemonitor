@@ -62,7 +62,7 @@ import kotlin.test.Test
 @Tag("documentation")
 class ReadmeScreenshotCapture {
     private val outputDirectory = Path.of("docs", "images")
-    private val buildInfo = BuildInfo(version = "1.4.1", commit = "preview")
+    private val buildInfo = BuildInfo(version = BuildInfo.current.version, commit = "preview")
 
     @Test
     fun captureLive() = capture("live-monitor.png") {
@@ -99,21 +99,22 @@ class ReadmeScreenshotCapture {
     }
 
     @Test
-    fun captureIo() = capture("process-io-1.4.1.png") {
+    fun captureIo() = capture("process-io.png") {
         mainClock.autoAdvance = false
         setContent { App(SampleUi.liveState(), HistoryUiState()) }
         onNodeWithText("Visual").performClick()
         onNodeWithText("I/O").performClick()
+        onAllNodesWithText("Xcode")[0].performClick()
         waitForIdle()
     }
 
     @Test
-    fun captureXcodeSession() = capture("xcode-session-1.4.1.png", height = 640f) {
+    fun captureXcodeSession() = capture("xcode-session.png", height = 640f) {
         setContent {
             WatcherTheme {
                 Surface(Modifier.fillMaxSize()) {
                     Column(Modifier.padding(24.dp)) {
-                        Text("Xcode session · synthetic 1.4.1 fixture")
+                        Text("Xcode session · synthetic ${buildInfo.version} fixture")
                         XcodeSessionDetails(SampleUi.xcodeSession())
                     }
                 }
@@ -122,14 +123,14 @@ class ReadmeScreenshotCapture {
     }
 
     @Test
-    fun captureHostContext() = capture("host-context-1.4.1.png", height = 360f) {
+    fun captureHostContext() = capture("host-context.png", height = 360f) {
         mainClock.autoAdvance = false
         val now = System.currentTimeMillis()
         setContent {
             WatcherTheme {
                 Surface(Modifier.fillMaxSize()) {
                     Column(Modifier.padding(24.dp)) {
-                        Text("Host context · synthetic 1.4.1 fixture")
+                        Text("Host context · synthetic ${buildInfo.version} fixture")
                         HostContextFields(HostContext(
                             sampledAtMs = now, logicalProcessors = 8, cpuPercent = 23.5,
                             memoryUsedBytes = 8L * 1024 * 1024 * 1024,

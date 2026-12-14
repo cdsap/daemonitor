@@ -52,7 +52,7 @@ Representative response:
 ```json
 {
   "status": "ok",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "socket": "/Users/alice/Library/Application Support/Daemonitor/daemonitor-core.sock",
   "sample_count": 412,
   "db_path": "/Users/alice/Library/Application Support/Daemonitor/watcher.db"

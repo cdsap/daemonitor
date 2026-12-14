@@ -1,6 +1,6 @@
 # Daemonitor
 
-Daemonitor is an open-source utility for inspecting build-related processes running on your machine. It provides visibility into operating system resource consumption and JVM behavior—including memory usage, CPU utilization, garbage collection, threads, class loading, and other process-level measurements—for Gradle, Bazel, Xcode, and Kotlin Toolchain / Amper through a Desktop application, an interactive Terminal UI, and a command-line interface.
+Track CPU, memory and build activity for Gradle, Bazel, Xcode and Kotlin Toolchain / Amper. Inspect processes on your machine or connect to a remote build host over SSH.
 {: .dm-lead }
 
 <div class="dm-actions" markdown>
@@ -9,7 +9,19 @@ Daemonitor is an open-source utility for inspecting build-related processes runn
 [CLI reference](reference/cli-commands.md){ .md-button }
 </div>
 
-Daemonitor collects process measurements through a shared local monitoring core (`daemonitor-cored`). Process samples and historical measurements are stored locally in SQLite (`watcher.db`).
+<!-- release:start -->
+
+## What’s new in 1.5.0
+
+Daemonitor 1.5.0 adds read-only SSH monitoring, process lifecycle timelines, and diagnostics across the CLI, terminal UI, and desktop app.
+
+[Release highlights](changelog/index.md)
+
+<!-- release:end -->
+
+[Set up SSH monitoring](guides/ssh-connections.md)
+
+The collector (`daemonitor-cored`) stores samples in SQLite (`watcher.db`) on the machine running the build. Remote connections are read-only.
 
 ![Daemonitor Desktop Live Monitor showing Gradle, Bazel, Xcode, and Kotlin Toolchain processes with memory metrics and process details](assets/screenshots/desktop/live-monitor.png){ .screenshot }
 

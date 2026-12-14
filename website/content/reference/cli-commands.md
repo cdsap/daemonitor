@@ -83,7 +83,7 @@ failure returns `127`. On Unix, child signal exits use `128 + signal`.
 
 These semantics were merged in [PR #751](https://github.com/cdsap/daemonitor/pull/751).
 Native-platform cleanup acceptance remains tracked in the
-[1.4.1 evidence ledger](../../../docs/release/1.4.1-evidence.md).
+[native validation record](https://github.com/cdsap/daemonitor/blob/v1.4.1/docs/release/1.4.1-evidence.md).
 Very short commands can finish between polls; missing samples are not measured
 zero usage. A successful observation does not guarantee every process was sampled.
 

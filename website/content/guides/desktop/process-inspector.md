@@ -4,6 +4,12 @@ Selecting a process in the [Live Monitor](live-monitor.md) opens its details in 
 
 If a selected process exits while inspected, the panel retains its last known snapshot and displays a `● Process ended` banner rather than clearing immediately.
 
+## Lifecycle and diagnostics
+
+Use the start time alongside the PID to distinguish a restarted process from its predecessor. Gaps in the timeline mean observations are missing. The last sample alone cannot establish an exit time.
+
+Open **Diagnostics** to see the evidence for a finding, including memory and host CPU context when available. An insufficient-data result means the rule could not reach a conclusion.
+
 ## Process detail sections
 
 The inspector adapts its visible fields based on whether the selected process is a **JVM process** (Gradle or Kotlin Toolchain) or a **native Xcode process** (`XCODE_BUILD`, `XCODE_BUILD_SERVICE`, `XCODE_COMPILER`, `XCODE_TOOL`):

@@ -4,6 +4,8 @@ on:
   pull_request:
     paths:
       - "website/**"
+      - "build.gradle.kts"
+      - "docs/release/*-notes.md"
       - "docs/images/**"
       - "cored/internal/command/**"
       - "cored/internal/poll/**"
@@ -14,20 +16,28 @@ on:
     branches: [main]
     paths:
       - "website/**"
+      - "build.gradle.kts"
+      - "docs/release/*-notes.md"
       - "docs/images/**"
       - ".github/workflows/documentation.yml"
+  # Releases created by GITHUB_TOKEN do not emit a follow-up release workflow.
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: pages
+  group: pages-${{ github.event.pull_request.number || 'production' }}
   cancel-in-progress: false
 
 jobs:
   build:
     name: Build and validate documentation
+    outputs:
+      publish: ${{ steps.latest.outputs.publish }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -42,21 +52,40 @@ jobs:
       - name: Install documentation dependencies
         run: uv sync --locked --directory website
 
+      - name: Generate release highlights
+        run: |
+          python3 website/scripts/test_sync_release.py
+          python3 website/scripts/sync_release.py
+
       - name: Build Zensical site
         run: uv run --directory website zensical build --clean
 
       - name: Validate documentation, links, and code sync
         run: python3 website/scripts/validate_docs.py --check-build
 
+      - name: Publish only the latest stable release from main
+        id: latest
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          version=$(cat docs/images/desktop-version.txt)
+          if [[ "$latest" == "v$version" ]]; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Waiting for release v$version (latest is $latest)."
+          fi
+
       - name: Upload Pages artifact
-        if: github.event_name != 'pull_request'
+        if: steps.latest.outputs.publish == 'true'
         uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3
         with:
           path: website/build
 
   deploy:
     name: Deploy to GitHub Pages
-    if: github.event_name != 'pull_request'
+    if: needs.build.outputs.publish == 'true'
     needs: build
     runs-on: ubuntu-latest
     permissions:

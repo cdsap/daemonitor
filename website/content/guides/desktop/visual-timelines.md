@@ -48,4 +48,4 @@ available counters from the same process incarnation and a valid elapsed time.
 The first observation, unavailable counters and resets leave gaps. This capture
 uses synthetic counters and process identities only.
 
-![Synthetic Xcode disk read and write rates in the Visual I/O mode](../../assets/screenshots/desktop/process-io-1.4.1.png){ .screenshot }
+![Synthetic Xcode disk read and write rates in the Visual I/O mode](../../assets/screenshots/desktop/process-io.png){ .screenshot }

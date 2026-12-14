@@ -4,6 +4,10 @@ The **Live** tab displays discovered Gradle, Bazel, Xcode, Kotlin Toolchain / Am
 
 ![Daemonitor Desktop Live Monitor](../../assets/screenshots/desktop/live-monitor.png){ .screenshot }
 
+## Monitor a remote build
+
+Save a trusted SSH alias in **Connections**, then choose it in **Live**. Start the collector on the remote machine first. The remote view is read-only. **History** and **Visual** continue to read the local database. See [SSH setup and supported routes](../ssh-connections.md).
+
 ## Build system sections
 
 Active processes are partitioned in deterministic order (`Gradle` → `Bazel` → `Xcode` → `Kotlin Toolchain` → `Other / Unknown`), omitting empty sections:
@@ -72,4 +76,4 @@ Host pressure and thermal values retain their source and observation time. A sta
 value stays visibly stale; it does not become a fresh process-level measurement.
 The following is a synthetic fixture, not a recording of a real host.
 
-![Synthetic host context showing fresh pressure and stale thermal observations](../../assets/screenshots/desktop/host-context-1.4.1.png){ .screenshot }
+![Synthetic host context showing fresh pressure and stale thermal observations](../../assets/screenshots/desktop/host-context.png){ .screenshot }

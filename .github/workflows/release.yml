@@ -376,6 +376,21 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  validate-release-docs:
+    name: Validate tagged release documentation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: refs/tags/${{ env.RELEASE_TAG }}
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d4b2f3b6ecc6e67c4457f6d3e41ec42d3d0fcb86 # v5
+      - run: |
+          python3 website/scripts/sync_release.py --tag "$RELEASE_TAG"
+          uv sync --locked --directory website
+          uv run --directory website zensical build --clean
+          python3 website/scripts/validate_docs.py --check-build
+
   publish-assets:
     name: Publish release assets and metadata
     permissions:
@@ -384,6 +399,7 @@ jobs:
       - build-assets
       - build-cli-asset
       - build-cored-cross
+      - validate-release-docs
     runs-on: ubuntu-latest
     defaults:
       run:

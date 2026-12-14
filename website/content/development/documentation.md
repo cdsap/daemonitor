@@ -12,6 +12,7 @@ The documentation website lives in `website/` and is built with [Zensical](https
 ```bash
 cd website
 uv sync --locked
+uv run python scripts/sync_release.py
 uv run zensical serve
 ```
 
@@ -20,6 +21,7 @@ uv run zensical serve
 ```bash
 cd website
 uv sync --locked
+uv run python scripts/sync_release.py
 uv run zensical build --clean
 ```
 
@@ -50,12 +52,23 @@ This checks:
 - Screenshot assets in `website/content/assets/screenshots/` match `docs/images/`.
 - Legacy redirect targets (`cli.html` and `javascripts/legacy-redirects.js`) resolve to valid pages.
 
-## Updating screenshots
+## Preparing a release
 
-Desktop screenshots (`live-monitor.png`, `process-visual.png`, `build-history.png`) are generated deterministically via:
+Write public notes in `docs/release/X.Y.Z-notes.md`. Start with `# Daemonitor X.Y.Z`, a blank line and a one-paragraph summary. Use absolute links. The summary appears on the homepage. The changelog includes the complete notes from 1.5.0 onward. Keep private preparation notes outside these files.
+
+Run these commands from the repository root to refresh the release pages and synthetic desktop screenshots. Commit the generated changes, including `desktop-version.txt`.
 
 ```bash
+python3 website/scripts/sync_release.py
 ./gradlew captureReadmeScreenshots
+cp docs/images/{live-monitor,process-visual,build-history,host-context,process-io,xcode-session}.png website/content/assets/screenshots/desktop/
 ```
 
-After regenerating `docs/images/*.png`, copy updated screenshots into `website/content/assets/screenshots/desktop/` (and `website/content/assets/screenshots/tui/` for `cli-monitor.png`) so `validate_docs.py` and `PublicWebsiteTest` confirm parity.
+When the terminal display changes, regenerate its synthetic capture too.
+
+```bash
+(cd cored && go run -tags docscreenshot ./cmd/docscreenshot) | uv run --with pillow python scripts/ansi_to_png.py docs/images/cli-monitor.png
+cp docs/images/cli-monitor.png website/content/assets/screenshots/tui/
+```
+
+CI generates both pages before building. Release publication requires a successful build from the tag, matching versions, current desktop captures and screenshot parity. Pages waits until the version on main matches the latest stable GitHub release. The documentation workflow runs again when the release workflow completes.
