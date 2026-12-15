@@ -75,12 +75,18 @@ class MacAppStoreVerificationTest(unittest.TestCase):
                     store.verify_pkg(Path("app.pkg"), Path("."), TEAM, "1.5.0", "1")
                 self.assertEqual(command.call_count, 1)
 
+    def test_root_only_payload_is_rejected(self):
+        for mode in ("40700", "100600", "100700"):
+            with patch.object(store, "command", return_value=f"./file\t{mode}\t0/0".encode()):
+                with self.assertRaisesRegex(ValueError, "inaccessible"):
+                    store.verify_permissions(Path("Bom"))
+
     def test_bundle_version_mismatch_stops_before_signature_checks(self):
         with tempfile.TemporaryDirectory() as temporary:
             app = Path(temporary) / "Daemonitor.app"
             (app / "Contents").mkdir(parents=True)
             info = {"CFBundleIdentifier": store.BUNDLE_ID, "CFBundleShortVersionString": "1.5.0",
-                    "CFBundleVersion": "1"}
+                    "CFBundleVersion": "1", "LSMinimumSystemVersion": "12.0"}
             for key in info:
                 bad = dict(info)
                 bad[key] = "wrong"
@@ -103,6 +109,10 @@ class MacAppStoreVerificationTest(unittest.TestCase):
             runtime = app / "Contents/runtime"
             (runtime / "Contents").mkdir(parents=True)
             (runtime / "Contents/Info.plist").write_bytes(plistlib.dumps({"CFBundleIdentifier": "vendor.fixture"}))
+            spawn = runtime / "Contents/Home/lib/jspawnhelper"
+            spawn.parent.mkdir(parents=True)
+            spawn.write_bytes(b"fixture")
+            spawn.chmod(0o700)
             resource = app / "Contents/app/resources/daemonitor-cored"
             resource.parent.mkdir(parents=True)
             resource.write_bytes(b"fixture")
@@ -110,7 +120,7 @@ class MacAppStoreVerificationTest(unittest.TestCase):
             keychain = str(directory / "isolated.keychain-db")
             (app / "Contents/Info.plist").write_bytes(plistlib.dumps({
                 "CFBundleIdentifier": store.BUNDLE_ID,
-                "CFBundleShortVersionString": "1.5.0", "CFBundleVersion": "1",
+                "CFBundleShortVersionString": "1.5.0", "CFBundleVersion": "1", "LSMinimumSystemVersion": "12.0",
             }))
             rights = {}
 
@@ -122,9 +132,11 @@ class MacAppStoreVerificationTest(unittest.TestCase):
                     if args[1] == "--check-signature":
                         return (f"Status: signed by a certificate trusted by macOS\n"
                                 f"1. 3rd Party Mac Developer Installer: Fixture ({TEAM})").encode()
-                    shutil.copytree(app, Path(args[-1]) / app.name)
+                    component = Path(args[-1]) / "fixture.pkg"
+                    shutil.copytree(app, component / app.name)
+                    (component / "Bom").touch()
                 if args[0] == "file":
-                    return b"Mach-O 64-bit executable" if Path(args[-1]).name == child.name else b"data"
+                    return b"Mach-O 64-bit executable" if Path(args[-1]).name in (child.name, spawn.name) else b"data"
                 if "--entitlements" in args:
                     return plistlib.dumps(rights[Path(args[-1]).name])
                 return b""
@@ -152,6 +164,12 @@ class MacAppStoreVerificationTest(unittest.TestCase):
                 self.assertEqual(rights[app.name][store.TEAM_KEY], TEAM)
                 pkg = directory / "fixture.pkg"
                 store.verify_pkg(pkg, directory, TEAM, "1.5.0", "1")
+                self.assertEqual(spawn.stat().st_mode & 0o777, 0o755)
+                self.assertEqual(rights[spawn.name], finalizer.HELPER_ENTITLEMENTS)
+                rights[spawn.name] = rights[runtime.name]
+                with self.assertRaisesRegex(ValueError, "Unprofiled executable"):
+                    store.verify_pkg(pkg, directory, TEAM, "1.5.0", "1")
+                rights[spawn.name] = finalizer.HELPER_ENTITLEMENTS
                 info = runtime / "Contents/Info.plist"
                 original = info.read_bytes()
                 self.assertEqual(plistlib.loads(original)["CFBundleIdentifier"], "io.github.cdsap.daemonitor.runtime")
@@ -181,7 +199,7 @@ class MacAppStoreVerificationTest(unittest.TestCase):
             helper.chmod(0o755)
             with open(app / "Contents/Info.plist", "wb") as target:
                 plistlib.dump({"CFBundleIdentifier": store.BUNDLE_ID,
-                              "CFBundleShortVersionString": "1.5.0", "CFBundleVersion": "1"}, target)
+                              "CFBundleShortVersionString": "1.5.0", "CFBundleVersion": "1", "LSMinimumSystemVersion": "12.0"}, target)
             for name in ("app", "runtime"):
                 with open(directory / f"{name}.entitlements", "wb") as target:
                     plistlib.dump({store.SANDBOX: True}, target)

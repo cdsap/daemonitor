@@ -76,6 +76,11 @@ def finalize(app, *, store_files=None, keychain=None):
     entitlements = Path(__file__).with_name("app-store-helper.entitlements")
     codesign("--force", "--sign", identity, *keychain_args, "--options", "runtime", "--identifier",
              "io.github.cdsap.daemonitor.cored", "--entitlements", entitlements, helper)
+    # jpackage gives this standalone executable the runtime bundle's app ID.
+    spawn = runtime / "Contents/Home/lib/jspawnhelper"
+    if spawn.is_file():
+        codesign("--force", "--sign", identity, *keychain_args, "--options", "runtime",
+                 "--entitlements", entitlements, spawn)
     # jpackage generates a vendor-prefixed runtime ID. Reseal the nested bundle
     # with the Store profile's ID before signing the enclosing app.
     with tempfile.TemporaryDirectory() as directory:
@@ -97,6 +102,11 @@ def finalize(app, *, store_files=None, keychain=None):
     if (child_team != team or final_team != team or child_identity != identity
             or final_identity != identity or child_entitlements != HELPER_ENTITLEMENTS):
         raise RuntimeError("Nested helper signature, team, or inheritance entitlements do not match")
+    # Normalize only the public payload, leaving signing inputs private.
+    for path in (app, *app.rglob("*")):
+        if not path.is_symlink():
+            mode = path.stat().st_mode
+            path.chmod(0o755 if path.is_dir() or mode & 0o100 else 0o644)
     codesign("--verify", "--deep", "--strict", app)
 
 

@@ -32,7 +32,7 @@ printf '%s' "$STORE_APP_PROFILE_BASE64" | base64 --decode > "$DAEMONITOR_STORE_F
 printf '%s' "$STORE_RUNTIME_PROFILE_BASE64" | base64 --decode > "$DAEMONITOR_STORE_FILES/runtime.provisionprofile"
 python3 scripts/mac-app-store-verify.py prepare "$DAEMONITOR_STORE_FILES" "$STORE_TEAM_ID"
 version=$(./gradlew -q printNativePackageVersion --no-daemon --no-configuration-cache)
-./gradlew packagePkg -Pdaemonitor.distribution=APP_STORE --no-daemon --no-configuration-cache --no-build-cache
+(umask 022; ./gradlew packagePkg -Pdaemonitor.distribution=APP_STORE --no-daemon --no-configuration-cache --no-build-cache)
 shopt -s nullglob
 packages=(build/compose/binaries/main/pkg/*.pkg)
 [[ ${#packages[@]} == 1 ]]
