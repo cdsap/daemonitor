@@ -11,9 +11,9 @@ plugins {
 }
 
 group = "io.github.cdsap.daemonitor"
-version = "1.5.0"
+version = "1.5.1"
 
-val nativePackageVersion = "1.5.0"
+val nativePackageVersion = "1.5.1"
 
 val distributionChannel = (findProperty("daemonitor.distribution") as String?)
     ?.trim()
@@ -310,8 +310,8 @@ compose.desktop {
                         packageBuildVersion = build
                     }
                     if (storeFiles != null) {
-                        provisioningProfile.set(project.file("$storeFiles/app.provisionprofile"))
-                        runtimeProvisioningProfile.set(project.file("$storeFiles/runtime.provisionprofile"))
+                        provisioningProfile.set(project.file("$storeFiles/app/embedded.provisionprofile"))
+                        runtimeProvisioningProfile.set(project.file("$storeFiles/runtime/embedded.provisionprofile"))
                         signing {
                             sign.set(true)
                             identity.set(providers.environmentVariable("DAEMONITOR_STORE_IDENTITY"))

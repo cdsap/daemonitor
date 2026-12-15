@@ -1,6 +1,8 @@
 import importlib.util
 from pathlib import Path
 import plistlib
+import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -20,10 +22,14 @@ class AppStoreHelperPackagingTest(unittest.TestCase):
         self.source.write_bytes(b"helper executable")
         self.child = self.app / "Contents/MacOS/daemonitor-cored"
         self.runtime = self.app / "Contents/runtime"
-        self.runtime.mkdir()
+        (self.runtime / "Contents/MacOS").mkdir(parents=True)
+        (self.runtime / "Contents/Info.plist").write_bytes(plistlib.dumps({
+            "CFBundleIdentifier": "vendor.fixture", "CFBundleExecutable": "fixture",
+            "CFBundlePackageType": "BNDL",
+        }))
         self.host_entitlements = {"com.apple.security.app-sandbox": True}
 
-    def inspection(self, path):
+    def inspection(self, path, **kwargs):
         entitlements = helper.HELPER_ENTITLEMENTS if path == self.child else self.host_entitlements
         return "TEAM", "Apple Distribution: Example (TEAM)", entitlements
 
@@ -40,11 +46,65 @@ class AppStoreHelperPackagingTest(unittest.TestCase):
         self.assertEqual(b"helper executable", self.child.read_bytes())
         self.assertTrue(self.child.stat().st_mode & 0o111)
         self.assertEqual(self.child, calls[0][-1])
-        self.assertEqual(self.app, calls[1][-1])
-        self.assertEqual(("--verify", "--deep", "--strict", self.app), calls[2])
+        self.assertEqual(self.runtime, calls[1][-1])
+        self.assertEqual(self.app, calls[2][-1])
+        self.assertEqual(("--verify", "--deep", "--strict", self.app), calls[3])
         self.assertNotIn("--deep", calls[0])
         self.assertNotIn("--deep", calls[1])
         self.assertEqual(calls[0][2], calls[1][2])
+
+    @unittest.skipUnless(sys.platform == "darwin", "Requires macOS codesign")
+    def test_real_adhoc_reseal_preserves_host_and_helper_rights(self):
+        # Use a disposable Mach-O fixture. Only the team identity is simulated.
+        host = self.child.parent / "Fixture"
+        host.parent.mkdir()
+        subprocess.run(["cc", "-x", "c", "-", "-o", str(host)],
+                       input=b"int main(void) { return 0; }", check=True)
+        self.source.write_bytes(host.read_bytes())
+        (self.app / "Contents/Info.plist").write_bytes(plistlib.dumps({
+            "CFBundleExecutable": "Fixture", "CFBundlePackageType": "APPL",
+            "CFBundleIdentifier": "io.github.cdsap.fixture",
+        }))
+        rights = {**self.host_entitlements, "com.apple.security.files.user-selected.read-only": True}
+        plist = self.app.parent / "fixture.plist"
+        plist.write_bytes(plistlib.dumps(rights))
+        executable = self.runtime / "Contents/MacOS/fixture"
+        subprocess.run(["cc", "-dynamiclib", "-x", "c", "-", "-o", str(executable)],
+                       input=b"int fixture(void) { return 0; }", check=True)
+        helper.codesign("--force", "--sign", "-", self.runtime)
+        (self.app.parent / "app.entitlements").write_bytes(plist.read_bytes())
+        (self.app.parent / "runtime.entitlements").write_bytes(plist.read_bytes())
+        helper.codesign("--force", "--sign", "-", "--entitlements", plist, self.app)
+
+        def inspect(path, **kwargs):
+            if kwargs.get("expected_id"):
+                details = helper.codesign("--display", "--verbose=4", path).stderr.decode()
+                self.assertIn("Identifier=io.github.cdsap.daemonitor.runtime", details.splitlines())
+            helper.codesign("--verify", "--strict", path)
+            data = helper.codesign("--display", "--entitlements", ":-", path).stdout
+            return "TEAM", "-", plistlib.loads(data) if data else {}
+
+        # Ad hoc signing has no keychain. Exercise the production reseal flags.
+        real_codesign = helper.codesign
+
+        def adhoc_codesign(*args):
+            if "--keychain" in args:
+                index = args.index("--keychain")
+                args = args[:index] + args[index + 2:]
+            return real_codesign(*args)
+
+        with patch.object(helper, "inspect", side_effect=inspect), patch.object(helper, "codesign", side_effect=adhoc_codesign):
+            helper.finalize(self.app, store_files=self.app.parent, keychain="fixture")
+        self.assertEqual(rights, inspect(self.runtime)[2])
+        self.assertEqual(rights, inspect(self.app)[2])
+        self.assertEqual(helper.HELPER_ENTITLEMENTS, inspect(self.child)[2])
+
+    def test_prepared_rights_mismatch_fails_before_relocation(self):
+        (self.app.parent / "app.entitlements").write_bytes(plistlib.dumps({}))
+        with patch.object(helper, "inspect", side_effect=self.inspection):
+            with self.assertRaisesRegex(RuntimeError, "prepared Store entitlements"):
+                helper.finalize(self.app, store_files=self.app.parent, keychain="fixture")
+        self.assertTrue(self.source.is_file())
 
     def test_mismatched_runtime_team_fails_before_mutating_bundle(self):
         with patch.object(helper, "inspect", side_effect=[self.inspection(self.app), ("OTHER", "other", self.host_entitlements)]):
@@ -54,7 +114,7 @@ class AppStoreHelperPackagingTest(unittest.TestCase):
         self.assertFalse(self.child.exists())
 
     def test_child_extra_entitlements_fail_verification(self):
-        def inspect(path):
+        def inspect(path, **kwargs):
             team, identity, entitlements = self.inspection(path)
             if path == self.child:
                 entitlements = dict(entitlements, extra=True)

@@ -3,12 +3,13 @@ import datetime
 import pathlib
 import plistlib
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
 
 BUNDLE_ID = "io.github.cdsap.daemonitor"
-RUNTIME_ID = "com.oracle.java." + BUNDLE_ID
+RUNTIME_ID = BUNDLE_ID + ".runtime"
 TEAM_KEY = "com.apple.developer.team-identifier"
 APP_KEY = "com.apple.application-identifier"
 SANDBOX = "com.apple.security.app-sandbox"
@@ -44,6 +45,10 @@ def prepare(directory, team):
     for name, bundle_id in (("app", BUNDLE_ID), ("runtime", RUNTIME_ID)):
         profile = plistlib.loads(command("security", "cms", "-D", "-i", str(directory / f"{name}.provisionprofile")))
         check_profile(profile, team, bundle_id)
+        # jpackage copies --app-content verbatim. codesign recognizes this basename.
+        embedded = directory / name / "embedded.provisionprofile"
+        embedded.parent.mkdir(exist_ok=True)
+        shutil.copyfile(directory / f"{name}.provisionprofile", embedded)
         template = "app-store.entitlements" if name == "app" else "app-store-runtime.entitlements"
         with open(pathlib.Path("packaging/macos") / template, "rb") as source:
             entitlements = plistlib.load(source)
@@ -65,6 +70,8 @@ def verify_bundle(app, directory, team, version, build):
     require(info.get("CFBundleVersion") == build, "Build version mismatch")
     command("codesign", "--verify", "--deep", "--strict", str(app))
     runtime = app / "Contents/runtime"
+    runtime_info = plistlib.loads((runtime / "Contents/Info.plist").read_bytes())
+    require(runtime_info.get("CFBundleIdentifier") == RUNTIME_ID, "Runtime bundle ID mismatch")
     for name, bundle, bundle_id in (("app", app, BUNDLE_ID), ("runtime", runtime, RUNTIME_ID)):
         profile_path = bundle / "Contents/embedded.provisionprofile"
         profile = plistlib.loads(command("security", "cms", "-D", "-i", str(profile_path)))
@@ -74,30 +81,40 @@ def verify_bundle(app, directory, team, version, build):
         actual = plistlib.loads(command("codesign", "-d", "--entitlements", ":-", str(bundle)))
         check_entitlements(actual, expected)
     # Verify each Mach-O, including dylibs and the Go helper, under Apple's trust anchor.
-    count = 0
+    helper = app / "Contents/MacOS/daemonitor-cored"
+    require(list(app.rglob("daemonitor-cored")) == [helper] and helper.is_file()
+            and not helper.is_symlink() and helper.stat().st_mode & 0o111,
+            "Expected a single executable cored helper in Contents/MacOS")
+    helper_verified = False
     for path in app.rglob("*"):
         if not path.is_file() or path.is_symlink():
             continue
         kind = command("file", "-b", str(path)).decode()
         if "Mach-O" not in kind:
             continue
-        count += 1
         command("codesign", "--verify", "--strict", "-R",
-                f'anchor apple generic and certificate leaf[subject.OU] = "{team}"', str(path))
+                f'=anchor apple generic and certificate leaf[subject.OU] = "{team}"', str(path))
         if "executable" in kind:
             entitlements = plistlib.loads(command("codesign", "-d", "--entitlements", ":-", str(path)))
             require(entitlements.get(SANDBOX) is True, "Nested executable missing sandbox")
             require(not entitlements.get("get-task-allow"), "Debug entitlement rejected")
-    require(count > 0, "No nested native code found")
-    require(any(p.name == "daemonitor-cored" for p in app.rglob("daemonitor-cored")), "Missing cored helper")
+            if path == helper:
+                check_entitlements(entitlements, {SANDBOX: True, "com.apple.security.inherit": True})
+                helper_verified = True
+    require(helper_verified, "Expected a signed Mach-O cored executable")
 
 
 def verify_pkg(pkg, directory, team, version, build):
     signature = command("pkgutil", "--check-signature", str(pkg)).decode()
-    require("Status: signed by a certificate trusted by macOS" in signature,
-            "Installer signature is not trusted")
-    require("3rd Party Mac Developer Installer:" in signature and f"({team})" in signature,
-            "Expected Store installer certificate and team")
+    # pkgutil on macOS 26 labels Apple-issued Store installers "(Development)".
+    # Require a successful trust check AND the Store certificate as the leaf.
+    status = re.search(r"^ *Status: (.+)$", signature, re.M)
+    require(status and status[1].strip() in {
+        "signed by a certificate trusted by macOS",
+        "signed by a developer certificate issued by Apple (Development)",
+    }, "Installer signature is not trusted")
+    require(re.search(rf"^ *1\. 3rd Party Mac Developer Installer: .+ \({re.escape(team)}\) *$",
+                      signature, re.M), "Expected Store installer certificate and team")
     with tempfile.TemporaryDirectory(dir=directory) as temporary:
         payload = pathlib.Path(temporary) / "expanded"
         command("pkgutil", "--expand-full", str(pkg), str(payload))

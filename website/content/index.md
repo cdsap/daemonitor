@@ -11,9 +11,9 @@ Track CPU, memory and build activity for Gradle, Bazel, Xcode and Kotlin Toolcha
 
 <!-- release:start -->
 
-## What’s new in 1.5.0
+## What’s new in 1.5.1
 
-Daemonitor 1.5.0 adds read-only SSH monitoring, process lifecycle timelines, and diagnostics across the CLI, terminal UI, and desktop app.
+Daemonitor 1.5.1 adds memory readings for native Bazel actions on Linux and shows build phase timings alongside sampled RSS in headless monitoring.
 
 [Release highlights](changelog/index.md)
 
