@@ -11,9 +11,9 @@ plugins {
 }
 
 group = "io.github.cdsap.daemonitor"
-version = "1.5.0"
+version = "1.5.1"
 
-val nativePackageVersion = "1.5.0"
+val nativePackageVersion = "1.5.1"
 
 val distributionChannel = (findProperty("daemonitor.distribution") as String?)
     ?.trim()

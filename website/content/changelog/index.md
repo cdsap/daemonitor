@@ -4,6 +4,20 @@ Published releases, installers, checksums, and release notes are maintained on [
 
 <!-- release:start -->
 
+## [v1.5.1](https://github.com/cdsap/daemonitor/releases/tag/v1.5.1)
+
+Daemonitor 1.5.1 adds memory readings for native Bazel actions on Linux and shows build phase timings alongside sampled RSS in headless monitoring.
+
+### Bazel monitoring
+
+- On Linux, follow native compiler and linker processes through sandbox wrappers to the owning Bazel server. Missing RSS samples remain unavailable.
+- Compare build phase timings with memory samples when Bazel profile data is available.
+
+### Packaging
+
+- Windows release checks now handle ZIP entries with backslashes in their paths.
+- The Mac App Store candidate runs a sandboxed, read-only collector. It keeps its data separate from the direct download and disables features such as SSH, JVM attach diagnostics and process termination. The direct download retains those features.
+
 ## [v1.5.0](https://github.com/cdsap/daemonitor/releases/tag/v1.5.0)
 
 Daemonitor 1.5.0 adds read-only SSH monitoring, process lifecycle timelines, and diagnostics across the CLI, terminal UI, and desktop app.
