@@ -3,6 +3,7 @@ import datetime
 import pathlib
 import plistlib
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -44,6 +45,10 @@ def prepare(directory, team):
     for name, bundle_id in (("app", BUNDLE_ID), ("runtime", RUNTIME_ID)):
         profile = plistlib.loads(command("security", "cms", "-D", "-i", str(directory / f"{name}.provisionprofile")))
         check_profile(profile, team, bundle_id)
+        # jpackage copies --app-content verbatim. codesign recognizes this basename.
+        embedded = directory / name / "embedded.provisionprofile"
+        embedded.parent.mkdir(exist_ok=True)
+        shutil.copyfile(directory / f"{name}.provisionprofile", embedded)
         template = "app-store.entitlements" if name == "app" else "app-store-runtime.entitlements"
         with open(pathlib.Path("packaging/macos") / template, "rb") as source:
             entitlements = plistlib.load(source)
@@ -88,7 +93,7 @@ def verify_bundle(app, directory, team, version, build):
         if "Mach-O" not in kind:
             continue
         command("codesign", "--verify", "--strict", "-R",
-                f'anchor apple generic and certificate leaf[subject.OU] = "{team}"', str(path))
+                f'=anchor apple generic and certificate leaf[subject.OU] = "{team}"', str(path))
         if "executable" in kind:
             entitlements = plistlib.loads(command("codesign", "-d", "--entitlements", ":-", str(path)))
             require(entitlements.get(SANDBOX) is True, "Nested executable missing sandbox")
@@ -101,10 +106,15 @@ def verify_bundle(app, directory, team, version, build):
 
 def verify_pkg(pkg, directory, team, version, build):
     signature = command("pkgutil", "--check-signature", str(pkg)).decode()
-    require("Status: signed by a certificate trusted by macOS" in signature,
-            "Installer signature is not trusted")
-    require("3rd Party Mac Developer Installer:" in signature and f"({team})" in signature,
-            "Expected Store installer certificate and team")
+    # pkgutil on macOS 26 labels Apple-issued Store installers "(Development)".
+    # Require a successful trust check AND the Store certificate as the leaf.
+    status = re.search(r"^ *Status: (.+)$", signature, re.M)
+    require(status and status[1].strip() in {
+        "signed by a certificate trusted by macOS",
+        "signed by a developer certificate issued by Apple (Development)",
+    }, "Installer signature is not trusted")
+    require(re.search(rf"^ *1\. 3rd Party Mac Developer Installer: .+ \({re.escape(team)}\) *$",
+                      signature, re.M), "Expected Store installer certificate and team")
     with tempfile.TemporaryDirectory(dir=directory) as temporary:
         payload = pathlib.Path(temporary) / "expanded"
         command("pkgutil", "--expand-full", str(pkg), str(payload))

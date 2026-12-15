@@ -65,9 +65,11 @@ class MacAppStoreVerificationTest(unittest.TestCase):
 
     def test_wrong_installer_identity_stops_before_payload_inspection(self):
         trusted = b"Status: signed by a certificate trusted by macOS\n"
-        for signature in (b"unsigned", trusted + b"Developer ID Installer: Example (ABCDEFGHIJ)",
-                          trusted + b"3rd Party Mac Developer Installer: Example (OTHERTEAM1)",
-                          b"Status: untrusted\n3rd Party Mac Developer Installer: Example (ABCDEFGHIJ)"):
+        for signature in (b"unsigned",
+                          b"Status: signed by a developer certificate issued by Apple (Development)\n"
+                          b"1. Apple Development: Fixture (ABCDEFGHIJ)\n2. 3rd Party Mac Developer Installer: Fixture (ABCDEFGHIJ)", trusted + b"Developer ID Installer: Example (ABCDEFGHIJ)",
+                          trusted + b"1. 3rd Party Mac Developer Installer: Example (OTHERTEAM1)",
+                          b"Status: untrusted\n1. 3rd Party Mac Developer Installer: Example (ABCDEFGHIJ)"):
             with patch.object(store, "command", return_value=signature) as command:
                 with self.assertRaises(ValueError):
                     store.verify_pkg(Path("app.pkg"), Path("."), TEAM, "1.5.0", "1")
@@ -119,7 +121,7 @@ class MacAppStoreVerificationTest(unittest.TestCase):
                 if args[0] == "pkgutil":
                     if args[1] == "--check-signature":
                         return (f"Status: signed by a certificate trusted by macOS\n"
-                                f"3rd Party Mac Developer Installer: Fixture ({TEAM})").encode()
+                                f"1. 3rd Party Mac Developer Installer: Fixture ({TEAM})").encode()
                     shutil.copytree(app, Path(args[-1]) / app.name)
                 if args[0] == "file":
                     return b"Mach-O 64-bit executable" if Path(args[-1]).name == child.name else b"data"
@@ -137,7 +139,11 @@ class MacAppStoreVerificationTest(unittest.TestCase):
                 return TEAM, "Apple Distribution: Fixture", rights[path.name]
 
             with patch.object(store, "command", side_effect=tool):
+                for name in ("app", "runtime"):
+                    (directory / f"{name}.provisionprofile").write_bytes(name.encode())
                 store.prepare(directory, TEAM)
+                for name in ("app", "runtime"):
+                    self.assertEqual((directory / name / "embedded.provisionprofile").read_bytes(), name.encode())
                 for name, bundle in (("app", app), ("runtime", runtime)):
                     rights[bundle.name] = plistlib.loads((directory / f"{name}.entitlements").read_bytes())
                 with patch.object(finalizer, "codesign", side_effect=sign), patch.object(finalizer, "inspect", side_effect=inspect):
@@ -189,6 +195,10 @@ class MacAppStoreVerificationTest(unittest.TestCase):
                     if args[-1] == str(helper):
                         return plistlib.dumps({store.SANDBOX: sandboxed, "com.apple.security.inherit": True})
                     return plistlib.dumps({store.SANDBOX: True})
+                if "-R" in args:
+                    # Without the leading equal sign codesign looks for a file.
+                    self.assertEqual(args[args.index("-R") + 1],
+                                     f'=anchor apple generic and certificate leaf[subject.OU] = "{TEAM}"')
                 if args[-1] == str(helper) and not signed:
                     raise ValueError("Unsigned helper")
                 return b""

@@ -303,8 +303,8 @@ compose.desktop {
                         packageBuildVersion = build
                     }
                     if (storeFiles != null) {
-                        provisioningProfile.set(project.file("$storeFiles/app.provisionprofile"))
-                        runtimeProvisioningProfile.set(project.file("$storeFiles/runtime.provisionprofile"))
+                        provisioningProfile.set(project.file("$storeFiles/app/embedded.provisionprofile"))
+                        runtimeProvisioningProfile.set(project.file("$storeFiles/runtime/embedded.provisionprofile"))
                         signing {
                             sign.set(true)
                             identity.set(providers.environmentVariable("DAEMONITOR_STORE_IDENTITY"))
