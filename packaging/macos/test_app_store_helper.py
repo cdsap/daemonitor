@@ -30,8 +30,20 @@ class AppStoreHelperPackagingTest(unittest.TestCase):
         self.host_entitlements = {"com.apple.security.app-sandbox": True}
 
     def inspection(self, path, **kwargs):
+        if kwargs.get("expected_id"):
+            return "TEAM", "Apple Distribution: Example (TEAM)", {}
         entitlements = helper.HELPER_ENTITLEMENTS if path == self.child else self.host_entitlements
         return "TEAM", "Apple Distribution: Example (TEAM)", entitlements
+
+    @unittest.skipUnless(sys.platform == "darwin", "Requires macOS extended attributes")
+    def test_removes_quarantine_from_staged_profile(self):
+        profile = self.app / "Contents/embedded.provisionprofile"
+        profile.write_bytes(b"fixture")
+        subprocess.run(["xattr", "-w", "com.apple.quarantine", "0081;00000000;fixture;", profile], check=True)
+        with patch.object(helper, "inspect", side_effect=self.inspection), patch.object(helper, "codesign"):
+            helper.finalize(self.app)
+        self.assertNotIn(b"com.apple.quarantine", subprocess.check_output(["xattr", profile]))
+        self.assertEqual(profile.read_bytes(), b"fixture")
 
     def test_relocates_before_signing_child_then_host_and_verifies(self):
         calls = []
@@ -95,7 +107,7 @@ class AppStoreHelperPackagingTest(unittest.TestCase):
 
         with patch.object(helper, "inspect", side_effect=inspect), patch.object(helper, "codesign", side_effect=adhoc_codesign):
             helper.finalize(self.app, store_files=self.app.parent, keychain="fixture")
-        self.assertEqual(rights, inspect(self.runtime)[2])
+        self.assertEqual({}, inspect(self.runtime)[2])
         self.assertEqual(rights, inspect(self.app)[2])
         self.assertEqual(helper.HELPER_ENTITLEMENTS, inspect(self.child)[2])
 
@@ -115,7 +127,7 @@ class AppStoreHelperPackagingTest(unittest.TestCase):
 
     def test_child_extra_entitlements_fail_verification(self):
         def inspect(path, **kwargs):
-            team, identity, entitlements = self.inspection(path)
+            team, identity, entitlements = self.inspection(path, **kwargs)
             if path == self.child:
                 entitlements = dict(entitlements, extra=True)
             return team, identity, entitlements

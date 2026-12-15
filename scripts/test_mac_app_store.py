@@ -144,6 +144,10 @@ class MacAppStoreVerificationTest(unittest.TestCase):
             def sign(*args):
                 if "--force" in args:
                     self.assertEqual(args[args.index("--keychain") + 1], keychain)
+                    if args[-1] == runtime:
+                        self.assertNotIn("--entitlements", args)
+                        rights[runtime.name] = {}
+                        return
                     source = Path(args[args.index("--entitlements") + 1])
                     rights[args[-1].name] = plistlib.loads(source.read_bytes())
 
@@ -164,9 +168,13 @@ class MacAppStoreVerificationTest(unittest.TestCase):
                 self.assertEqual(rights[app.name][store.TEAM_KEY], TEAM)
                 pkg = directory / "fixture.pkg"
                 store.verify_pkg(pkg, directory, TEAM, "1.5.0", "1")
+                rights[runtime.name] = rights[app.name]
+                with self.assertRaisesRegex(ValueError, "library has entitlements"):
+                    store.verify_pkg(pkg, directory, TEAM, "1.5.0", "1")
+                rights[runtime.name] = {}
                 self.assertEqual(spawn.stat().st_mode & 0o777, 0o755)
                 self.assertEqual(rights[spawn.name], finalizer.HELPER_ENTITLEMENTS)
-                rights[spawn.name] = rights[runtime.name]
+                rights[spawn.name] = rights[app.name]
                 with self.assertRaisesRegex(ValueError, "Unprofiled executable"):
                     store.verify_pkg(pkg, directory, TEAM, "1.5.0", "1")
                 rights[spawn.name] = finalizer.HELPER_ENTITLEMENTS
@@ -210,6 +218,8 @@ class MacAppStoreVerificationTest(unittest.TestCase):
                 if args[0] == "file":
                     return b"Mach-O 64-bit executable" if args[-1] == str(helper) else b"data"
                 if "--entitlements" in args:
+                    if args[-1] == str(runtime):
+                        return b""
                     if args[-1] == str(helper):
                         return plistlib.dumps({store.SANDBOX: sandboxed, "com.apple.security.inherit": True})
                     return plistlib.dumps({store.SANDBOX: True})

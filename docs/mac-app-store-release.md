@@ -80,7 +80,7 @@ the sandbox and inheritance keys.
    `authorize_upload=false`. Approve the validation environment for that commit.
 3. The runner builds `packagePkg -Pdaemonitor.distribution=APP_STORE`, verifies the
    installer certificate/trust, expands the actual installer, checks bundle/build
-   versions, both embedded profiles, exact app/runtime entitlements, nested Mach-O
+   versions, both embedded profiles, exact app entitlements, absence of runtime library entitlements and quarantine attributes, nested Mach-O
    signatures and executable sandbox flags, then runs `xcrun altool --validate-app`.
    Missing signatures, cored, profiles, entitlements or a failed Apple result stop
    the job. No `notarytool`/Developer ID flow substitutes for Store validation.

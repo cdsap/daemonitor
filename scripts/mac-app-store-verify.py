@@ -70,6 +70,8 @@ def verify_bundle(app, directory, team, version, build):
     require(info.get("CFBundleShortVersionString") == version, "Marketing version mismatch")
     require(info.get("CFBundleVersion") == build, "Build version mismatch")
     require(info.get("LSMinimumSystemVersion") == "12.0", "Expected Store deployment target 12.0")
+    require(b"com.apple.quarantine" not in command("xattr", "-rs", str(app)),
+            "Quarantine attribute found in installer payload")
     command("codesign", "--verify", "--deep", "--strict", str(app))
     runtime = app / "Contents/runtime"
     runtime_info = plistlib.loads((runtime / "Contents/Info.plist").read_bytes())
@@ -80,8 +82,11 @@ def verify_bundle(app, directory, team, version, build):
         check_profile(profile, team, bundle_id)
         with open(directory / f"{name}.entitlements", "rb") as source:
             expected = plistlib.load(source)
-        actual = plistlib.loads(command("codesign", "-d", "--entitlements", ":-", str(bundle)))
-        check_entitlements(actual, expected)
+        data = command("codesign", "-d", "--entitlements", ":-", str(bundle))
+        if name == "runtime":
+            require(not data or not plistlib.loads(data), "Runtime library has entitlements")
+        else:
+            check_entitlements(plistlib.loads(data), expected)
     # Verify each Mach-O, including dylibs and the Go helper, under Apple's trust anchor.
     helper = app / "Contents/MacOS/daemonitor-cored"
     require(list(app.rglob("daemonitor-cored")) == [helper] and helper.is_file()

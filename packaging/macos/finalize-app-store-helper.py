@@ -85,12 +85,11 @@ def finalize(app, *, store_files=None, keychain=None):
     # with the Store profile's ID before signing the enclosing app.
     with tempfile.TemporaryDirectory() as directory:
         runtime_info.write_bytes(plistlib.dumps(info))
-        runtime_plist = Path(directory) / "runtime.entitlements"
-        runtime_plist.write_bytes(plistlib.dumps(runtime_entitlements))
+        # libjli is a library loaded by the host, not an independent process.
         codesign("--force", "--sign", identity, *keychain_args, "--options", "runtime",
-                 "--force-library-entitlements", "--identifier", RUNTIME_ID, "--entitlements", runtime_plist, runtime)
-        if inspect(runtime, expected_id=RUNTIME_ID) != (team, identity, runtime_entitlements):
-            raise RuntimeError("Runtime signature or entitlements changed unexpectedly")
+                 "--identifier", RUNTIME_ID, runtime)
+        if inspect(runtime, expected_id=RUNTIME_ID) != (team, identity, {}):
+            raise RuntimeError("Runtime must be signed without library entitlements")
         host_plist = Path(directory) / "host.entitlements"
         host_plist.write_bytes(plistlib.dumps(host_entitlements))
         codesign("--force", "--sign", identity, *keychain_args,
@@ -107,6 +106,10 @@ def finalize(app, *, store_files=None, keychain=None):
         if not path.is_symlink():
             mode = path.stat().st_mode
             path.chmod(0o755 if path.is_dir() or mode & 0o100 else 0o644)
+    if sys.platform == "darwin":
+        # Only the staged payload. Do not follow symlinks or modify downloaded originals.
+        subprocess.run(["/usr/bin/xattr", "-drs", "com.apple.quarantine", app],
+                       check=True, capture_output=True)
     codesign("--verify", "--deep", "--strict", app)
 
 
