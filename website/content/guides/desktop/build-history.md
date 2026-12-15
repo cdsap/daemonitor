@@ -54,4 +54,4 @@ coverage. Missing data remains unavailable; measured zero remains zero. Older
 records without a retained rollup remain readable. This synthetic fixture shows
 unavailable reads beside measured zero writes.
 
-![Synthetic Xcode session showing process details, observed rollups and missing versus zero disk counters](../../assets/screenshots/desktop/xcode-session-1.4.1.png){ .screenshot }
+![Synthetic Xcode session showing process details, observed rollups and missing versus zero disk counters](../../assets/screenshots/desktop/xcode-session.png){ .screenshot }

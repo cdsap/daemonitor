@@ -96,7 +96,9 @@ class PublicWebsiteTest {
     @Test
     fun `documentation homepage introduces Daemonitor around process monitoring`() {
         listOf(
-            "Daemonitor is an open-source utility for inspecting build-related processes running on your machine.",
+            "Track CPU, memory and build activity",
+            "changelog/index.md",
+            "guides/ssh-connections.md",
             "brew install daemonitor-cli",
             "daemonitor-cli",
             "daemonitor-cored",

@@ -68,6 +68,13 @@ tasks.register<Test>("captureReadmeScreenshots") {
     useJUnitPlatform { includeTags("documentation") }
     filter { includeTestsMatching("io.github.cdsap.daemonitor.docs.ReadmeScreenshotCapture") }
     systemProperty("user.timezone", "UTC")
+    val screenshotVersion = nativePackageVersion
+    val versionFile = file("docs/images/desktop-version.txt")
+    inputs.property("screenshotVersion", screenshotVersion)
+    outputs.upToDateWhen { false }
+    doLast {
+        versionFile.writeText("$screenshotVersion\n")
+    }
 }
 
 tasks.register("printNativePackageVersion") {

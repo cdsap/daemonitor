@@ -26,10 +26,7 @@ actual elapsed seconds. A first sample, reset, PID reuse or missing counter
 cannot establish a rate. Logical I/O and storage I/O are different quantities;
 never substitute one for the other to fill an unavailable chart.
 
-At the 1.4.1 planning baseline, Desktop Visual reads logical counters and can
-show an empty macOS I/O view despite available native disk counters.
-[Issue #732](https://github.com/cdsap/daemonitor/issues/732) tracks the correction;
-collection support alone does not establish rendering support.
+On macOS, [Desktop Visual](../../guides/desktop/visual-timelines.md) plots native disk read and write rates even when logical I/O counters are unavailable.
 
 ## Linux cgroup v2 resource metrics (`process.resource`)
 
