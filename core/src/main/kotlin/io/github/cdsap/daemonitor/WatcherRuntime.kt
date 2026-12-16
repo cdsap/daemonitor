@@ -43,7 +43,17 @@ class WatcherRuntime(
         retainedBuilds = retainedBuilds,
     )
 
-    fun pollOnce(): PollMonitoring.PollResult = monitoring.pollOnce()
+    private val hostLogs = if (mode == MonitoringMode.HostGradleLogs) aggregator as? io.github.cdsap.daemonitor.domain.BuildAggregator else null
+
+    fun pollOnce(): PollMonitoring.PollResult {
+        val result = monitoring.pollOnce()
+        val logs = hostLogs ?: return result
+        return result.copy(processes = result.processes.map { process ->
+            if (process.type != io.github.cdsap.daemonitor.domain.model.ProcessType.GRADLE_DAEMON ||
+                process.projectPath != null || result.daemonLogs.none { it.pid == process.pid }
+            ) process else process.copy(projectPath = logs.activeProject(process.pid, process.startTimeMs))
+        })
+    }
 
     fun tailFor(logs: List<DaemonLog>, pid: Long): DaemonLogTailResult =
         monitoring.tailFor(logs, pid)

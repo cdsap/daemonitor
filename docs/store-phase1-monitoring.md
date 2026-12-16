@@ -55,3 +55,32 @@ Presence does not establish path accuracy, numerical parity or correct owner att
 - Check PID reuse, sandbox denial logs, persisted history after relaunch and a clean Mac without a system JDK.
 - Assess optional heap diagnostics, MCP, SSH, external commands, termination and background relaunch independently.
   These runs did not exercise or enable those capabilities.
+
+## Build 5 internal test plan
+
+Build 5 keeps the signed helper responsible for process samples. The desktop app owns
+the read-only Gradle bookmark and correlates logs from active daemons into the shared
+history database. It does not import every historical log in the folder. Disconnecting
+removes the saved grant and stops new reads. Saved builds follow the retention setting.
+
+1. In Live, cancel the picker once and confirm polling continues. Choose **Choose Gradle
+   daemon folder** and use Command-Shift-G to select `~/.gradle/daemon` or the equivalent
+   daemon directory for a custom Gradle user home. No access to the parent is needed.
+2. Run a Gradle build spanning several polls. Check the daemon's project while busy,
+   then check History after completion. Quit and reopen. Verify the folder is restored
+   and history survives. Disconnect logs and reopen to verify the grant is forgotten.
+3. Compile a Bazel native action and check that its workspace matches the current server.
+   Check Xcode with two projects. A standalone Swift compiler with no verified xcodebuild
+   ancestor deliberately has no inferred workspace.
+4. In Settings, opt into MCP. Check the displayed loopback endpoint with an authorized
+   client and verify an unauthenticated request gets 401. Disable it and check that
+   the listener stops. Keep the token private. Stdio remains restricted.
+5. Click **Monitor while minimized** and run another build. Restore the window and check
+   the timeline and History. Closing the app still stops collection. No login item or
+   background relaunch is installed.
+
+Local checks used the packaged JNI bridge with no grant, a real 9.6.1 log for parsing,
+and an automated history test with a temporary database. During a Bazel genrule the
+updated DIRECT collector attributed three of three observed actions, compared with
+zero of three on TestFlight build 4. Build 4's helper also continued persisting samples
+after minimization. These checks do not establish build 5 TestFlight behavior.

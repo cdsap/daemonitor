@@ -16,16 +16,17 @@ class ChannelBackendPolicyTest {
     @Test
     fun `MCP backend checks channel before constructing a server`() {
         var calls = 0
+        assertEquals(true, CapabilityPolicy.current.localMcpHttp)
         val controller = McpServiceController { _, _ -> calls++; error("test factory") }
         val result = controller.start(0, "test-only")
-        assertEquals(if (CapabilityPolicy.current.mcp) 1 else 0, calls)
+        assertEquals(if (CapabilityPolicy.current.localMcpHttp) 1 else 0, calls)
         assertFalse(result.isSuccess)
         assertFalse(controller.isRunning)
         controller.stop()
     }
 
     @Test
-    fun `Store settings cannot enable MCP`() {
+    fun `Settings cannot enable unavailable MCP`() {
         var calls = 0
         val model = SettingsViewModel(
             initial = SettingsUiState(mcpAvailable = false), onMcpEnabledChange = { calls++ },

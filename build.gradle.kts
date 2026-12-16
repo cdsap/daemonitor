@@ -337,6 +337,7 @@ tasks.withType<AbstractJPackageTask>().matching { it.targetFormat == TargetForma
     if (isAppStoreDistribution && System.getProperty("os.name").startsWith("Mac", ignoreCase = true)) {
         inputs.files(
             "packaging/macos/finalize-app-store-helper.py",
+            "packaging/macos/GradleLogAccess.m",
             "packaging/macos/app-store-helper.entitlements",
             "packaging/macos/app-store.entitlements",
         )

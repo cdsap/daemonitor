@@ -56,6 +56,13 @@ def stage_libraries(contents, identity, keychain_args):
             library.write_bytes(source.read(member))
         library.chmod(0o755)
         codesign("--force", "--sign", identity, *keychain_args, "--options", "runtime", library)
+    bridge = frameworks / "libDaemonitorLogs.dylib"
+    include = Path(os.environ["JAVA_HOME"]) / "include"
+    subprocess.run(["/usr/bin/clang", "-fobjc-arc", "-framework", "AppKit", "-dynamiclib",
+                    "-arch", "arm64", "-mmacosx-version-min=12.0", "-I", include, "-I", include / "darwin",
+                    "-Wl,-install_name,@rpath/libDaemonitorLogs.dylib",
+                    Path(__file__).with_name("GradleLogAccess.m"), "-o", bridge], check=True)
+    codesign("--force", "--sign", identity, *keychain_args, "--options", "runtime", bridge)
     config = jars / "Daemonitor.cfg"
     marker = "[JavaOptions]\n"
     text = config.read_text()

@@ -170,3 +170,37 @@ func TestBazelNativeActionEligibility(t *testing.T) {
 		}
 	}
 }
+
+func TestProjectRequiresCurrentBazelOwner(t *testing.T) {
+	workspace, explicit := "/workspace", "/explicit"
+	out := []model.Process{
+		{PID: 2, Type: "BAZEL_ACTION", OwnerPID: 1, OwnerStartTimeMs: 10},
+		{PID: 3, Type: "BAZEL_WORKER", OwnerPID: 1, OwnerStartTimeMs: 8},
+		{PID: 4, Type: "BAZEL_ACTION", OwnerPID: 1, OwnerStartTimeMs: 10, ProjectPath: &explicit},
+		{PID: 5, Type: "BAZEL_ACTION", OwnerPID: 1},
+		{PID: 1, Type: "BAZEL_SERVER", StartTimeMs: 10, ProjectPath: &workspace},
+	}
+	applyBazelRollups(out, nil, nil)
+	if out[0].ProjectPath != &workspace || out[1].ProjectPath != nil || out[2].ProjectPath != &explicit || out[3].ProjectPath != nil {
+		t.Fatal("invalid workspace inheritance")
+	}
+}
+
+func TestXcodeChildProjectRequiresLiveBuild(t *testing.T) {
+	project := "/sample.xcodeproj"
+	nodes := map[int32]processNode{
+		10: {kind: "XCODE_BUILD", start: 100},
+		11: {kind: "XCODE_BUILD_SERVICE", parent: 10, start: 110},
+		12: {kind: "XCODE_COMPILER", parent: 11, start: 120},
+	}
+	for _, start := range []int64{99, 100} {
+		out := []model.Process{
+			{PID: 12, Type: "XCODE_COMPILER", StartTimeMs: 120, ParentPID: 11},
+			{PID: 10, Type: "XCODE_BUILD", StartTimeMs: start, ProjectPath: &project},
+		}
+		applyXcodeProjects(out, nodes)
+		if (out[0].ProjectPath == &project) != (start == 100) {
+			t.Fatalf("incorrect attribution for start %d", start)
+		}
+	}
+}

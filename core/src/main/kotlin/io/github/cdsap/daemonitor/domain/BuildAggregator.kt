@@ -35,6 +35,9 @@ class BuildAggregator(
     }
     private val daemons = mutableMapOf<Long, DaemonState>()
 
+    fun activeProject(pid: Long, started: Long): String? =
+        daemons[pid]?.window?.takeIf { started > 0 && it.busyTimeMs >= started && it.qualified }?.currentDir
+
     override fun onEvents(daemonPid: Long, events: List<BuildEvent>): List<Build> {
         return events.flatMap { processLogLine(daemonPid, line = null, event = it) }
     }

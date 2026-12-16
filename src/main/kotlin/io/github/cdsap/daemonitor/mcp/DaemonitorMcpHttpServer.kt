@@ -37,7 +37,7 @@ class DaemonitorMcpHttpServer private constructor(
             server: DaemonitorMcpServer,
         ): DaemonitorMcpHttpServer {
             val policy = CapabilityPolicy.current
-            policy.requireAllowed(policy.mcp)
+            policy.requireAllowed(policy.localMcpHttp)
             require(port in 0..65_535) { "MCP port must be between 0 and 65535" }
             require(token.isNotBlank()) { "MCP token must not be blank" }
 

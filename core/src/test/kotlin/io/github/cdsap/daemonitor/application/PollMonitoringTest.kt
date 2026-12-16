@@ -23,6 +23,37 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class PollMonitoringTest {
+    @Test
+    fun `Store host attributes only the active daemon and saves completed history without duplicate samples`(
+        @org.junit.jupiter.api.io.TempDir tmp: Path,
+    ) {
+        val path = tmp.resolve("history.db")
+        val samples = RecordingSampleWriter()
+        val daemon = gradleDaemon(42).copy(projectPath = null)
+        val log = DaemonLog(42, "9.6.1", tmp.resolve("daemon-42.out.log"))
+        val logs = FakeDaemonLogSource(listOf(log), mapOf(42L to listOf(
+            rawLine(BusyMark(1_000)), rawLine(BuildStart(1_001, "build-1", "/project")),
+        )))
+        io.github.cdsap.daemonitor.store.WatcherDatabase.open(path).use { db ->
+            val aggregator = BuildAggregator()
+            val runtime = io.github.cdsap.daemonitor.WatcherRuntime(
+                processSource = FakeProcessSource(listOf(daemon)), logSource = logs,
+                samples = samples, builds = db, aggregator = aggregator,
+                mode = MonitoringMode.HostGradleLogs, clock = { 5000L }, retainedBuilds = db::recent,
+            )
+            assertEquals("/project", runtime.pollOnce().processes.single().projectPath)
+            assertEquals(null, aggregator.activeProject(42, 2000))
+            logs.linesByPid = mapOf(42L to listOf(rawLine(Outcome(true, 1.0)), rawLine(IdleMark(1_003))))
+            val result = runtime.pollOnce()
+            assertTrue(result.buildsChanged)
+            assertEquals(null, result.processes.single().projectPath)
+            assertTrue(samples.saved.isEmpty())
+        }
+        io.github.cdsap.daemonitor.store.WatcherDatabase.open(path).use { db ->
+            assertEquals("/project", db.recent().single().projectPath)
+        }
+    }
+
 
     private fun rawLine(event: BuildEvent): DaemonLogLine {
         val prefix = eventTimestamp(event)?.let { LOG_TIMESTAMP.format(Instant.ofEpochMilli(it).atOffset(ZoneOffset.UTC)) }

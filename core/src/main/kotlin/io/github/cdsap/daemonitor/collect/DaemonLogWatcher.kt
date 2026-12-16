@@ -169,7 +169,7 @@ class DaemonLogWatcher(
         fun parseLogPath(path: Path): DaemonLog? {
             val m = FILENAME.matchEntire(path.name) ?: return null
             val version = path.parent?.name ?: return null
-            return DaemonLog(pid = m.groupValues[1].toLong(), gradleVersion = version, path = path)
+            return DaemonLog(pid = m.groupValues[1].toLongOrNull() ?: return null, gradleVersion = version, path = path)
         }
     }
 }

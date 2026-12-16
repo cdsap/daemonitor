@@ -4,6 +4,9 @@ package io.github.cdsap.daemonitor
 
 import io.github.cdsap.daemonitor.distribution.CapabilityPolicy
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -125,13 +128,14 @@ private fun launchDesktop(
             container = openedContainer
             service = createdService
         }
-        DaemonitorContent(service = service)
+        DaemonitorContent(service = service, minimize = { windowState.isMinimized = true })
     }
 }
 
 @Composable
 internal fun DaemonitorContent(
     service: WatcherService?,
+    minimize: () -> Unit = {},
 ) {
     if (service == null) {
         WatcherTheme {
@@ -156,10 +160,7 @@ internal fun DaemonitorContent(
                     Column(Modifier.fillMaxSize()) {
                         val hosts by service.hostDirectory.state.collectAsState()
                         if (service.capabilities.ssh) HostSelector(hosts, onSelect = service::selectHost)
-                        if (!service.capabilities.jvmDiagnostics) androidx.compose.material3.Text(
-                            CapabilityPolicy.UNAVAILABLE_REASON +
-                                ": JVM attach, external tools, commands, SSH, MCP and background relaunch are disabled. CPU and RSS remain available when permitted by macOS.",
-                        )
+                        if (!service.capabilities.jvmDiagnostics) StoreControls(minimize)
                         LiveMonitorScreen(
                             state = liveState,
                             onSelect = service::select,
@@ -208,5 +209,24 @@ internal fun DaemonitorContent(
                 },
             )
         }
+    }
+}
+
+@Composable
+private fun StoreControls(minimize: () -> Unit) {
+    var status by remember { mutableStateOf("Checking Gradle logs…") }
+    var ready by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        status = withContext(Dispatchers.IO) { StoreLogs.update(StoreLogs.Action.RESTORE) }
+        ready = true
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(status, style = androidx.compose.material3.MaterialTheme.typography.bodySmall)
+        TextButton(enabled = ready, onClick = {
+            status = StoreLogs.update(if (StoreLogs.connected()) StoreLogs.Action.DISCONNECT else StoreLogs.Action.CHOOSE)
+        }) {
+            Text(if (StoreLogs.connected()) "Disconnect logs" else "Choose Gradle daemon folder")
+        }
+        TextButton(onClick = minimize) { Text("Monitor while minimized") }
     }
 }

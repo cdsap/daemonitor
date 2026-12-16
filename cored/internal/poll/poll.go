@@ -470,6 +470,7 @@ func (c *Collector) Snapshot(ctx context.Context) (model.Snapshot, error) {
 	}
 
 	applyBazelRollups(out, hidden, nodes)
+	applyXcodeProjects(out, nodes)
 
 	// Poll duration covers OS discovery only so self-telemetry matches probe isolation.
 	if c.Observe != nil {
