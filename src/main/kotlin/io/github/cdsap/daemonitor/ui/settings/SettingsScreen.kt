@@ -45,6 +45,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import io.github.cdsap.daemonitor.config.RetentionPolicy
+import io.github.cdsap.daemonitor.domain.model.BuildSystem
+import io.github.cdsap.daemonitor.ui.live.LiveUiState
 import io.github.cdsap.daemonitor.persistence.AppearancePreference
 import io.github.cdsap.daemonitor.ui.common.SectionCard
 import io.github.cdsap.daemonitor.ui.common.ScreenHeader
@@ -66,6 +68,7 @@ fun SettingsScreen(
     onOpenUpdate: (io.github.cdsap.daemonitor.update.UpdateCandidate) -> Unit = {},
     onRestartAndUpdate: () -> Unit = {},
     onOpenManualDownload: () -> Unit = {},
+    liveState: LiveUiState = LiveUiState(),
     gradleAccess: GradleAccess? = null,
     onGradleAccess: () -> Unit = {},
 ) {
@@ -241,10 +244,8 @@ fun SettingsScreen(
             }
         }
         Spacer(Modifier.height(Space.md))
-        if (gradleAccess != null) {
-            DataSources(gradleAccess, onGradleAccess)
-            Spacer(Modifier.height(Space.md))
-        }
+        DataSources(liveState, gradleAccess, onGradleAccess)
+        Spacer(Modifier.height(Space.md))
         SectionCard(
             "MCP",
             modifier = Modifier.fillMaxWidth().height(230.dp).padding(horizontal = Space.lg),
@@ -376,20 +377,63 @@ private val UpdateUiState.message: String
     }
 
 @Composable
-private fun DataSources(access: GradleAccess, onAccess: () -> Unit) {
+private fun DataSources(live: LiveUiState, access: GradleAccess?, onAccess: () -> Unit) {
     androidx.compose.material3.OutlinedCard(
         modifier = Modifier.fillMaxWidth().padding(horizontal = Space.lg),
         shape = RoundedCornerShape(Radius.md),
     ) {
         Column(Modifier.fillMaxWidth().padding(Space.md), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
             Text("Data Sources", style = MaterialTheme.typography.titleMedium)
-            Text("Gradle", style = MaterialTheme.typography.titleSmall)
-            Text("Live monitoring works without folder access. Choose ~/.gradle/daemon to read logs and save build history locally.",
-                style = MaterialTheme.typography.bodySmall)
-            Text(access.status, style = MaterialTheme.typography.labelMedium)
-            OutlinedButton(onClick = onAccess, enabled = access.ready) {
-                Text(if (access.connected) "Disconnect logs" else "Choose Gradle daemon folder")
+            Text(
+                "Live monitoring detects build processes automatically on the selected host.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+            val counts = live.processes.groupingBy { it.buildSystem }.eachCount()
+            for (system in BuildSystem.DISPLAY_ORDER) {
+                if (system == BuildSystem.UNKNOWN) continue
+                androidx.compose.material3.HorizontalDivider()
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        if (system == BuildSystem.AMPER) "Amper (Kotlin Toolchain)" else system.displayName(),
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    Text(
+                        sourceStatus(live, counts[system] ?: 0),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Text(
+                    when (system) {
+                        BuildSystem.GRADLE -> "Gradle daemons, wrappers and workers"
+                        BuildSystem.BAZEL -> "Bazel servers, workers, actions and tests"
+                        BuildSystem.XCODE -> "Xcode builds, build services and compiler processes"
+                        BuildSystem.AMPER -> "Amper command-line builds"
+                        BuildSystem.UNKNOWN -> continue
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                if (system == BuildSystem.GRADLE && access != null) {
+                    Text(
+                        if (access.connected) "Disconnecting stops new log reads. Saved history stays on this Mac."
+                        else "Optional: choose ~/.gradle/daemon to read logs and save build history locally.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Text(access.status, style = MaterialTheme.typography.labelMedium)
+                    OutlinedButton(onClick = onAccess, enabled = access.ready) {
+                        Text(if (access.connected) "Disconnect logs" else "Choose Gradle daemon folder")
+                    }
+                }
             }
         }
     }
+}
+
+internal fun sourceStatus(live: LiveUiState, count: Int): String = when {
+    live.pollError != null -> "Monitoring unavailable"
+    live.isLoading -> "Checking…"
+    count == 0 -> "No processes detected"
+    count == 1 -> "1 process"
+    else -> "$count processes"
 }

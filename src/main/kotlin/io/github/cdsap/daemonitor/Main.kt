@@ -205,6 +205,7 @@ internal fun DaemonitorContent(
                 },
                 settingsContent = {
                     SettingsScreen(
+                        liveState = liveState,
                         gradleAccess = access.takeIf { store },
                         onGradleAccess = {
                             val action = if (StoreLogs.connected()) StoreLogs.Action.DISCONNECT else StoreLogs.Action.CHOOSE
