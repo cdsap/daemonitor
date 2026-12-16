@@ -76,16 +76,20 @@ def finalize(app, *, store_files=None, keychain=None):
     entitlements = Path(__file__).with_name("app-store-helper.entitlements")
     codesign("--force", "--sign", identity, *keychain_args, "--options", "runtime", "--identifier",
              "io.github.cdsap.daemonitor.cored", "--entitlements", entitlements, helper)
+    # jpackage gives this standalone executable the runtime bundle's app ID.
+    spawn = runtime / "Contents/Home/lib/jspawnhelper"
+    if spawn.is_file():
+        codesign("--force", "--sign", identity, *keychain_args, "--options", "runtime",
+                 "--entitlements", entitlements, spawn)
     # jpackage generates a vendor-prefixed runtime ID. Reseal the nested bundle
     # with the Store profile's ID before signing the enclosing app.
     with tempfile.TemporaryDirectory() as directory:
         runtime_info.write_bytes(plistlib.dumps(info))
-        runtime_plist = Path(directory) / "runtime.entitlements"
-        runtime_plist.write_bytes(plistlib.dumps(runtime_entitlements))
+        # libjli is a library loaded by the host, not an independent process.
         codesign("--force", "--sign", identity, *keychain_args, "--options", "runtime",
-                 "--force-library-entitlements", "--identifier", RUNTIME_ID, "--entitlements", runtime_plist, runtime)
-        if inspect(runtime, expected_id=RUNTIME_ID) != (team, identity, runtime_entitlements):
-            raise RuntimeError("Runtime signature or entitlements changed unexpectedly")
+                 "--identifier", RUNTIME_ID, runtime)
+        if inspect(runtime, expected_id=RUNTIME_ID) != (team, identity, {}):
+            raise RuntimeError("Runtime must be signed without library entitlements")
         host_plist = Path(directory) / "host.entitlements"
         host_plist.write_bytes(plistlib.dumps(host_entitlements))
         codesign("--force", "--sign", identity, *keychain_args,
@@ -97,6 +101,15 @@ def finalize(app, *, store_files=None, keychain=None):
     if (child_team != team or final_team != team or child_identity != identity
             or final_identity != identity or child_entitlements != HELPER_ENTITLEMENTS):
         raise RuntimeError("Nested helper signature, team, or inheritance entitlements do not match")
+    # Normalize only the public payload, leaving signing inputs private.
+    for path in (app, *app.rglob("*")):
+        if not path.is_symlink():
+            mode = path.stat().st_mode
+            path.chmod(0o755 if path.is_dir() or mode & 0o100 else 0o644)
+    if sys.platform == "darwin":
+        # Only the staged payload. Do not follow symlinks or modify downloaded originals.
+        subprocess.run(["/usr/bin/xattr", "-drs", "com.apple.quarantine", app],
+                       check=True, capture_output=True)
     codesign("--verify", "--deep", "--strict", app)
 
 

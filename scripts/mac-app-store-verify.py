@@ -4,6 +4,7 @@ import pathlib
 import plistlib
 import re
 import shutil
+import stat
 import subprocess
 import sys
 import tempfile
@@ -68,6 +69,9 @@ def verify_bundle(app, directory, team, version, build):
     require(info.get("CFBundleIdentifier") == BUNDLE_ID, "Bundle ID mismatch")
     require(info.get("CFBundleShortVersionString") == version, "Marketing version mismatch")
     require(info.get("CFBundleVersion") == build, "Build version mismatch")
+    require(info.get("LSMinimumSystemVersion") == "12.0", "Expected Store deployment target 12.0")
+    require(b"com.apple.quarantine" not in command("xattr", "-rs", str(app)),
+            "Quarantine attribute found in installer payload")
     command("codesign", "--verify", "--deep", "--strict", str(app))
     runtime = app / "Contents/runtime"
     runtime_info = plistlib.loads((runtime / "Contents/Info.plist").read_bytes())
@@ -78,8 +82,11 @@ def verify_bundle(app, directory, team, version, build):
         check_profile(profile, team, bundle_id)
         with open(directory / f"{name}.entitlements", "rb") as source:
             expected = plistlib.load(source)
-        actual = plistlib.loads(command("codesign", "-d", "--entitlements", ":-", str(bundle)))
-        check_entitlements(actual, expected)
+        data = command("codesign", "-d", "--entitlements", ":-", str(bundle))
+        if name == "runtime":
+            require(not data or not plistlib.loads(data), "Runtime library has entitlements")
+        else:
+            check_entitlements(plistlib.loads(data), expected)
     # Verify each Mach-O, including dylibs and the Go helper, under Apple's trust anchor.
     helper = app / "Contents/MacOS/daemonitor-cored"
     require(list(app.rglob("daemonitor-cored")) == [helper] and helper.is_file()
@@ -98,10 +105,21 @@ def verify_bundle(app, directory, team, version, build):
             entitlements = plistlib.loads(command("codesign", "-d", "--entitlements", ":-", str(path)))
             require(entitlements.get(SANDBOX) is True, "Nested executable missing sandbox")
             require(not entitlements.get("get-task-allow"), "Debug entitlement rejected")
+            if path != app / "Contents/MacOS" / info.get("CFBundleExecutable", "Daemonitor"):
+                require(APP_KEY not in entitlements, f"Unprofiled executable has an application identifier: {path}")
             if path == helper:
                 check_entitlements(entitlements, {SANDBOX: True, "com.apple.security.inherit": True})
                 helper_verified = True
     require(helper_verified, "Expected a signed Mach-O cored executable")
+
+
+def verify_permissions(bom):
+    for entry in command("lsbom", str(bom)).decode().splitlines():
+        name, raw_mode, *_ = entry.split("\t")
+        mode = int(raw_mode, 8)
+        if stat.S_ISREG(mode) or stat.S_ISDIR(mode):
+            required = 0o005 if stat.S_ISDIR(mode) or mode & 0o100 else 0o004
+            require(mode & required == required, f"Installer payload inaccessible to ordinary users: {name}")
 
 
 def verify_pkg(pkg, directory, team, version, build):
@@ -118,6 +136,10 @@ def verify_pkg(pkg, directory, team, version, build):
     with tempfile.TemporaryDirectory(dir=directory) as temporary:
         payload = pathlib.Path(temporary) / "expanded"
         command("pkgutil", "--expand-full", str(pkg), str(payload))
+        manifests = list(payload.glob("*.pkg/Bom"))
+        require(manifests, "Missing installer bill of materials")
+        for manifest in manifests:
+            verify_permissions(manifest)
         apps = list(payload.rglob("Daemonitor.app"))
         require(len(apps) == 1, "Expected exactly one installer app payload")
         verify_bundle(apps[0], directory, team, version, build)

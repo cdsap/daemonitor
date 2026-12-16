@@ -295,6 +295,7 @@ compose.desktop {
                 bundleID = "io.github.cdsap.daemonitor"
                 if (isAppStoreDistribution) {
                     appStore = true
+                    minimumSystemVersion = "12.0"
                     appCategory = "public.app-category.developer-tools"
                     val storeFiles = providers.environmentVariable("DAEMONITOR_STORE_FILES").orNull
                     entitlementsFile.set(
