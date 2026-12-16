@@ -92,7 +92,7 @@ class AppContainer(
         currentProcessesProvider: () -> List<GradleProcess> = { liveProcessSource.currentProcesses() },
     ): DaemonitorMcpServer {
         val policy = CapabilityPolicy(distributionChannel)
-        policy.requireAllowed(policy.mcp)
+        policy.requireAllowed(policy.localMcpHttp)
         val builds: BuildRepository = database
         val samples: ProcessSampleQuery = database
         return DaemonitorMcpServer(

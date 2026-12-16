@@ -4,6 +4,8 @@ package io.github.cdsap.daemonitor
 
 import io.github.cdsap.daemonitor.distribution.CapabilityPolicy
 import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -33,6 +35,7 @@ import io.github.cdsap.daemonitor.ui.live.HostSelector
 import io.github.cdsap.daemonitor.ui.live.LiveMonitorScreen
 import io.github.cdsap.daemonitor.ui.live.ProcessVisualScreen
 import io.github.cdsap.daemonitor.ui.settings.SettingsScreen
+import io.github.cdsap.daemonitor.ui.settings.GradleAccess
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -125,13 +128,14 @@ private fun launchDesktop(
             container = openedContainer
             service = createdService
         }
-        DaemonitorContent(service = service)
+        DaemonitorContent(service = service, minimize = { windowState.isMinimized = true })
     }
 }
 
 @Composable
 internal fun DaemonitorContent(
     service: WatcherService?,
+    minimize: () -> Unit = {},
 ) {
     if (service == null) {
         WatcherTheme {
@@ -145,6 +149,14 @@ internal fun DaemonitorContent(
     // Start the polling service exactly once, tied to this composition's lifecycle.
     LaunchedEffect(service) { service.start(this) }
 
+    val store = service.capabilities.channel == io.github.cdsap.daemonitor.distribution.DistributionChannel.APP_STORE
+    var access by remember(service) { mutableStateOf(GradleAccess("Checking Gradle logs…", false, false)) }
+    LaunchedEffect(service) {
+        if (store) {
+            val status = withContext(Dispatchers.IO) { StoreLogs.update(StoreLogs.Action.RESTORE) }
+            access = GradleAccess(status, StoreLogs.connected())
+        }
+    }
     val settingsState by service.settingsViewModel.state.collectAsState()
     WatcherTheme(appearance = settingsState.appearance) {
         Surface(modifier = Modifier.fillMaxSize()) {
@@ -156,10 +168,7 @@ internal fun DaemonitorContent(
                     Column(Modifier.fillMaxSize()) {
                         val hosts by service.hostDirectory.state.collectAsState()
                         if (service.capabilities.ssh) HostSelector(hosts, onSelect = service::selectHost)
-                        if (!service.capabilities.jvmDiagnostics) androidx.compose.material3.Text(
-                            CapabilityPolicy.UNAVAILABLE_REASON +
-                                ": JVM attach, external tools, commands, SSH, MCP and background relaunch are disabled. CPU and RSS remain available when permitted by macOS.",
-                        )
+                        if (store) TextButton(onClick = minimize) { Text("Monitor while minimized") }
                         LiveMonitorScreen(
                             state = liveState,
                             onSelect = service::select,
@@ -196,6 +205,11 @@ internal fun DaemonitorContent(
                 },
                 settingsContent = {
                     SettingsScreen(
+                        gradleAccess = access.takeIf { store },
+                        onGradleAccess = {
+                            val action = if (StoreLogs.connected()) StoreLogs.Action.DISCONNECT else StoreLogs.Action.CHOOSE
+                            access = GradleAccess(StoreLogs.update(action), StoreLogs.connected())
+                        },
                         state = settingsState,
                         onRetentionDays = service.settingsViewModel::setRetentionDays,
                         onAppearance = service.settingsViewModel::setAppearance,

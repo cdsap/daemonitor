@@ -235,8 +235,13 @@ func applyBazelRollups(out, hidden []model.Process, nodes map[int32]processNode)
 			}
 		}
 	}
-	for _, p := range out {
-		add(p)
+	for i := range out {
+		p := &out[i]
+		if root := roots[p.OwnerPID]; root != nil && p.ProjectPath == nil &&
+			p.OwnerStartTimeMs > 0 && root.StartTimeMs == p.OwnerStartTimeMs {
+			p.ProjectPath = root.ProjectPath
+		}
+		add(*p)
 	}
 	for _, p := range hidden {
 		add(p)

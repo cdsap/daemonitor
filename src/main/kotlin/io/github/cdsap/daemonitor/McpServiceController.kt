@@ -19,7 +19,7 @@ class McpServiceController(
 
     fun start(port: Int, token: String): Result<String> {
         val policy = CapabilityPolicy.current
-        if (!policy.mcp) return Result.failure(IllegalStateException(CapabilityPolicy.UNAVAILABLE_REASON))
+        if (!policy.localMcpHttp) return Result.failure(IllegalStateException(CapabilityPolicy.UNAVAILABLE_REASON))
         val existing = server
         if (existing != null) return Result.success(existing.endpoint)
         return runCatching {

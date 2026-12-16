@@ -14,6 +14,9 @@ sealed interface MonitoringMode {
     /** Persist samples and aggregate builds from daemon logs locally. */
     data object Local : MonitoringMode
 
+    /** Host owns user-granted Gradle logs. The helper already persisted the samples. */
+    data object HostGradleLogs : MonitoringMode
+
     /** Persist samples locally and import completed builds from the external core. */
     data class RemoteBuilds(val source: BuildSource) : MonitoringMode
 
@@ -54,6 +57,21 @@ internal fun MonitoringMode.buildProcessingMode(
      */
     retainedBuilds: () -> List<Build> = { emptyList() },
 ): BuildProcessingMode = when (this) {
+    MonitoringMode.HostGradleLogs -> {
+        val local = MonitoringMode.Local.buildProcessingMode(builds, aggregator, retentionPolicy, retentionDays, clock)
+        val shared = CoreOwnedBuildProcessingMode(retainedBuilds)
+        object : BuildProcessingMode by local {
+            override val persistsSamples = false
+            override fun process(
+                logs: List<DaemonLog>,
+                activeDaemonPids: Set<Long>,
+                readNewLines: (DaemonLog) -> List<ParsedDaemonLogLine>,
+            ): Boolean {
+                val changed = local.process(logs, activeDaemonPids, readNewLines)
+                return shared.process(logs, activeDaemonPids, readNewLines) || changed
+            }
+        }
+    }
     MonitoringMode.Local -> LocalBuildProcessingMode(
         buildSaver = RetentionAwareBuildSaver(
             builds = builds,

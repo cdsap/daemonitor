@@ -1,5 +1,7 @@
 # Mac App Store Distribution
 
+TestFlight build 4 evidence: [Phase 1 monitoring comparison](store-phase1-monitoring.md).
+
 Issue: cdsap/daemonitor#108
 
 Signed packaging and TestFlight procedure: [Store release workflow (#887)](mac-app-store-release.md).

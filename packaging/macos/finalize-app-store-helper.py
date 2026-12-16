@@ -7,6 +7,7 @@ import plistlib
 import subprocess
 import sys
 import tempfile
+import zipfile
 
 
 CODESIGN = "/usr/bin/codesign"
@@ -40,6 +41,39 @@ def inspect(path, *, expected_id=None):
     return team, authority, entitlements
 
 
+def stage_libraries(contents, identity, keychain_args):
+    # The Store image is arm64. Load JNI code from signed bundle paths at launch.
+    jars = contents / "app"
+    frameworks = contents / "Frameworks"
+    frameworks.mkdir(exist_ok=True)
+    for pattern, member in (
+        ("sqlite-jdbc-*.jar", "org/sqlite/native/Mac/aarch64/libsqlitejdbc.dylib"),
+        ("jna-[0-9]*.jar", "com/sun/jna/darwin-aarch64/libjnidispatch.jnilib"),
+    ):
+        archive, = jars.glob(pattern)
+        library = frameworks / Path(member).name
+        with zipfile.ZipFile(archive) as source:
+            library.write_bytes(source.read(member))
+        library.chmod(0o755)
+        codesign("--force", "--sign", identity, *keychain_args, "--options", "runtime", library)
+    bridge = frameworks / "libDaemonitorLogs.dylib"
+    include = Path(os.environ["JAVA_HOME"]) / "include"
+    subprocess.run(["/usr/bin/clang", "-fobjc-arc", "-framework", "AppKit", "-dynamiclib",
+                    "-arch", "arm64", "-mmacosx-version-min=12.0", "-I", include, "-I", include / "darwin",
+                    "-Wl,-install_name,@rpath/libDaemonitorLogs.dylib",
+                    Path(__file__).with_name("GradleLogAccess.m"), "-o", bridge], check=True)
+    codesign("--force", "--sign", identity, *keychain_args, "--options", "runtime", bridge)
+    config = jars / "Daemonitor.cfg"
+    marker = "[JavaOptions]\n"
+    text = config.read_text()
+    if text.count(marker) != 1:
+        raise RuntimeError("Expected one jpackage JavaOptions section")
+    options = ("java-options=-Dorg.sqlite.lib.path=$APPDIR/../Frameworks\n"
+               "java-options=-Djna.boot.library.path=$APPDIR/../Frameworks\n"
+               "java-options=-Djna.nounpack=true\n")
+    config.write_text(text.replace(marker, marker + options))
+
+
 def finalize(app, *, store_files=None, keychain=None):
     app = Path(app).resolve(strict=True)
     contents = app / "Contents"
@@ -70,6 +104,8 @@ def finalize(app, *, store_files=None, keychain=None):
     info = plistlib.loads(runtime_info.read_bytes())
     info["CFBundleIdentifier"] = RUNTIME_ID
     keychain_args = ("--keychain", keychain) if keychain else ()
+    if (contents / "app/Daemonitor.cfg").is_file():
+        stage_libraries(contents, identity, keychain_args)
     helper.parent.mkdir(exist_ok=True)
     source.replace(helper)
     helper.chmod(helper.stat().st_mode | 0o111)

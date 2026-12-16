@@ -45,12 +45,13 @@ data class DesktopLaunchOptions(
 
     fun openContainer(resolved: GoCoreResolveResult): AppContainer {
         val wiring = resolved.wiring
+        val store = BuildInfo.current.distribution == DistributionChannel.APP_STORE
         return AppContainer(
             databasePath = resolveDatabasePath(),
             processSource = wiring.processSource,
-            logSource = wiring.logSource,
+            logSource = if (store) StoreLogs else wiring.logSource,
             daemonBuildSource = wiring.daemonBuildSource,
-            mode = wiring.mode,
+            mode = if (store) io.github.cdsap.daemonitor.application.MonitoringMode.HostGradleLogs else wiring.mode,
         )
     }
 

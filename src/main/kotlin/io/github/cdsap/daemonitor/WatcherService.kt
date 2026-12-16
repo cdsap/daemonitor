@@ -91,8 +91,8 @@ class WatcherService(
         initial = SettingsUiState(
             retentionDays = initialSettings.retentionDays,
             appearance = initialSettings.appearance,
-            mcpEnabled = initialSettings.mcpEnabled && capabilities.mcp,
-            mcpAvailable = capabilities.mcp,
+            mcpEnabled = initialSettings.mcpEnabled && capabilities.localMcpHttp,
+            mcpAvailable = capabilities.localMcpHttp,
             mcpPort = initialSettings.mcpPort,
             mcpToken = initialSettings.mcpToken,
         ),
