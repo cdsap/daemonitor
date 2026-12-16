@@ -54,6 +54,8 @@ import androidx.compose.material3.FilterChipDefaults
 import io.github.cdsap.daemonitor.ui.common.Space
 import androidx.compose.ui.platform.LocalClipboardManager
 
+data class GradleAccess(val status: String, val connected: Boolean, val ready: Boolean = true)
+
 @Composable
 fun SettingsScreen(
     state: SettingsUiState,
@@ -64,6 +66,8 @@ fun SettingsScreen(
     onOpenUpdate: (io.github.cdsap.daemonitor.update.UpdateCandidate) -> Unit = {},
     onRestartAndUpdate: () -> Unit = {},
     onOpenManualDownload: () -> Unit = {},
+    gradleAccess: GradleAccess? = null,
+    onGradleAccess: () -> Unit = {},
 ) {
     val clipboard = LocalClipboardManager.current
     var copiedValue by remember { mutableStateOf<String?>(null) }
@@ -237,6 +241,10 @@ fun SettingsScreen(
             }
         }
         Spacer(Modifier.height(Space.md))
+        if (gradleAccess != null) {
+            DataSources(gradleAccess, onGradleAccess)
+            Spacer(Modifier.height(Space.md))
+        }
         SectionCard(
             "MCP",
             modifier = Modifier.fillMaxWidth().height(230.dp).padding(horizontal = Space.lg),
@@ -366,3 +374,22 @@ private val UpdateUiState.message: String
             "This Mac App Store build is updated by Apple. The GitHub Releases updater is disabled."
         is UpdateUiState.Failed -> message
     }
+
+@Composable
+private fun DataSources(access: GradleAccess, onAccess: () -> Unit) {
+    androidx.compose.material3.OutlinedCard(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = Space.lg),
+        shape = RoundedCornerShape(Radius.md),
+    ) {
+        Column(Modifier.fillMaxWidth().padding(Space.md), verticalArrangement = Arrangement.spacedBy(Space.sm)) {
+            Text("Data Sources", style = MaterialTheme.typography.titleMedium)
+            Text("Gradle", style = MaterialTheme.typography.titleSmall)
+            Text("Live monitoring works without folder access. Choose ~/.gradle/daemon to read logs and save build history locally.",
+                style = MaterialTheme.typography.bodySmall)
+            Text(access.status, style = MaterialTheme.typography.labelMedium)
+            OutlinedButton(onClick = onAccess, enabled = access.ready) {
+                Text(if (access.connected) "Disconnect logs" else "Choose Gradle daemon folder")
+            }
+        }
+    }
+}

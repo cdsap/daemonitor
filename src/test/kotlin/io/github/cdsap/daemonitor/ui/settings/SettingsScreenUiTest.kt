@@ -23,6 +23,27 @@ import kotlin.test.assertEquals
 
 @OptIn(ExperimentalTestApi::class)
 class SettingsScreenUiTest {
+    @Test
+    fun `Gradle folder access is optional and changes only after a click`() = runComposeUiTest {
+        var clicks = 0
+        setContent {
+            var connected by remember { mutableStateOf(false) }
+            WatcherTheme {
+                SettingsScreen(
+                    SettingsUiState(retentionDays = 15), onRetentionDays = {},
+                    gradleAccess = GradleAccess("Optional", connected),
+                    onGradleAccess = { clicks++; connected = !connected },
+                )
+            }
+        }
+        onNodeWithText("Data Sources").performScrollTo()
+        assertEquals(0, clicks)
+        onNodeWithText("Choose Gradle daemon folder").performScrollTo().performClick()
+        onNodeWithText("Disconnect logs").performScrollTo().performClick()
+        onNodeWithText("Choose Gradle daemon folder").assertExists()
+        assertEquals(2, clicks)
+    }
+
 
     @Test
     fun `clicking a retention preset fires the callback with that value`() = runComposeUiTest {

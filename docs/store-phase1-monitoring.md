@@ -84,3 +84,9 @@ and an automated history test with a temporary database. During a Bazel genrule 
 updated DIRECT collector attributed three of three observed actions, compared with
 zero of three on TestFlight build 4. Build 4's helper also continued persisting samples
 after minimization. These checks do not establish build 5 TestFlight behavior.
+
+### After build 5
+
+The optional Gradle picker moved to **Settings → Data Sources**. Live monitoring
+starts without a prompt. Previously saved access is restored even when Settings
+is never opened. Use **Disconnect logs** to stop future reads.
