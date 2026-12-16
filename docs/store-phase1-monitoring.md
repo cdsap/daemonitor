@@ -90,3 +90,9 @@ after minimization. These checks do not establish build 5 TestFlight behavior.
 The optional Gradle picker moved to **Settings → Data Sources**. Live monitoring
 starts without a prompt. Previously saved access is restored even when Settings
 is never opened. Use **Disconnect logs** to stop future reads.
+
+Data Sources shows live process counts for Gradle, Bazel, Xcode and Amper (Kotlin
+Toolchain) on the selected host. A zero count means no matching processes appeared
+in the current snapshot. An unavailable monitor has a separate state. Counts use
+the collector's build system classification, so an unclassified Kotlin daemon does
+not count as an Amper build. Only the Store Gradle log reader needs a folder grant.

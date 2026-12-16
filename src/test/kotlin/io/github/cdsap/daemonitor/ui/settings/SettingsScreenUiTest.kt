@@ -18,11 +18,39 @@ import io.github.cdsap.daemonitor.update.UpdateCandidate
 import io.github.cdsap.daemonitor.ui.common.WatcherTheme
 import io.github.cdsap.daemonitor.ui.common.WatcherDarkColors
 import io.github.cdsap.daemonitor.ui.common.WatcherLightColors
+import io.github.cdsap.daemonitor.domain.model.GradleProcess
+import io.github.cdsap.daemonitor.domain.model.ProcessType
+import io.github.cdsap.daemonitor.ui.live.LiveUiState
+import io.github.cdsap.daemonitor.ui.live.PollError
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
 @OptIn(ExperimentalTestApi::class)
 class SettingsScreenUiTest {
+    @Test
+    fun `all supported systems show live counts without a folder prompt on direct`() = runComposeUiTest {
+        val process = GradleProcess(
+            pid = 1, parentPid = 0, type = ProcessType.BAZEL_ACTION, commandLine = "",
+            workingDirectory = null, projectPath = null, cpuPercent = null, rssMemoryMb = 1,
+            maxHeapMb = null, minHeapMb = null, gc = null, startTimeMs = 1, status = "RUNNING",
+        )
+        val live = LiveUiState(isLoading = false, processes = listOf(process, process.copy(pid = 2)))
+        setContent {
+            WatcherTheme {
+                SettingsScreen(SettingsUiState(retentionDays = 15), onRetentionDays = {}, liveState = live)
+            }
+        }
+        for (name in listOf("Gradle", "Bazel", "Xcode", "Amper (Kotlin Toolchain)")) {
+            onNodeWithText(name).performScrollTo().assertExists()
+        }
+        onNodeWithText("2 processes").assertExists()
+        onNodeWithText("Choose Gradle daemon folder").assertDoesNotExist()
+        assertEquals("Monitoring unavailable", sourceStatus(live.copy(pollError = PollError(1, "io")), 2))
+        assertEquals("Checking…", sourceStatus(LiveUiState(), 0))
+        assertEquals("No processes detected", sourceStatus(live, 0))
+        assertEquals("1 process", sourceStatus(live, 1))
+    }
+
     @Test
     fun `Gradle folder access is optional and changes only after a click`() = runComposeUiTest {
         var clicks = 0
