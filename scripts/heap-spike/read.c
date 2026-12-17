@@ -10,7 +10,14 @@ int main(int argc, char **argv) {
     int fd = open(argv[1], O_RDONLY | O_NOFOLLOW | O_NONBLOCK);
     if (fd < 0) { int reason = errno; perror("open"); return reason == EPERM ? 1 : 2; }
     uint64_t used;
-    if (!read_heap(fd, &used)) return 2;
+    Counters c = {0};
+    if (!read_heap(fd, &used, &c)) return 2;
+    if (getenv("PROBE_METRICS")) {
+        printf("%llu %u", (unsigned long long)used, c.mask);
+        for (int k=0; k<8; k++) printf(" %llu", (unsigned long long)c.values[k]);
+        puts("");
+        return 0;
+    }
     printf("%llu\n", (unsigned long long)used);
     return 0;
 }

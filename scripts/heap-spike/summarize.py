@@ -25,3 +25,21 @@ for (jdk, disabled), rows in runs.items():
           accuracy(pairs), accuracy([r for r in pairs if r["tick"] < 20]),
           accuracy([r for r in pairs if r["tick"] >= 20]),
           round(max(errors), 2) if errors else "-", f"{sum(probes)}/{len(probes)}")
+    metrics = [r for r in rows if r.get("native")]
+    if not metrics:
+        continue
+    meta_errors, pause_errors, total_errors = [], [], []
+    pauses_exact = totals_exact = 0
+    for r in metrics:
+        meta, count, ms, pause_count, pause_ms = r["mx"]
+        used, pauses, elapsed, *concurrent = r["native"]
+        other, other_ms = concurrent or (0, 0)
+        meta_errors.append(abs(meta - used))
+        pause_errors.append(abs(elapsed - pause_ms))
+        total_errors.append(abs(elapsed + other_ms - ms))
+        pauses_exact += pauses == pause_count
+        totals_exact += pauses + other == count
+    print("  paired", len(metrics), "with collector 2", sum(len(r["native"]) == 5 for r in metrics),
+          "max metaspace error (bytes)", max(meta_errors),
+          "exact pause/total counts", pauses_exact, totals_exact,
+          "max pause/total error (ms)", round(max(pause_errors), 3), round(max(total_errors), 3))

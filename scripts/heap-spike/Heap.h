@@ -12,12 +12,25 @@ static uint32_t word(const uint8_t *p) {
     return v;
 }
 
-static bool used_heap(const uint8_t *b, size_t n, uint64_t *result) {
+typedef struct {
+    uint64_t values[8];
+    unsigned mask;
+} Counters;
+
+static bool used_heap(const uint8_t *b, size_t n, uint64_t *result, Counters *extra) {
     static const char *keys[] = {
         "sun.gc.generation.0.space.0.used", "sun.gc.generation.0.space.1.used",
         "sun.gc.generation.0.space.2.used", "sun.gc.generation.1.space.0.used"
     };
     if (n < 32 || n > 1048576 || memcmp(b, "\xca\xfe\xc0\xc0\x01\x02\x00\x01", 8)) return false;
+    static const char *metrics[] = {
+        "sun.gc.metaspace.used", "sun.gc.collector.0.invocations",
+        "sun.gc.collector.1.invocations", "sun.gc.collector.0.time",
+        "sun.gc.collector.1.time", "sun.os.hrt.frequency",
+        "sun.gc.collector.2.invocations", "sun.gc.collector.2.time"
+    };
+    static const unsigned units[] = {2, 4, 4, 3, 3, 6, 4, 3};
+    if (extra) extra->mask = 0;
     uint32_t end = word(b+8), pos = word(b+24), count = word(b+28);
     if (word(b+12) || pos < 32 || pos > end || end > n || count > (end-pos)/20) return false;
     uint64_t sum = 0;
@@ -43,6 +56,16 @@ static bool used_heap(const uint8_t *b, size_t n, uint64_t *result) {
             sum += bytes;
             seen |= 1u << k;
         }
+        if (extra) {
+            for (unsigned k = 0; k < 8; k++) {
+                if (strcmp(name, metrics[k])) continue;
+                if (extra->mask & (1u << k) || vec || p[12] != 'J' ||
+                    p[14] != units[k] || len-val < 8) return false;
+                memcpy(&extra->values[k], p+val, 8);
+                if (extra->values[k] > INT64_MAX) return false;
+                extra->mask |= 1u << k;
+            }
+        }
         pos += len;
     }
     if (!g1 || seen != 15 || pos != end) return false;
@@ -50,7 +73,7 @@ static bool used_heap(const uint8_t *b, size_t n, uint64_t *result) {
     return true;
 }
 
-static bool read_heap(int fd, uint64_t *result) {
+static bool read_heap(int fd, uint64_t *result, Counters *extra) {
     struct stat st;
     if (fstat(fd, &st) || !S_ISREG(st.st_mode) || st.st_uid != getuid() ||
         st.st_size < 32 || st.st_size > 1048576) return false;
@@ -58,7 +81,7 @@ static bool read_heap(int fd, uint64_t *result) {
     uint8_t *b = malloc(n), header[32];
     if (!b) return false;
     bool ok = pread(fd, b, n, 0) == st.st_size && pread(fd, header, 32, 0) == 32 &&
-        !memcmp(header, b, 32) && used_heap(b, n, result);
+        !memcmp(header, b, 32) && used_heap(b, n, result, extra);
     free(b);
     return ok;
 }

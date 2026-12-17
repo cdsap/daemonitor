@@ -18,6 +18,10 @@ tasks.register('heapProbe') {
     def base = project.projectDir
     doLast {
         def bean = java.lang.management.ManagementFactory.getMemoryMXBean()
+        def meta = java.lang.management.ManagementFactory.memoryPoolMXBeans.find { it.name == 'Metaspace' }
+        def gc = java.lang.management.ManagementFactory.garbageCollectorMXBeans
+        def pauses = gc.findAll { it.name in ['G1 Young Generation', 'G1 Old Generation'] }
+        assert pauses.size() == 2
         def pid = ProcessHandle.current().pid()
         def retained = []
         for (int n=0; n<40; n++) {
@@ -29,7 +33,7 @@ tasks.register('heapProbe') {
             Thread.sleep(n < 20 ? 350 : 30)
             def used = bean.heapMemoryUsage.used
             def tmp = new File(base, "tmp")
-            tmp.text = "$pid $used"
+            tmp.text = "$pid $used ${meta.usage.used} ${gc.sum { it.collectionCount }} ${gc.sum { it.collectionTime }} ${pauses.sum { it.collectionCount }} ${pauses.sum { it.collectionTime }}"
             assert tmp.renameTo(new File(base, "tick$n"))
             def ack = new File(base, "ack$n")
             for(int spin=0; !ack.exists() && spin<1000; spin++) Thread.sleep(10)
@@ -75,20 +79,24 @@ def run(gradle, jdk, folder, control, sandbox, disabled=False):
                 if proc.poll() is not None or time.monotonic() > deadline:
                     raise RuntimeError(f"Gradle failed before tick {n}")
                 time.sleep(.005)
-            pid, ref = map(int, tick.read_text().split())
+            pid, ref, meta, count, millis, pause_count, pause_ms = map(int, tick.read_text().split())
             target = host / str(pid)
             exists = target.exists()
-            used = None
+            used = counters = None
             denied = None
             if exists:
-                result = sp.run([control, target], capture_output=True, timeout=5)
+                result = sp.run([control, target], env=dict(os.environ, PROBE_METRICS="1"), capture_output=True, timeout=5)
                 if result.returncode == 0:
-                    used = int(result.stdout)
+                    used, mask, *values = map(int, result.stdout.split())
+                    if mask in (63, 255) and values[5]:
+                        counters = [values[0], sum(values[1:3]), 1000 * sum(values[3:5]) / values[5]]
+                        if mask == 255:
+                            counters.extend([values[6], 1000 * values[7] / values[5]])
                 if n in (0, 20):
                     denied = sp.run([sandbox, target], capture_output=True, timeout=5).returncode == 1
             (folder / f"ack{n}").touch()
             print(json.dumps(dict(jdk=jdk.name, disabled=disabled, tick=n, exists=exists,
-                                  ref=ref, used=used, denied=denied,
+                                  mx=[meta, count, millis, pause_count, pause_ms], native=counters, ref=ref, used=used, denied=denied,
                                   accurate=abs(used-ref) <= max(2*MIB, .05*ref) if used is not None else None)), flush=True)
         if proc.wait(timeout=60):
             raise RuntimeError("Gradle fixture failed")
