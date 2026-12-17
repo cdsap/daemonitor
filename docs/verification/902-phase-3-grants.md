@@ -12,4 +12,6 @@ The first reader creates a read-only security-scoped bookmark in sandbox tempora
 
 This tests short-lived process restarts only. Temporary storage does not establish persistence across a reboot, application update, or folder recreation. For production, store the bookmark in application support, stop access on disconnect, and offer reconnection for stale or revoked grants. Validate again with a signed installed app and real workloads.
 
-On December 17, 2026 the initial picker timed out after 240 seconds before selection. Cleanup completed. The multi-JDK restore test remains pending.
+## December 17, 2026 result
+
+The initial picker timed out before selection. On retry one selection granted access. Eight fresh reader processes restored the bookmark without prompting, including six reads from two JVM files created after consent. Heap bytes matched the in-process reference exactly on all nine samples (three each on Temurin 21.0.12, 17.0.20 and 25.0.4 in that order). After deletion a new reader returned exit 6 as expected. The harness exited successfully.
