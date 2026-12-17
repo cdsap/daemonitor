@@ -1,4 +1,4 @@
-// HotSpot v2 little-endian G1 only. Consume a bounded snapshot, never mmap a live file.
+// HotSpot v2 little-endian G1 and Parallel GC. Consume a bounded snapshot, never mmap a live file.
 #include <stdint.h>
 #include <stdbool.h>
 #include <string.h>
@@ -15,6 +15,7 @@ static uint32_t word(const uint8_t *p) {
 typedef struct {
     uint64_t values[8];
     unsigned mask;
+    bool parallel;
 } Counters;
 
 static bool used_heap(const uint8_t *b, size_t n, uint64_t *result, Counters *extra) {
@@ -35,7 +36,12 @@ static bool used_heap(const uint8_t *b, size_t n, uint64_t *result, Counters *ex
     if (word(b+12) || pos < 32 || pos > end || end > n || count > (end-pos)/20) return false;
     uint64_t sum = 0;
     unsigned seen = 0;
-    bool g1 = false;
+    unsigned collectors = 0, parallel = 0;
+    static const char *collectorKeys[] = {"sun.gc.collector.0.name", "sun.gc.collector.1.name",
+                                          "sun.gc.collector.2.name"};
+    static const char *collectorNames[] = {"G1 young collection pauses", "G1 full collection pauses",
+                                           "G1 concurrent cycle pauses"};
+    static const char *parallelNames[] = {"Parallel young collection pauses", "Parallel full collection pauses"};
     for (uint32_t i = 0; i < count; i++) {
         if (end-pos < 20) return false;
         const uint8_t *p = b+pos;
@@ -43,9 +49,14 @@ static bool used_heap(const uint8_t *b, size_t n, uint64_t *result, Counters *ex
         if (len > end-pos || key < 20 || key >= val || val >= len || vec > len-val ||
             !memchr(p+key, 0, val-key)) return false;
         const char *name = (const char *)(p+key);
-        if (!strcmp(name, "sun.gc.collector.0.name")) {
-            if (g1 || p[12] != 'B' || vec < 3 || memcmp(p+val, "G1 ", 3)) return false;
-            g1 = true;
+        for (unsigned k = 0; k < 3; k++) {
+            if (strcmp(name, collectorKeys[k])) continue;
+            unsigned bit = 1u << k;
+            if (((collectors | parallel) & bit) || p[12] != 'B' || !memchr(p+val, 0, vec)) return false;
+            const char *label = (const char *)(p+val);
+            if (!strcmp(label, collectorNames[k])) collectors |= bit;
+            else if (k < 2 && !strcmp(label, parallelNames[k])) parallel |= bit;
+            else return false;
         }
         for (unsigned k = 0; k < 4; k++) {
             if (strcmp(name, keys[k])) continue;
@@ -68,7 +79,10 @@ static bool used_heap(const uint8_t *b, size_t n, uint64_t *result, Counters *ex
         }
         pos += len;
     }
-    if (!g1 || seen != 15 || pos != end) return false;
+    if (seen != 15 || pos != end) return false;
+    if (collectors != 7 && !(parallel == 3 && collectors == 0)) return false;
+    if (parallel && extra && (extra->mask & 0xc0)) return false;
+    if (extra) extra->parallel = parallel != 0;
     *result = sum;
     return true;
 }

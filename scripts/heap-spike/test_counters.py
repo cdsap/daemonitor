@@ -13,8 +13,10 @@ def entry(key, kind, units, value):
     return struct.pack("<IIIcBBBI", offset + len(value), 20, vector, kind, 1, units, 2, offset) + key + value
 
 
-def fixture(path, count):
-    records = [entry("sun.gc.collector.0.name", b"B", 5, b"G1 Young\0")]
+def fixture(path, count, labels=None):
+    records = [entry(f"sun.gc.collector.{i}.name", b"B", 5, name + b"\0")
+               for i, name in enumerate(labels or [b"G1 young collection pauses", b"G1 full collection pauses",
+                                         b"G1 concurrent cycle pauses"])]
     def scalar(name, units, number):
         records.append(entry("sun.gc." + name, b"J", units, struct.pack("<Q", number)))
 
@@ -36,3 +38,12 @@ with tempfile.TemporaryDirectory() as tmp:
         output = subprocess.check_output([binary, target], env=dict(os.environ, PROBE_METRICS="1"))
         heap, mask, meta, young, *_ = map(int, output.split())
         assert heap == 4 and mask == (0 if value is None else 2) and young == (value or 0)
+
+    parallel = [b"Parallel young collection pauses", b"Parallel full collection pauses"]
+    fixture(target, 0, parallel)
+    assert subprocess.check_output([binary, target]).strip() == b"4"
+    for names in (parallel[:1], [parallel[0], b"G1 full collection pauses"], [b"Unknown", parallel[1]]):
+        fixture(target, 0, names)
+        assert subprocess.run([binary, target]).returncode == 2
+    target.write_bytes(target.read_bytes()[:24])
+    assert subprocess.run([binary, target]).returncode == 2

@@ -45,10 +45,29 @@ class SettingsScreenUiTest {
         }
         onNodeWithText("2 processes").assertExists()
         onNodeWithText("Choose Gradle daemon folder").assertDoesNotExist()
+        onNodeWithText("Enable JVM monitoring").assertDoesNotExist()
         assertEquals("Monitoring unavailable", sourceStatus(live.copy(pollError = PollError(1, "io")), 2))
         assertEquals("Checking…", sourceStatus(LiveUiState(), 0))
         assertEquals("No processes detected", sourceStatus(live, 0))
         assertEquals("1 process", sourceStatus(live, 1))
+    }
+
+    @Test
+    fun `JVM access can be granted and disconnected independently`() = runComposeUiTest {
+        setContent {
+            var connected by remember { mutableStateOf(false) }
+            WatcherTheme {
+                SettingsScreen(
+                    SettingsUiState(retentionDays = 15), onRetentionDays = {},
+                    jvmAccess = GradleAccess("Optional", connected),
+                    onJvmAccess = { connected = !connected },
+                )
+            }
+        }
+        onNodeWithText("Enable JVM monitoring").performScrollTo().performClick()
+        onNodeWithText("Disconnect JVM monitoring").performScrollTo().performClick()
+        onNodeWithText("Enable JVM monitoring").assertExists()
+        onNodeWithText("Disconnect logs").assertDoesNotExist()
     }
 
     @Test

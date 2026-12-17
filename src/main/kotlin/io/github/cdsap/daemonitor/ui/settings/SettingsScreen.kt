@@ -69,6 +69,8 @@ fun SettingsScreen(
     onRestartAndUpdate: () -> Unit = {},
     onOpenManualDownload: () -> Unit = {},
     liveState: LiveUiState = LiveUiState(),
+    jvmAccess: GradleAccess? = null,
+    onJvmAccess: () -> Unit = {},
     gradleAccess: GradleAccess? = null,
     onGradleAccess: () -> Unit = {},
 ) {
@@ -244,7 +246,7 @@ fun SettingsScreen(
             }
         }
         Spacer(Modifier.height(Space.md))
-        DataSources(liveState, gradleAccess, onGradleAccess)
+        DataSources(liveState, gradleAccess, onGradleAccess, jvmAccess, onJvmAccess)
         Spacer(Modifier.height(Space.md))
         SectionCard(
             "MCP",
@@ -377,7 +379,13 @@ private val UpdateUiState.message: String
     }
 
 @Composable
-private fun DataSources(live: LiveUiState, access: GradleAccess?, onAccess: () -> Unit) {
+private fun DataSources(
+    live: LiveUiState,
+    access: GradleAccess?,
+    onAccess: () -> Unit,
+    jvm: GradleAccess?,
+    onJvmAccess: () -> Unit,
+) {
     androidx.compose.material3.OutlinedCard(
         modifier = Modifier.fillMaxWidth().padding(horizontal = Space.lg),
         shape = RoundedCornerShape(Radius.md),
@@ -388,6 +396,19 @@ private fun DataSources(live: LiveUiState, access: GradleAccess?, onAccess: () -
                 "Live monitoring detects build processes automatically on the selected host.",
                 style = MaterialTheme.typography.bodySmall,
             )
+            if (jvm != null) {
+                androidx.compose.material3.HorizontalDivider()
+                Text("JVM memory and GC", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    "Allow read-only access to hsperfdata_${System.getProperty("user.name")} for GC and metaspace on local G1 and Parallel GC JVMs. Heap estimates are available for G1 only. " +
+                        "These files may contain command-line arguments. Daemonitor keeps the permission until you disconnect.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Text(jvm.status, style = MaterialTheme.typography.labelMedium)
+                OutlinedButton(onClick = onJvmAccess, enabled = jvm.ready) {
+                    Text(if (jvm.connected) "Disconnect JVM monitoring" else "Enable JVM monitoring")
+                }
+            }
             val counts = live.processes.groupingBy { it.buildSystem }.eachCount()
             for (system in BuildSystem.DISPLAY_ORDER) {
                 if (system == BuildSystem.UNKNOWN) continue

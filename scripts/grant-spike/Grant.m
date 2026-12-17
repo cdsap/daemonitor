@@ -1,4 +1,4 @@
-#include "../heap-spike/Heap.h"
+#include "../../packaging/macos/HotSpotCounters.h"
 #import <AppKit/AppKit.h>
 #include <fcntl.h>
 #include <sys/stat.h>

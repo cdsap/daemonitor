@@ -36,6 +36,8 @@ import io.github.cdsap.daemonitor.ui.live.LiveMonitorScreen
 import io.github.cdsap.daemonitor.ui.live.ProcessVisualScreen
 import io.github.cdsap.daemonitor.ui.settings.SettingsScreen
 import io.github.cdsap.daemonitor.ui.settings.GradleAccess
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -150,9 +152,12 @@ internal fun DaemonitorContent(
     LaunchedEffect(service) { service.start(this) }
 
     val store = service.capabilities.channel == io.github.cdsap.daemonitor.distribution.DistributionChannel.APP_STORE
+    val scope = rememberCoroutineScope()
+    var jvm by remember(service) { mutableStateOf(GradleAccess("Checking JVM access…", false, false)) }
     var access by remember(service) { mutableStateOf(GradleAccess("Checking Gradle logs…", false, false)) }
     LaunchedEffect(service) {
         if (store) {
+            jvm = withContext(Dispatchers.IO) { StoreJvm.update(StoreLogs.Action.RESTORE) }
             val status = withContext(Dispatchers.IO) { StoreLogs.update(StoreLogs.Action.RESTORE) }
             access = GradleAccess(status, StoreLogs.connected())
         }
@@ -206,6 +211,12 @@ internal fun DaemonitorContent(
                 settingsContent = {
                     SettingsScreen(
                         liveState = liveState,
+                        jvmAccess = jvm.takeIf { store },
+                        onJvmAccess = {
+                            val action = if (jvm.connected) StoreLogs.Action.DISCONNECT else StoreLogs.Action.CHOOSE
+                            jvm = jvm.copy(ready = false)
+                            scope.launch { jvm = withContext(Dispatchers.IO) { StoreJvm.update(action) } }
+                        },
                         gradleAccess = access.takeIf { store },
                         onGradleAccess = {
                             val action = if (StoreLogs.connected()) StoreLogs.Action.DISCONNECT else StoreLogs.Action.CHOOSE

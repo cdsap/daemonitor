@@ -1,4 +1,4 @@
-#include "Heap.h"
+#include "../../packaging/macos/HotSpotCounters.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>

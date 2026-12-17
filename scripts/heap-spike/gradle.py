@@ -20,7 +20,7 @@ tasks.register('heapProbe') {
         def bean = java.lang.management.ManagementFactory.getMemoryMXBean()
         def meta = java.lang.management.ManagementFactory.memoryPoolMXBeans.find { it.name == 'Metaspace' }
         def gc = java.lang.management.ManagementFactory.garbageCollectorMXBeans
-        def pauses = gc.findAll { it.name in ['G1 Young Generation', 'G1 Old Generation'] }
+        def pauses = gc.findAll { it.name in ['G1 Young Generation', 'G1 Old Generation', 'PS Scavenge', 'PS MarkSweep'] }
         assert pauses.size() == 2
         def pid = ProcessHandle.current().pid()
         def retained = []
@@ -66,7 +66,8 @@ def run(gradle, jdk, folder, control, sandbox, disabled=False):
     java = folder / "src/main/java/Fixture.java"
     java.parent.mkdir(parents=True)
     java.write_text("public class Fixture {}")
-    flags = "-Xmx512m -XX:+UseG1GC" + (" -XX:+PerfDisableSharedMem" if disabled else "")
+    collector = "Parallel" if os.environ.get("PROBE_PARALLEL") == "1" else "G1"
+    flags = f"-Xmx512m -XX:+Use{collector}GC" + (" -XX:+PerfDisableSharedMem" if disabled else "")
     env = dict(os.environ, JAVA_HOME=str(jdk), GRADLE_USER_HOME=str(folder / "home"))
     host = Path(env["TMPDIR"]) / ("hsperfdata_" + pwd.getpwuid(os.getuid()).pw_name)
     cmd = [gradle, "--offline", "--no-daemon", "--max-workers=2", "-q",
@@ -95,7 +96,7 @@ def run(gradle, jdk, folder, control, sandbox, disabled=False):
                 if n in (0, 20):
                     denied = sp.run([sandbox, target], capture_output=True, timeout=5).returncode == 1
             (folder / f"ack{n}").touch()
-            print(json.dumps(dict(jdk=jdk.name, disabled=disabled, tick=n, exists=exists,
+            print(json.dumps(dict(jdk=jdk.name, collector=collector, disabled=disabled, tick=n, exists=exists,
                                   mx=[meta, count, millis, pause_count, pause_ms], native=counters, ref=ref, used=used, denied=denied,
                                   accurate=abs(used-ref) <= max(2*MIB, .05*ref) if used is not None else None)), flush=True)
         if proc.wait(timeout=60):

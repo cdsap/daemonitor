@@ -15,6 +15,7 @@ internal object StoreLogs : DaemonLogSource {
         val resources = Path.of(System.getProperty("compose.application.resources.dir"))
         System.load(resources.parent.parent.resolve("Frameworks/libDaemonitorLogs.dylib").toString())
     }
+    fun loadBridge() { loaded }
     private external fun access(action: Int): String?
     private var watcher: DaemonLogWatcher? = null
 
