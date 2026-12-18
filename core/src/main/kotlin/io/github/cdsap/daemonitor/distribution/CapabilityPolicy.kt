@@ -8,7 +8,7 @@ data class CapabilityPolicy(val channel: DistributionChannel) {
     val processTermination: Boolean get() = channel == DistributionChannel.DIRECT
     val externalCommands: Boolean get() = channel == DistributionChannel.DIRECT
     val ssh: Boolean get() = channel == DistributionChannel.DIRECT
-    val localMcpHttp: Boolean get() = channel == DistributionChannel.APP_STORE || mcp
+    val localMcpHttp: Boolean get() = channel == DistributionChannel.DIRECT
     val mcp: Boolean get() = channel == DistributionChannel.DIRECT
     val backgroundRelaunch: Boolean get() = channel == DistributionChannel.DIRECT
     val githubUpdater: Boolean get() = channel.usesGitHubUpdater

@@ -22,6 +22,24 @@ import kotlin.test.assertTrue
 @OptIn(ExperimentalTestApi::class)
 class AppScaffoldUiTest {
     @Test
+    fun `without SSH and MCP only supported controls appear and Settings remains reachable`() = runComposeUiTest {
+        setContent {
+            WatcherTheme {
+                AppScaffold(
+                    liveContent = { Text("Live content") },
+                    historyContent = {},
+                    settingsContent = { Text("Settings content") },
+                    mcpState = null,
+                )
+            }
+        }
+        onNodeWithContentDescription("MCP stopped").assertDoesNotExist()
+        onNodeWithText("Connections").assertDoesNotExist()
+        onNodeWithText("Settings").performClick()
+        onNodeWithText("Settings content").assertExists()
+    }
+
+    @Test
     fun `header shows the Daemonitor logo`() = runComposeUiTest {
         setContent {
             WatcherTheme {

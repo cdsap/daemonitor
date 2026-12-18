@@ -28,6 +28,32 @@ import kotlin.test.assertEquals
 @OptIn(ExperimentalTestApi::class)
 class SettingsScreenUiTest {
     @Test
+    fun `setup offers only missing grants and never opens a picker automatically`() = runComposeUiTest {
+        var jvm by mutableStateOf(GradleAccess("Off", false))
+        var logs by mutableStateOf(GradleAccess("Off", false))
+        var dismissed = false
+        setContent {
+            WatcherTheme {
+                StoreSetup(jvm, logs,
+                    onJvm = { jvm = GradleAccess("Connected", true) },
+                    onLogs = { logs = GradleAccess("Connected", true) },
+                    onDismiss = { dismissed = true },
+                )
+            }
+        }
+        onNodeWithText("Choose JVM folder").assertExists()
+        onNodeWithText("Choose Gradle logs").assertExists()
+        onNodeWithText("Dismiss").performClick()
+        assertEquals(true, dismissed)
+        assertEquals(false, jvm.connected)
+        assertEquals(false, logs.connected)
+        onNodeWithText("Choose JVM folder").performClick()
+        onNodeWithText("Choose JVM folder").assertDoesNotExist()
+        onNodeWithText("Choose Gradle logs").performClick()
+        onNodeWithText("Optional monitoring").assertDoesNotExist()
+    }
+
+    @Test
     fun `all supported systems show live counts without a folder prompt on direct`() = runComposeUiTest {
         val process = GradleProcess(
             pid = 1, parentPid = 0, type = ProcessType.BAZEL_ACTION, commandLine = "",
@@ -45,10 +71,29 @@ class SettingsScreenUiTest {
         }
         onNodeWithText("2 processes").assertExists()
         onNodeWithText("Choose Gradle daemon folder").assertDoesNotExist()
+        onNodeWithText("Enable JVM monitoring").assertDoesNotExist()
         assertEquals("Monitoring unavailable", sourceStatus(live.copy(pollError = PollError(1, "io")), 2))
         assertEquals("Checking…", sourceStatus(LiveUiState(), 0))
         assertEquals("No processes detected", sourceStatus(live, 0))
         assertEquals("1 process", sourceStatus(live, 1))
+    }
+
+    @Test
+    fun `JVM access can be granted and disconnected independently`() = runComposeUiTest {
+        setContent {
+            var connected by remember { mutableStateOf(false) }
+            WatcherTheme {
+                SettingsScreen(
+                    SettingsUiState(retentionDays = 15), onRetentionDays = {},
+                    jvmAccess = GradleAccess("Optional", connected),
+                    onJvmAccess = { connected = !connected },
+                )
+            }
+        }
+        onNodeWithText("Enable JVM monitoring").performScrollTo().performClick()
+        onNodeWithText("Disconnect JVM monitoring").performScrollTo().performClick()
+        onNodeWithText("Enable JVM monitoring").assertExists()
+        onNodeWithText("Disconnect logs").assertDoesNotExist()
     }
 
     @Test
@@ -139,6 +184,21 @@ class SettingsScreenUiTest {
         onNodeWithText("Check for updates").performClick()
 
         assertEquals(1, checks)
+    }
+
+    @Test
+    fun `unavailable MCP hides settings even with a saved preference`() = runComposeUiTest {
+        setContent {
+            WatcherTheme {
+                SettingsScreen(
+                    SettingsUiState(mcpAvailable = false, mcpEnabled = true, mcpToken = "saved-token"),
+                    onRetentionDays = {},
+                )
+            }
+        }
+        onNodeWithText("MCP").assertDoesNotExist()
+        onNodeWithText("Enable MCP").assertDoesNotExist()
+        onNodeWithText("saved-token").assertDoesNotExist()
     }
 
     @Test

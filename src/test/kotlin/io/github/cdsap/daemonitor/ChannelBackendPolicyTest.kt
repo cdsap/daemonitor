@@ -16,7 +16,7 @@ class ChannelBackendPolicyTest {
     @Test
     fun `MCP backend checks channel before constructing a server`() {
         var calls = 0
-        assertEquals(true, CapabilityPolicy.current.localMcpHttp)
+        assertEquals(CapabilityPolicy.current.channel == DistributionChannel.DIRECT, CapabilityPolicy.current.localMcpHttp)
         val controller = McpServiceController { _, _ -> calls++; error("test factory") }
         val result = controller.start(0, "test-only")
         assertEquals(if (CapabilityPolicy.current.localMcpHttp) 1 else 0, calls)

@@ -63,7 +63,7 @@ object MacAppStoreSandboxAssessment {
             id = "mcp-localhost",
             title = "Local MCP server bind to 127.0.0.1",
             status = Status.RequiresEntitlement,
-            notes = "Needs com.apple.security.network.server.",
+            notes = "Disabled for APP_STORE. Enabling it would require com.apple.security.network.server.",
         ),
         Feature(
             id = "headless-mode",
@@ -84,7 +84,6 @@ object MacAppStoreSandboxAssessment {
         "com.apple.security.cs.allow-jit",
         "com.apple.security.cs.allow-unsigned-executable-memory",
         "com.apple.security.cs.disable-library-validation",
-        "com.apple.security.network.server",
         "com.apple.security.files.user-selected.read-only",
         "com.apple.security.files.bookmarks.app-scope",
     )

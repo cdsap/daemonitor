@@ -112,7 +112,10 @@ import io.github.cdsap.daemonitor.ui.common.StatTile
 import io.github.cdsap.daemonitor.ui.common.TableHeader
 import io.github.cdsap.daemonitor.ui.common.cycleIndex
 import io.github.cdsap.daemonitor.ui.common.horizontalScrollbarStyle
-import io.github.cdsap.daemonitor.ui.common.DetailRow
+import io.github.cdsap.daemonitor.ui.common.DetailRow as SharedDetailRow
+import io.github.cdsap.daemonitor.ui.settings.LocalJvmAccess
+import io.github.cdsap.daemonitor.ui.settings.GradleAccess
+import io.github.cdsap.daemonitor.PARALLEL_HEAP_REASON
 import io.github.cdsap.daemonitor.ui.common.DetailSection
 
 private val WIDE_TABLE_MIN_WIDTH = 920.dp
@@ -144,13 +147,13 @@ private val NATIVE_COLS = listOf(
     Col("Flags", 1.0f),
 )
 
-private val COMPACT_COLS = listOf(
+private fun compactCols(store: Boolean) = listOf(
     Col("Type", 2.25f),
     Col("Project", 1.3f),
     Col("PID", 0.8f, end = true),
     Col("RSS", 1.0f, end = true),
     Col("Heap", 0.95f, end = true),
-    Col("GCT (s)", 0.75f, end = true),
+    Col(if (store) "YGCT (s)" else "GCT (s)", 0.75f, end = true),
     Col("CPU", 0.65f, end = true),
     Col("Uptime", 0.95f, end = true),
     Col("Flags", 1.15f),
@@ -174,6 +177,8 @@ private val WIDE_COLS = listOf(
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
 fun LiveMonitorScreen(state: LiveUiState, onSelect: (Long) -> Unit) {
+    val store = LocalJvmAccess.current != null
+    val compact = remember(store) { compactCols(store) }
     var groupedView by remember { mutableStateOf(false) }
     var collapsedSections by remember { mutableStateOf(emptySet<BuildSystem>()) }
     var sortField by remember { mutableStateOf(LiveSortField.RSS) }
@@ -281,7 +286,7 @@ fun LiveMonitorScreen(state: LiveUiState, onSelect: (Long) -> Unit) {
                             modifier = Modifier.fillMaxSize(),
                         ) {
                             sections.forEach { section ->
-                                val cols = colsForPolicy(section.columnPolicy)
+                                val cols = colsForPolicy(section.columnPolicy, compact)
                                 item(key = "section-${section.buildSystem.name}") {
                                     BuildSystemSectionHeader(
                                         section = section,
@@ -406,9 +411,9 @@ private fun SummaryHeader(
     }
 }
 
-private fun colsForPolicy(policy: SectionColumnPolicy): List<Col> = when (policy) {
+private fun colsForPolicy(policy: SectionColumnPolicy, compact: List<Col>): List<Col> = when (policy) {
     SectionColumnPolicy.JVM_WIDE -> WIDE_COLS
-    SectionColumnPolicy.JVM_COMPACT -> COMPACT_COLS
+    SectionColumnPolicy.JVM_COMPACT -> compact
     SectionColumnPolicy.NATIVE -> NATIVE_COLS
     SectionColumnPolicy.MIXED -> MIXED_COLS
 }
@@ -511,13 +516,16 @@ private fun ProcessRow(
                 Cell(p.threadCount?.toString() ?: "—", cols[colIndex++], muted = p.threadCount == null)
             }
             SectionColumnPolicy.JVM_WIDE, SectionColumnPolicy.JVM_COMPACT -> {
-                Cell(LiveMetricLabels.liveHeapUsedCompact(p.liveHeap), cols[colIndex++], muted = p.liveHeap?.available != true)
+                Cell(p.heapSummary(), cols[colIndex++], muted = p.liveHeap?.available != true)
                 if (policy == SectionColumnPolicy.JVM_WIDE) {
                     Cell(p.youngGcTimeSeconds.gcTimeCompact(), cols[colIndex++], muted = p.youngGcTimeSeconds == null)
                     Cell(p.fullGcTimeSeconds.gcTimeCompact(), cols[colIndex++], muted = p.fullGcTimeSeconds == null)
                     Cell(p.concurrentGcTimeSeconds.gcTimeCompact(), cols[colIndex++], muted = p.concurrentGcTimeSeconds == null)
                 }
-                Cell(p.totalGcTimeSeconds.gcTimeCompact(), cols[colIndex++], muted = p.totalGcTimeSeconds == null)
+                val gcSeconds = if (LocalJvmAccess.current != null && policy == SectionColumnPolicy.JVM_COMPACT) {
+                    p.youngGcTimeSeconds
+                } else p.totalGcTimeSeconds
+                Cell(gcSeconds.gcTimeCompact(), cols[colIndex++], muted = gcSeconds == null)
                 Cell(LiveMetricLabels.cpuCompact(p.cpuPercent), cols[colIndex++], muted = p.cpuPercent == null)
             }
         }
@@ -710,6 +718,37 @@ private fun DiagnosticsPane(diagnostics: ContextState<List<ProcessDiagnostic>>) 
 }
 
 @Composable
+private fun DetailRow(label: String, value: String) {
+    if (LocalJvmAccess.current != null && (value.isBlank() || value == "unavailable" || value == "—" || value == "n/a")) return
+    SharedDetailRow(label, value)
+}
+
+@Composable
+private fun GradleProcess.heapSummary(): String {
+    if (LocalJvmAccess.current == null) return LiveMetricLabels.liveHeapUsedCompact(liveHeap)
+    return liveHeap?.takeIf { it.available }?.usedMb?.let { "~$it MB" } ?: "—"
+}
+
+@Composable
+private fun StoreHeapField(p: GradleProcess, access: GradleAccess, ended: Boolean) {
+    val heap = p.liveHeap
+    val estimate = heap?.takeIf { it.available }?.usedMb
+    if (estimate != null) {
+        DetailRow("Heap estimate", "$estimate MB")
+        return
+    }
+    val reason = when {
+        ended -> "No heap estimate was available at the last sample."
+        !access.ready -> access.status
+        !access.connected -> "Enable JVM monitoring in Settings → Data Sources to see G1 heap estimates."
+        heap?.unavailableReason == PARALLEL_HEAP_REASON ->
+            "Parallel GC can report stale heap values. Heap estimates require G1."
+        else -> "No readable G1 counters for this process. Its counter file may be missing or the JVM may use another collector."
+    }
+    DetailRow("Heap", reason)
+}
+
+@Composable
 private fun ProcessDetailInspector(
     p: GradleProcess,
     children: List<GradleProcess>,
@@ -723,9 +762,15 @@ private fun ProcessDetailInspector(
 ) {
     var selectedTab by remember(p.pid) { mutableStateOf(InspectorTab.OVERVIEW) }
     val isJvm = p.isJvm
-    val tabs = remember(p.type, p.runtime) {
+    val access = LocalJvmAccess.current
+    val store = access != null
+    val hasDiagnostics = diagnostics is ContextState.Loaded && diagnostics.value.isNotEmpty()
+    val hasCommand = p.commandLine.isNotBlank()
+    val tabs = remember(p.type, p.runtime, store, hasDiagnostics, hasCommand, p.workingDirectory) {
         InspectorTab.entries.filter {
             (it != InspectorTab.JVM || isJvm) &&
+                (it != InspectorTab.DIAGNOSTICS || !store || hasDiagnostics) &&
+                (it != InspectorTab.PROCESS || !store || hasCommand || !p.workingDirectory.isNullOrBlank()) &&
                 (it != InspectorTab.GRADLE || p.type == ProcessType.GRADLE_DAEMON) &&
                 (it != InspectorTab.BAZEL || p.type == ProcessType.BAZEL_SERVER)
         }
@@ -749,7 +794,7 @@ private fun ProcessDetailInspector(
             }
         }
         val vitals = if (isJvm) {
-            "RSS ${p.rssMemoryMb} MB · CPU ${LiveMetricLabels.cpuCompact(p.cpuPercent)} · Heap ${LiveMetricLabels.liveHeapUsedCompact(p.liveHeap)}"
+            "RSS ${p.rssMemoryMb} MB · CPU ${LiveMetricLabels.cpuCompact(p.cpuPercent)} · Heap ${p.heapSummary()}"
         } else {
             "RSS ${p.rssMemoryMb} MB · Footprint ${p.physicalFootprintBytes.metricBytesCompact()} · CPU ${LiveMetricLabels.cpuCompact(p.cpuPercent)}"
         }
@@ -802,7 +847,7 @@ private fun ProcessDetailInspector(
             when (activeTab) {
                 InspectorTab.DIAGNOSTICS -> DiagnosticsPane(diagnostics)
                 InspectorTab.OVERVIEW -> {
-                    IncarnationLanePane(lifecycle)
+                    if (!store || lifecycle is ContextState.Loaded) IncarnationLanePane(lifecycle)
                     DetailSection("Classification")
                     DetailRow("Build system", p.buildSystem.displayName())
                     DetailRow("Runtime", p.runtime.displayName())
@@ -819,7 +864,8 @@ private fun ProcessDetailInspector(
                     DetailRow("Peak resident", p.peakResidentBytes.metricBytes())
                     DetailRow("Swap", p.swapMemoryMb.metric("MB"))
                     if (isJvm) {
-                        DetailRow("Heap used", LiveMetricLabels.liveHeapUsedDetail(p))
+                        if (access == null) DetailRow("Heap used", LiveMetricLabels.liveHeapUsedDetail(p))
+                        else StoreHeapField(p, access, ended)
                         DetailRow(
                             "Heap committed",
                             p.liveHeap?.takeIf { it.available }?.committedMb?.let { "$it MB" } ?: LiveMetricLabels.HEAP_UNAVAILABLE_DETAIL,
@@ -843,6 +889,7 @@ private fun ProcessDetailInspector(
                 }
                 InspectorTab.JVM -> {
                     DetailSection("JVM")
+                    if (access != null) StoreHeapField(p, access, ended)
                     DetailRow("Java", listOfNotNull(p.javaVersion, p.javaVendor).joinToString(" · ").ifBlank { "unavailable" })
                     DetailRow("Java runtime", p.javaRuntimeVersion ?: "unavailable")
                     DetailRow("Java VM", p.javaVmName ?: "unavailable")
@@ -873,7 +920,9 @@ private fun ProcessDetailInspector(
                         if (jitParts.isNotEmpty()) DetailRow("JIT", jitParts.joinToString(", "))
                     }
 
-                    DetailSection("GC")
+                    if (!store || p.youngGcCount != null || p.oldGcCount != null || p.youngGcTimeSeconds != null) {
+                        DetailSection("GC")
+                    }
                     DetailRow("Young GC", p.youngGcCount.metric("collections"))
                     DetailRow("Young GC time", p.youngGcTimeMs.metric("ms"))
                     DetailRow("YGCT", p.youngGcTimeSeconds.gcTimeDetail())
@@ -885,7 +934,10 @@ private fun ProcessDetailInspector(
 
                 }
                 InspectorTab.OS_IO -> {
-                    DetailSection("I/O")
+                    if (!store || listOf(p.diskReadBytes, p.diskWriteBytes, p.readBytes, p.writeBytes,
+                            p.readOperations, p.writeOperations, p.minorPageFaults, p.majorPageFaults).any { it != null }) {
+                        DetailSection("I/O")
+                    }
                     DetailRow("Disk read", p.diskReadBytes.metricBytes())
                     DetailRow("Disk write", p.diskWriteBytes.metricBytes())
                     DetailRow("Read", p.readBytes.metricBytes())
@@ -895,7 +947,10 @@ private fun ProcessDetailInspector(
                     DetailRow("Minor page faults", p.minorPageFaults.metric())
                     DetailRow("Major page faults", p.majorPageFaults.metric())
 
-                    DetailSection("Process")
+                    if (!store || p.threadCount != null || p.openFileDescriptors != null ||
+                        p.voluntaryContextSwitches != null || p.involuntaryContextSwitches != null) {
+                        DetailSection("Process")
+                    }
                     DetailRow("Threads", p.threadCount.metric())
                     DetailRow("Open file descriptors", p.openFileDescriptors.metric())
                     DetailRow("Context switches", listOfNotNull(
@@ -903,19 +958,20 @@ private fun ProcessDetailInspector(
                         p.involuntaryContextSwitches?.let { "involuntary $it" },
                     ).ifEmpty { listOf("unavailable") }.joinToString(", "))
                     ResourceConstraintFields(p.resourceConstraints)
-                    DetailSection("Host context")
+                    if (!store || host != ContextState.Unavailable) DetailSection("Host context")
                     when (host) {
-                        ContextState.Unavailable -> Text("Unavailable for this collector")
+                        ContextState.Unavailable -> if (!store) Text("Unavailable for this collector")
                         ContextState.Loading -> Text("Loading host context…")
                         ContextState.Error -> Text("Could not load host context")
                         is ContextState.Loaded -> {
                             HostContextFields(host.value)
                         }
                     }
+                    if (store && capabilities == ContextState.Unavailable) return@Column
                     var expanded by remember(p.pid, p.startTimeMs) { mutableStateOf(false) }
                     Text(if (expanded) "▾ Collection capabilities" else "▸ Collection capabilities", modifier = Modifier.clickable { expanded = !expanded }, fontWeight = FontWeight.SemiBold)
                     when (capabilities) {
-                        ContextState.Unavailable -> Text("Unavailable for this collector")
+                        ContextState.Unavailable -> if (!store) Text("Unavailable for this collector")
                         ContextState.Loading -> Text("Loading capabilities…")
                         ContextState.Error -> Text("Could not load capabilities")
                         is ContextState.Loaded -> {
@@ -933,6 +989,7 @@ private fun ProcessDetailInspector(
                 }
                 InspectorTab.PROCESS -> {
                     DetailRow("Working dir", p.workingDirectory ?: "unavailable")
+                    if (store && !hasCommand) return@Column
                     Spacer(Modifier.padding(Space.xs))
                     Text("Command line", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(p.commandLine, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
@@ -1023,7 +1080,7 @@ private fun ChildProcessRow(child: GradleProcess) {
         )
         if (child.isJvm) {
             Text(
-                "Heap ${LiveMetricLabels.liveHeapUsedCompact(child.liveHeap)} · GC ${child.gc ?: "—"}",
+                "Heap ${child.heapSummary()} · GC ${child.gc ?: "—"}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,

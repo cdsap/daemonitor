@@ -1,6 +1,5 @@
 package io.github.cdsap.daemonitor.ui.settings
 
-import io.github.cdsap.daemonitor.distribution.CapabilityPolicy
 import androidx.compose.foundation.background
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -69,6 +68,8 @@ fun SettingsScreen(
     onRestartAndUpdate: () -> Unit = {},
     onOpenManualDownload: () -> Unit = {},
     liveState: LiveUiState = LiveUiState(),
+    jvmAccess: GradleAccess? = null,
+    onJvmAccess: () -> Unit = {},
     gradleAccess: GradleAccess? = null,
     onGradleAccess: () -> Unit = {},
 ) {
@@ -244,63 +245,62 @@ fun SettingsScreen(
             }
         }
         Spacer(Modifier.height(Space.md))
-        DataSources(liveState, gradleAccess, onGradleAccess)
-        Spacer(Modifier.height(Space.md))
-        SectionCard(
-            "MCP",
-            modifier = Modifier.fillMaxWidth().height(230.dp).padding(horizontal = Space.lg),
-        ) {
-            Column {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .toggleable(
-                            value = state.mcpEnabled,
-                            enabled = state.mcpAvailable,
-                            role = Role.Switch,
-                            onValueChange = onMcpEnabled,
-                        ),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
-                        Icon(Icons.Filled.Hub, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                        Text("Enable MCP", style = MaterialTheme.typography.bodyMedium)
+        DataSources(liveState, gradleAccess, onGradleAccess, jvmAccess, onJvmAccess)
+        if (state.mcpAvailable) {
+            Spacer(Modifier.height(Space.md))
+            SectionCard(
+                "MCP",
+                modifier = Modifier.fillMaxWidth().height(230.dp).padding(horizontal = Space.lg),
+            ) {
+                Column {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .toggleable(
+                                value = state.mcpEnabled,
+                                role = Role.Switch,
+                                onValueChange = onMcpEnabled,
+                            ),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
+                            Icon(Icons.Filled.Hub, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Text("Enable MCP", style = MaterialTheme.typography.bodyMedium)
+                        }
+                        Switch(
+                            checked = state.mcpEnabled,
+                            onCheckedChange = null,
+                        )
                     }
-                    Switch(
-                        checked = state.mcpEnabled,
-                        enabled = state.mcpAvailable,
-                        onCheckedChange = null,
-                    )
-                }
-                Spacer(Modifier.height(Space.sm))
-                Text(
-                    if (state.mcpAvailable) state.mcpState.message(state.mcpPort)
-                    else CapabilityPolicy.UNAVAILABLE_REASON + ": MCP",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                if (state.mcpEnabled) {
                     Spacer(Modifier.height(Space.sm))
-                    CopyableMcpValue(
-                        label = "URL",
-                        value = state.mcpEndpoint,
-                        copied = copiedValue == "url",
-                        onCopy = {
-                            clipboard.setText(AnnotatedString(state.mcpEndpoint))
-                            copiedValue = "url"
-                        },
+                    Text(
+                        state.mcpState.message(state.mcpPort),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    Spacer(Modifier.height(Space.xs))
-                    CopyableMcpValue(
-                        label = "Token",
-                        value = state.mcpToken,
-                        copied = copiedValue == "token",
-                        onCopy = {
-                            clipboard.setText(AnnotatedString(state.mcpToken))
-                            copiedValue = "token"
-                        },
-                    )
+                    if (state.mcpEnabled) {
+                        Spacer(Modifier.height(Space.sm))
+                        CopyableMcpValue(
+                            label = "URL",
+                            value = state.mcpEndpoint,
+                            copied = copiedValue == "url",
+                            onCopy = {
+                                clipboard.setText(AnnotatedString(state.mcpEndpoint))
+                                copiedValue = "url"
+                            },
+                        )
+                        Spacer(Modifier.height(Space.xs))
+                        CopyableMcpValue(
+                            label = "Token",
+                            value = state.mcpToken,
+                            copied = copiedValue == "token",
+                            onCopy = {
+                                clipboard.setText(AnnotatedString(state.mcpToken))
+                                copiedValue = "token"
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -377,7 +377,13 @@ private val UpdateUiState.message: String
     }
 
 @Composable
-private fun DataSources(live: LiveUiState, access: GradleAccess?, onAccess: () -> Unit) {
+private fun DataSources(
+    live: LiveUiState,
+    access: GradleAccess?,
+    onAccess: () -> Unit,
+    jvm: GradleAccess?,
+    onJvmAccess: () -> Unit,
+) {
     androidx.compose.material3.OutlinedCard(
         modifier = Modifier.fillMaxWidth().padding(horizontal = Space.lg),
         shape = RoundedCornerShape(Radius.md),
@@ -388,6 +394,19 @@ private fun DataSources(live: LiveUiState, access: GradleAccess?, onAccess: () -
                 "Live monitoring detects build processes automatically on the selected host.",
                 style = MaterialTheme.typography.bodySmall,
             )
+            if (jvm != null) {
+                androidx.compose.material3.HorizontalDivider()
+                Text("JVM memory and GC", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    "Allow read-only access to hsperfdata_${System.getProperty("user.name")} for GC and metaspace on local G1 and Parallel GC JVMs. Heap estimates are available for G1 only. " +
+                        "These files may contain command-line arguments. Daemonitor keeps the permission until you disconnect.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Text(jvm.status, style = MaterialTheme.typography.labelMedium)
+                OutlinedButton(onClick = onJvmAccess, enabled = jvm.ready) {
+                    Text(if (jvm.connected) "Disconnect JVM monitoring" else "Enable JVM monitoring")
+                }
+            }
             val counts = live.processes.groupingBy { it.buildSystem }.eachCount()
             for (system in BuildSystem.DISPLAY_ORDER) {
                 if (system == BuildSystem.UNKNOWN) continue
