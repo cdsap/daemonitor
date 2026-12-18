@@ -61,7 +61,7 @@ Status meanings:
 | Resolve process working directories | Likely incompatible | Same restriction family as argv; cwd is best-effort today even outside the sandbox. |
 | Read and monitor `~/.gradle/daemon/` | Requires user grant | Outside the container. Direct home access is blocked unless a temporary home-relative exception is approved (App Review risk) or the user grants folder access. |
 | Security-scoped bookmarks for `~/.gradle` | Requires user grant | Use `com.apple.security.files.user-selected.read-only` + `com.apple.security.files.bookmarks.app-scope`, persist bookmark data under Application Support, and start access before daemon-log reads. Native bookmark APIs are not yet wired; App Store builds must treat missing grants as a blocked Gradle home. |
-| Local MCP server on `127.0.0.1` | Requires entitlement | Compatible with `com.apple.security.network.server` (and client only if outbound calls remain). App Store builds must not use the GitHub updater. |
+| SSH and MCP | Disabled | Store builds hide Connections, the host selector, MCP settings and the MCP status icon. |
 | Desktop → headless/background mode | Runtime proof required | Relaunching the same signed bundle should stay inside the sandbox. Tray/menu-bar helpers and ProcessBuilder relaunch need smoke tests on a sandboxed build. |
 | GitHub Releases in-app updater | Incompatible with App Store rules | Disabled for `APP_STORE`. Updates are managed by Apple. |
 
@@ -82,7 +82,6 @@ Current keys for Daemonitor's intended App Store surface:
 | `com.apple.security.cs.allow-jit` | Candidate for JVM JIT; exact packaged JVM requires validation |
 | `com.apple.security.cs.allow-unsigned-executable-memory` | Removal candidate; no repository evidence that the exact runtime needs it |
 | `com.apple.security.cs.disable-library-validation` | Removal candidate after all bundled native code is signed consistently and loaded from the bundle |
-| `com.apple.security.network.server` | Bind MCP HTTP to `127.0.0.1` |
 | `com.apple.security.files.user-selected.read-only` | User-picked `~/.gradle` (or parent) access |
 | `com.apple.security.files.bookmarks.app-scope` | Persist that grant across launches |
 
@@ -123,7 +122,7 @@ for final sign-off) and verify:
 1. OSHI still returns Gradle process rows with command line + RSS + CPU for same-UID JVMs.
 2. Working directories remain populated often enough for project attribution.
 3. After granting `~/.gradle` via Open panel + bookmark, daemon log discovery and tailing work.
-4. MCP binds to `127.0.0.1` and answers authenticated requests.
+4. Verify SSH and MCP controls are absent and no MCP listener starts with a saved enabled preference.
 5. Desktop → headless relaunch and tray actions still work.
 6. Each signed executable's actual entitlements are audited and minimized using the #881 experiment matrix.
 

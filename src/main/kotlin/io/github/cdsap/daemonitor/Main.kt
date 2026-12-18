@@ -168,7 +168,7 @@ internal fun DaemonitorContent(
             val liveState by service.liveViewModel.state.collectAsState()
             AppScaffold(
                 settingsNotificationCount = settingsState.updateNotificationCount,
-                mcpState = settingsState.mcpState,
+                mcpState = settingsState.mcpState.takeIf { settingsState.mcpAvailable },
                 liveContent = {
                     Column(Modifier.fillMaxSize()) {
                         val hosts by service.hostDirectory.state.collectAsState()
@@ -180,17 +180,15 @@ internal fun DaemonitorContent(
                         )
                     }
                 },
-                connectionsContent = {
+                connectionsContent = if (!service.capabilities.ssh) null else ({
                     val hosts by service.hostDirectory.state.collectAsState()
-                    if (!service.capabilities.ssh) androidx.compose.material3.Text(
-                        CapabilityPolicy.UNAVAILABLE_REASON + ": SSH",
-                    ) else ConnectionsScreen(
+                    ConnectionsScreen(
                         state = hosts,
                         onSelect = service::selectHost,
                         onAddAlias = service::addSshAlias,
                         onRemoveAlias = service::removeSshAlias,
                     )
-                },
+                }),
                 visualContent = {
                     val visualState by service.visualTimelineViewModel.state.collectAsState()
                     ProcessVisualScreen(

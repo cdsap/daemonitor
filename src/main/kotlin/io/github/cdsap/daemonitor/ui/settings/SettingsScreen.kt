@@ -1,6 +1,5 @@
 package io.github.cdsap.daemonitor.ui.settings
 
-import io.github.cdsap.daemonitor.distribution.CapabilityPolicy
 import androidx.compose.foundation.background
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -247,62 +246,61 @@ fun SettingsScreen(
         }
         Spacer(Modifier.height(Space.md))
         DataSources(liveState, gradleAccess, onGradleAccess, jvmAccess, onJvmAccess)
-        Spacer(Modifier.height(Space.md))
-        SectionCard(
-            "MCP",
-            modifier = Modifier.fillMaxWidth().height(230.dp).padding(horizontal = Space.lg),
-        ) {
-            Column {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .toggleable(
-                            value = state.mcpEnabled,
-                            enabled = state.mcpAvailable,
-                            role = Role.Switch,
-                            onValueChange = onMcpEnabled,
-                        ),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
-                        Icon(Icons.Filled.Hub, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                        Text("Enable MCP", style = MaterialTheme.typography.bodyMedium)
+        if (state.mcpAvailable) {
+            Spacer(Modifier.height(Space.md))
+            SectionCard(
+                "MCP",
+                modifier = Modifier.fillMaxWidth().height(230.dp).padding(horizontal = Space.lg),
+            ) {
+                Column {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .toggleable(
+                                value = state.mcpEnabled,
+                                role = Role.Switch,
+                                onValueChange = onMcpEnabled,
+                            ),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
+                            Icon(Icons.Filled.Hub, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Text("Enable MCP", style = MaterialTheme.typography.bodyMedium)
+                        }
+                        Switch(
+                            checked = state.mcpEnabled,
+                            onCheckedChange = null,
+                        )
                     }
-                    Switch(
-                        checked = state.mcpEnabled,
-                        enabled = state.mcpAvailable,
-                        onCheckedChange = null,
-                    )
-                }
-                Spacer(Modifier.height(Space.sm))
-                Text(
-                    if (state.mcpAvailable) state.mcpState.message(state.mcpPort)
-                    else CapabilityPolicy.UNAVAILABLE_REASON + ": MCP",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                if (state.mcpEnabled) {
                     Spacer(Modifier.height(Space.sm))
-                    CopyableMcpValue(
-                        label = "URL",
-                        value = state.mcpEndpoint,
-                        copied = copiedValue == "url",
-                        onCopy = {
-                            clipboard.setText(AnnotatedString(state.mcpEndpoint))
-                            copiedValue = "url"
-                        },
+                    Text(
+                        state.mcpState.message(state.mcpPort),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    Spacer(Modifier.height(Space.xs))
-                    CopyableMcpValue(
-                        label = "Token",
-                        value = state.mcpToken,
-                        copied = copiedValue == "token",
-                        onCopy = {
-                            clipboard.setText(AnnotatedString(state.mcpToken))
-                            copiedValue = "token"
-                        },
-                    )
+                    if (state.mcpEnabled) {
+                        Spacer(Modifier.height(Space.sm))
+                        CopyableMcpValue(
+                            label = "URL",
+                            value = state.mcpEndpoint,
+                            copied = copiedValue == "url",
+                            onCopy = {
+                                clipboard.setText(AnnotatedString(state.mcpEndpoint))
+                                copiedValue = "url"
+                            },
+                        )
+                        Spacer(Modifier.height(Space.xs))
+                        CopyableMcpValue(
+                            label = "Token",
+                            value = state.mcpToken,
+                            copied = copiedValue == "token",
+                            onCopy = {
+                                clipboard.setText(AnnotatedString(state.mcpToken))
+                                copiedValue = "token"
+                            },
+                        )
+                    }
                 }
             }
         }

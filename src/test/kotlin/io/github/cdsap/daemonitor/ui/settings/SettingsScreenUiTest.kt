@@ -161,6 +161,21 @@ class SettingsScreenUiTest {
     }
 
     @Test
+    fun `unavailable MCP hides settings even with a saved preference`() = runComposeUiTest {
+        setContent {
+            WatcherTheme {
+                SettingsScreen(
+                    SettingsUiState(mcpAvailable = false, mcpEnabled = true, mcpToken = "saved-token"),
+                    onRetentionDays = {},
+                )
+            }
+        }
+        onNodeWithText("MCP").assertDoesNotExist()
+        onNodeWithText("Enable MCP").assertDoesNotExist()
+        onNodeWithText("saved-token").assertDoesNotExist()
+    }
+
+    @Test
     fun `mcp card can enable the local server`() = runComposeUiTest {
         var enabled: Boolean? = null
         setContent {

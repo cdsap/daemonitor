@@ -56,16 +56,17 @@ fun AppScaffold(
     liveContent: @Composable () -> Unit,
     visualContent: @Composable () -> Unit = {},
     historyContent: @Composable () -> Unit,
-    connectionsContent: @Composable () -> Unit = {},
+    connectionsContent: (@Composable () -> Unit)? = null,
     settingsContent: @Composable () -> Unit,
     settingsNotificationCount: Int = 0,
-    mcpState: McpUiState = McpUiState.Stopped,
+    mcpState: McpUiState? = McpUiState.Stopped,
     buildInfo: BuildInfo = BuildInfo.current,
 ) {
     var selectedTab by remember { mutableStateOf(0) }
     Row(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         NavigationRail(
             selectedTab = selectedTab,
+            showConnections = connectionsContent != null,
             onSelectTab = { selectedTab = it },
             settingsNotificationCount = settingsNotificationCount,
         )
@@ -83,7 +84,7 @@ fun AppScaffold(
                     0 -> liveContent()
                     1 -> visualContent()
                     2 -> historyContent()
-                    3 -> connectionsContent()
+                    CONNECTIONS_TAB -> connectionsContent?.invoke()
                     else -> settingsContent()
                 }
             }
@@ -94,6 +95,7 @@ fun AppScaffold(
 @Composable
 private fun NavigationRail(
     selectedTab: Int,
+    showConnections: Boolean,
     onSelectTab: (Int) -> Unit,
     settingsNotificationCount: Int,
 ) {
@@ -108,6 +110,7 @@ private fun NavigationRail(
         verticalArrangement = Arrangement.spacedBy(Space.xs),
     ) {
         NAV_ITEMS.forEachIndexed { index, item ->
+            if (index == CONNECTIONS_TAB && !showConnections) return@forEachIndexed
             val selected = selectedTab == index
             val label = item.label(settingsNotificationCount)
             val container = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent
@@ -140,7 +143,7 @@ private fun NavigationRail(
 @Composable
 private fun AppHeader(
     buildInfo: BuildInfo,
-    mcpState: McpUiState,
+    mcpState: McpUiState?,
 ) {
     Row(
         modifier = Modifier
@@ -163,7 +166,7 @@ private fun AppHeader(
             color = MaterialTheme.colorScheme.onSurface,
         )
         Spacer(modifier = Modifier.weight(1f))
-        McpStatusIcon(mcpState)
+        if (mcpState != null) McpStatusIcon(mcpState)
         Text(
             "v${buildInfo.version} · ${buildInfo.commit}",
             style = MaterialTheme.typography.labelSmall,
@@ -204,6 +207,8 @@ private data class NavItem(val label: String, val icon: ImageVector) {
             label
         }
 }
+
+private const val CONNECTIONS_TAB = 3
 
 private val NAV_ITEMS = listOf(
     NavItem("Live", Icons.Filled.Speed),
