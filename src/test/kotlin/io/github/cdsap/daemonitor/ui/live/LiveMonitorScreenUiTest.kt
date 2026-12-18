@@ -52,6 +52,10 @@ import io.github.cdsap.daemonitor.domain.model.LiveJvmHeap
 import io.github.cdsap.daemonitor.domain.model.ProcessType
 import io.github.cdsap.daemonitor.persistence.AppearancePreference
 import io.github.cdsap.daemonitor.ui.common.WatcherTheme
+import io.github.cdsap.daemonitor.ui.settings.GradleAccess
+import io.github.cdsap.daemonitor.ui.settings.LocalJvmAccess
+import io.github.cdsap.daemonitor.withStoreCounters
+import androidx.compose.runtime.CompositionLocalProvider
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -59,6 +63,41 @@ import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class)
 class LiveMonitorScreenUiTest {
+    @Test
+    fun `Store inspector explains missing samples and preserves real zero readings`() = runComposeUiTest {
+        mainClock.autoAdvance = false
+        val daemon = sampleProcess().copy(javaRuntimeVersion = null)
+        var access by mutableStateOf(GradleAccess("Off", false))
+        var row by mutableStateOf(daemon)
+        setContent {
+            WatcherTheme {
+                CompositionLocalProvider(LocalJvmAccess provides access) {
+                    LiveMonitorScreen(
+                        LiveUiState(processes = listOf(row), detail = DetailState.Selected(row), isLoading = false, isEmpty = false),
+                        onSelect = {},
+                    )
+                }
+            }
+        }
+        onNodeWithText("Diagnostics").assertDoesNotExist()
+        onNodeWithText("Heap committed").assertDoesNotExist()
+        onNodeWithText("Enable JVM monitoring in Settings", substring = true).assertExists()
+        access = GradleAccess("Connected", true)
+        onNodeWithTag("process-detail-tab-jvm").performClick()
+        onNodeWithText("No readable G1 counters", substring = true).assertExists()
+        onNodeWithText("Java runtime").assertDoesNotExist()
+        row = daemon.copy(gc = "Parallel").withStoreCounters { _, _ ->
+            longArrayOf(-1, 4194304, 0, 0, 0, 0, 1000, -1, -1)
+        }
+        onNodeWithText("Parallel GC can report stale", substring = true).assertExists()
+        onNodeWithText("4 MB").assertExists()
+        row = daemon.withStoreCounters { _, _ -> longArrayOf(0, 4194304, 0, 0, 0, 0, 1000, -1, -1) }
+        onNodeWithText("Heap estimate").assertExists()
+        onNodeWithText("~0 MB").assertExists()
+        onNodeWithText("YGCT (S)").assertExists()
+        onNode(hasText("0 MB") and hasAnySibling(hasText("Heap estimate"))).assertExists()
+    }
+
     @Test
     fun `unselected daemon log metadata and status do not overlap`() = runComposeUiTest {
         mainClock.autoAdvance = false

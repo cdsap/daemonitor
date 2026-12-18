@@ -28,6 +28,32 @@ import kotlin.test.assertEquals
 @OptIn(ExperimentalTestApi::class)
 class SettingsScreenUiTest {
     @Test
+    fun `setup offers only missing grants and never opens a picker automatically`() = runComposeUiTest {
+        var jvm by mutableStateOf(GradleAccess("Off", false))
+        var logs by mutableStateOf(GradleAccess("Off", false))
+        var dismissed = false
+        setContent {
+            WatcherTheme {
+                StoreSetup(jvm, logs,
+                    onJvm = { jvm = GradleAccess("Connected", true) },
+                    onLogs = { logs = GradleAccess("Connected", true) },
+                    onDismiss = { dismissed = true },
+                )
+            }
+        }
+        onNodeWithText("Choose JVM folder").assertExists()
+        onNodeWithText("Choose Gradle logs").assertExists()
+        onNodeWithText("Dismiss").performClick()
+        assertEquals(true, dismissed)
+        assertEquals(false, jvm.connected)
+        assertEquals(false, logs.connected)
+        onNodeWithText("Choose JVM folder").performClick()
+        onNodeWithText("Choose JVM folder").assertDoesNotExist()
+        onNodeWithText("Choose Gradle logs").performClick()
+        onNodeWithText("Optional monitoring").assertDoesNotExist()
+    }
+
+    @Test
     fun `all supported systems show live counts without a folder prompt on direct`() = runComposeUiTest {
         val process = GradleProcess(
             pid = 1, parentPid = 0, type = ProcessType.BAZEL_ACTION, commandLine = "",

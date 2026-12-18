@@ -19,6 +19,10 @@ import io.github.cdsap.daemonitor.domain.model.GradleProcess
 import io.github.cdsap.daemonitor.domain.model.LiveJvmHeap
 import io.github.cdsap.daemonitor.domain.model.ProcessType
 import io.github.cdsap.daemonitor.ui.common.WatcherTheme
+import io.github.cdsap.daemonitor.ui.settings.LocalJvmAccess
+import io.github.cdsap.daemonitor.ui.settings.GradleAccess
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.assertTextEquals
 import io.github.cdsap.daemonitor.coreipc.wireGoCore
 import io.github.cdsap.daemonitor.json.Json
 import io.github.cdsap.daemonitor.json.JsonObject
@@ -232,6 +236,24 @@ class ProcessVisualScreenUiTest {
         onNodeWithTag("visual-mode-cpu").assertExists()
         onNodeWithText("Total RSS").assertDoesNotExist()
         onAllNodesWithText("Gradle daemon · checkout · PID 100 · CPU").onFirst().assertExists()
+    }
+
+    @Test
+    fun `Store visual labels estimates and omits missing heap and limit`() = runVisualUiTest {
+        val processes = listOf(
+            process(100, ProcessType.GRADLE_DAEMON, "checkout", 1024, 4096, 700, 24.0),
+            process(101, ProcessType.KOTLIN_DAEMON, "compiler", 768, null, null, 12.0),
+        )
+        setContent {
+            WatcherTheme {
+                CompositionLocalProvider(LocalJvmAccess provides GradleAccess("Connected", true)) {
+                    ProcessVisualScreen(liveState(processes, timelineFor(processes)))
+                }
+            }
+        }
+        onNodeWithTag("visual-selected-vitals").assertTextEquals("PID 100 · RSS 1024 MB · Heap ~700 MB · Limit 4096 MB")
+        onNodeWithTag("visual-process-101").performClick()
+        onNodeWithTag("visual-selected-vitals").assertTextEquals("PID 101 · RSS 768 MB")
     }
 
     @Test
