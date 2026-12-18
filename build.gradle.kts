@@ -338,6 +338,8 @@ tasks.withType<AbstractJPackageTask>().matching { it.targetFormat == TargetForma
         inputs.files(
             "packaging/macos/finalize-app-store-helper.py",
             "packaging/macos/GradleLogAccess.m",
+            "packaging/macos/HotSpotCounters.h",
+            "packaging/macos/JvmAccess.m",
             "packaging/macos/app-store-helper.entitlements",
             "packaging/macos/app-store.entitlements",
         )

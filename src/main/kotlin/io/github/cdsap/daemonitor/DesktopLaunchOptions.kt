@@ -48,7 +48,10 @@ data class DesktopLaunchOptions(
         val store = BuildInfo.current.distribution == DistributionChannel.APP_STORE
         return AppContainer(
             databasePath = resolveDatabasePath(),
-            processSource = wiring.processSource,
+            processSource = wiring.processSource?.let { source ->
+                if (store && source is io.github.cdsap.daemonitor.coreipc.GoCoreProcessSource) StoreJvmSource(source)
+                else source
+            },
             logSource = if (store) StoreLogs else wiring.logSource,
             daemonBuildSource = wiring.daemonBuildSource,
             mode = if (store) io.github.cdsap.daemonitor.application.MonitoringMode.HostGradleLogs else wiring.mode,

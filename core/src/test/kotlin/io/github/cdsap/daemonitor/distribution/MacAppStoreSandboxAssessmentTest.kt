@@ -42,11 +42,11 @@ class MacAppStoreSandboxAssessmentTest {
     }
 
     @Test
-    fun `minimum entitlement set includes sandbox jvm network and bookmark keys`() {
+    fun `minimum entitlements include sandbox jvm and bookmarks without a network listener`() {
         val keys = MacAppStoreSandboxAssessment.minimumEntitlementKeys
         assertTrue(keys.contains("com.apple.security.app-sandbox"))
-        assertTrue(keys.contains("com.apple.security.network.server"))
+        assertTrue("com.apple.security.network.server" !in keys)
         assertTrue(keys.contains("com.apple.security.files.bookmarks.app-scope"))
-        assertEquals(7, keys.size)
+        assertEquals(6, keys.size)
     }
 }

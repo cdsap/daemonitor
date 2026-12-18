@@ -36,6 +36,8 @@ import io.github.cdsap.daemonitor.ui.live.LiveMonitorScreen
 import io.github.cdsap.daemonitor.ui.live.ProcessVisualScreen
 import io.github.cdsap.daemonitor.ui.settings.SettingsScreen
 import io.github.cdsap.daemonitor.ui.settings.GradleAccess
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -150,9 +152,12 @@ internal fun DaemonitorContent(
     LaunchedEffect(service) { service.start(this) }
 
     val store = service.capabilities.channel == io.github.cdsap.daemonitor.distribution.DistributionChannel.APP_STORE
+    val scope = rememberCoroutineScope()
+    var jvm by remember(service) { mutableStateOf(GradleAccess("Checking JVM access…", false, false)) }
     var access by remember(service) { mutableStateOf(GradleAccess("Checking Gradle logs…", false, false)) }
     LaunchedEffect(service) {
         if (store) {
+            jvm = withContext(Dispatchers.IO) { StoreJvm.update(StoreLogs.Action.RESTORE) }
             val status = withContext(Dispatchers.IO) { StoreLogs.update(StoreLogs.Action.RESTORE) }
             access = GradleAccess(status, StoreLogs.connected())
         }
@@ -163,7 +168,7 @@ internal fun DaemonitorContent(
             val liveState by service.liveViewModel.state.collectAsState()
             AppScaffold(
                 settingsNotificationCount = settingsState.updateNotificationCount,
-                mcpState = settingsState.mcpState,
+                mcpState = settingsState.mcpState.takeIf { settingsState.mcpAvailable },
                 liveContent = {
                     Column(Modifier.fillMaxSize()) {
                         val hosts by service.hostDirectory.state.collectAsState()
@@ -175,17 +180,15 @@ internal fun DaemonitorContent(
                         )
                     }
                 },
-                connectionsContent = {
+                connectionsContent = if (!service.capabilities.ssh) null else ({
                     val hosts by service.hostDirectory.state.collectAsState()
-                    if (!service.capabilities.ssh) androidx.compose.material3.Text(
-                        CapabilityPolicy.UNAVAILABLE_REASON + ": SSH",
-                    ) else ConnectionsScreen(
+                    ConnectionsScreen(
                         state = hosts,
                         onSelect = service::selectHost,
                         onAddAlias = service::addSshAlias,
                         onRemoveAlias = service::removeSshAlias,
                     )
-                },
+                }),
                 visualContent = {
                     val visualState by service.visualTimelineViewModel.state.collectAsState()
                     ProcessVisualScreen(
@@ -206,6 +209,12 @@ internal fun DaemonitorContent(
                 settingsContent = {
                     SettingsScreen(
                         liveState = liveState,
+                        jvmAccess = jvm.takeIf { store },
+                        onJvmAccess = {
+                            val action = if (jvm.connected) StoreLogs.Action.DISCONNECT else StoreLogs.Action.CHOOSE
+                            jvm = jvm.copy(ready = false)
+                            scope.launch { jvm = withContext(Dispatchers.IO) { StoreJvm.update(action) } }
+                        },
                         gradleAccess = access.takeIf { store },
                         onGradleAccess = {
                             val action = if (StoreLogs.connected()) StoreLogs.Action.DISCONNECT else StoreLogs.Action.CHOOSE

@@ -144,13 +144,16 @@ private val NATIVE_COLS = listOf(
     Col("Flags", 1.0f),
 )
 
+private val storeGcColumn = io.github.cdsap.daemonitor.distribution.CapabilityPolicy.current.channel ==
+    io.github.cdsap.daemonitor.distribution.DistributionChannel.APP_STORE
+
 private val COMPACT_COLS = listOf(
     Col("Type", 2.25f),
     Col("Project", 1.3f),
     Col("PID", 0.8f, end = true),
     Col("RSS", 1.0f, end = true),
     Col("Heap", 0.95f, end = true),
-    Col("GCT (s)", 0.75f, end = true),
+    Col(if (storeGcColumn) "YGCT (s)" else "GCT (s)", 0.75f, end = true),
     Col("CPU", 0.65f, end = true),
     Col("Uptime", 0.95f, end = true),
     Col("Flags", 1.15f),
@@ -517,7 +520,10 @@ private fun ProcessRow(
                     Cell(p.fullGcTimeSeconds.gcTimeCompact(), cols[colIndex++], muted = p.fullGcTimeSeconds == null)
                     Cell(p.concurrentGcTimeSeconds.gcTimeCompact(), cols[colIndex++], muted = p.concurrentGcTimeSeconds == null)
                 }
-                Cell(p.totalGcTimeSeconds.gcTimeCompact(), cols[colIndex++], muted = p.totalGcTimeSeconds == null)
+                val gcSeconds = if (storeGcColumn && policy == SectionColumnPolicy.JVM_COMPACT) {
+                    p.youngGcTimeSeconds
+                } else p.totalGcTimeSeconds
+                Cell(gcSeconds.gcTimeCompact(), cols[colIndex++], muted = gcSeconds == null)
                 Cell(LiveMetricLabels.cpuCompact(p.cpuPercent), cols[colIndex++], muted = p.cpuPercent == null)
             }
         }
@@ -843,6 +849,9 @@ private fun ProcessDetailInspector(
                 }
                 InspectorTab.JVM -> {
                     DetailSection("JVM")
+                    if (storeGcColumn && p.liveHeap?.available == true) {
+                        DetailRow("Source", "HotSpot counters · estimated memory")
+                    }
                     DetailRow("Java", listOfNotNull(p.javaVersion, p.javaVendor).joinToString(" · ").ifBlank { "unavailable" })
                     DetailRow("Java runtime", p.javaRuntimeVersion ?: "unavailable")
                     DetailRow("Java VM", p.javaVmName ?: "unavailable")
