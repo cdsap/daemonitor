@@ -61,7 +61,7 @@ Status meanings:
 | Resolve process working directories | Likely incompatible | Same restriction family as argv; cwd is best-effort today even outside the sandbox. |
 | Read and monitor `~/.gradle/daemon/` | Requires user grant | Outside the container. Direct home access is blocked unless a temporary home-relative exception is approved (App Review risk) or the user grants folder access. |
 | Security-scoped bookmarks for `~/.gradle` | Requires user grant | Use `com.apple.security.files.user-selected.read-only` + `com.apple.security.files.bookmarks.app-scope`, persist bookmark data under Application Support, and start access before daemon-log reads. Native bookmark APIs are not yet wired; App Store builds must treat missing grants as a blocked Gradle home. |
-| SSH and MCP | Disabled | Store builds hide Connections, the host selector, MCP settings and the MCP status icon. |
+| SSH and MCP | Disabled | Store builds hide Connections, the host selector, MCP settings and the MCP status icon. Only `DIRECT` can start the local MCP listener on `127.0.0.1`. |
 | Desktop → headless/background mode | Runtime proof required | Relaunching the same signed bundle should stay inside the sandbox. Tray/menu-bar helpers and ProcessBuilder relaunch need smoke tests on a sandboxed build. |
 | GitHub Releases in-app updater | Incompatible with App Store rules | Disabled for `APP_STORE`. Updates are managed by Apple. |
 
