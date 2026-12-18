@@ -50,6 +50,8 @@ internal object StoreJvm {
     }
 }
 
+internal const val PARALLEL_HEAP_REASON = "Parallel GC heap counters can be stale"
+
 internal fun GradleProcess.withStoreCounters(read: (Int, Long) -> LongArray?): GradleProcess {
     if (runtime != ProcessRuntime.JVM || pid !in 1..Int.MAX_VALUE.toLong() || startTimeMs <= 0) return this
     val data = read(pid.toInt(), startTimeMs) ?: return this
@@ -62,7 +64,7 @@ internal fun GradleProcess.withStoreCounters(read: (Int, Long) -> LongArray?): G
     val full = seconds(5)
     return copy(
         liveHeap = if (data[0] == -1L) {
-            LiveJvmHeap.unavailable(System.currentTimeMillis(), "Parallel GC heap counters can be stale")
+            LiveJvmHeap.unavailable(System.currentTimeMillis(), PARALLEL_HEAP_REASON)
         } else {
             LiveJvmHeap(usedMb = data[0] shr 20, sampledAtMs = System.currentTimeMillis(), available = true)
         },

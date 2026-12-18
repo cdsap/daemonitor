@@ -9,6 +9,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import io.github.cdsap.daemonitor.ui.settings.LocalJvmAccess
+import io.github.cdsap.daemonitor.ui.settings.StoreSetup
+import io.github.cdsap.daemonitor.platform.AppDirectories
+import java.nio.file.Files
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -155,11 +160,26 @@ internal fun DaemonitorContent(
     val scope = rememberCoroutineScope()
     var jvm by remember(service) { mutableStateOf(GradleAccess("Checking JVM access…", false, false)) }
     var access by remember(service) { mutableStateOf(GradleAccess("Checking Gradle logs…", false, false)) }
+    val dismissal = remember(service) {
+        if (store) AppDirectories.system.appSupportDir.resolve("monitoring-setup-dismissed") else null
+    }
+    var showSetup by remember(service) { mutableStateOf(false) }
+    val changeJvm: () -> Unit = {
+        val action = if (jvm.connected) StoreLogs.Action.DISCONNECT else StoreLogs.Action.CHOOSE
+        jvm = jvm.copy(ready = false)
+        scope.launch { jvm = withContext(Dispatchers.IO) { StoreJvm.update(action) } }
+    }
+    val changeLogs: () -> Unit = {
+        val action = if (StoreLogs.connected()) StoreLogs.Action.DISCONNECT else StoreLogs.Action.CHOOSE
+        access = GradleAccess(StoreLogs.update(action), StoreLogs.connected())
+    }
     LaunchedEffect(service) {
         if (store) {
             jvm = withContext(Dispatchers.IO) { StoreJvm.update(StoreLogs.Action.RESTORE) }
             val status = withContext(Dispatchers.IO) { StoreLogs.update(StoreLogs.Action.RESTORE) }
             access = GradleAccess(status, StoreLogs.connected())
+            showSetup = (!jvm.connected || !access.connected) &&
+                withContext(Dispatchers.IO) { dismissal != null && Files.notExists(dismissal) }
         }
     }
     val settingsState by service.settingsViewModel.state.collectAsState()
@@ -174,10 +194,20 @@ internal fun DaemonitorContent(
                         val hosts by service.hostDirectory.state.collectAsState()
                         if (service.capabilities.ssh) HostSelector(hosts, onSelect = service::selectHost)
                         if (store) TextButton(onClick = minimize) { Text("Monitor while minimized") }
-                        LiveMonitorScreen(
-                            state = liveState,
-                            onSelect = service::select,
-                        )
+                        if (showSetup && dismissal != null) {
+                            StoreSetup(jvm, access, changeJvm, changeLogs) {
+                                showSetup = false
+                                scope.launch(Dispatchers.IO) {
+                                    runCatching {
+                                        Files.createDirectories(dismissal.parent)
+                                        Files.createFile(dismissal)
+                                    }
+                                }
+                            }
+                        }
+                        CompositionLocalProvider(LocalJvmAccess provides jvm.takeIf { store }) {
+                            LiveMonitorScreen(state = liveState, onSelect = service::select)
+                        }
                     }
                 },
                 connectionsContent = if (!service.capabilities.ssh) null else ({
@@ -191,11 +221,13 @@ internal fun DaemonitorContent(
                 }),
                 visualContent = {
                     val visualState by service.visualTimelineViewModel.state.collectAsState()
-                    ProcessVisualScreen(
-                        state = liveState,
-                        visualState = visualState,
-                        onTimeRange = service::setVisualTimeRange,
-                    )
+                    CompositionLocalProvider(LocalJvmAccess provides jvm.takeIf { store }) {
+                        ProcessVisualScreen(
+                            state = liveState,
+                            visualState = visualState,
+                            onTimeRange = service::setVisualTimeRange,
+                        )
+                    }
                 },
                 historyContent = {
                     val historyState by service.historyViewModel.state.collectAsState()
@@ -210,16 +242,9 @@ internal fun DaemonitorContent(
                     SettingsScreen(
                         liveState = liveState,
                         jvmAccess = jvm.takeIf { store },
-                        onJvmAccess = {
-                            val action = if (jvm.connected) StoreLogs.Action.DISCONNECT else StoreLogs.Action.CHOOSE
-                            jvm = jvm.copy(ready = false)
-                            scope.launch { jvm = withContext(Dispatchers.IO) { StoreJvm.update(action) } }
-                        },
+                        onJvmAccess = changeJvm,
                         gradleAccess = access.takeIf { store },
-                        onGradleAccess = {
-                            val action = if (StoreLogs.connected()) StoreLogs.Action.DISCONNECT else StoreLogs.Action.CHOOSE
-                            access = GradleAccess(StoreLogs.update(action), StoreLogs.connected())
-                        },
+                        onGradleAccess = changeLogs,
                         state = settingsState,
                         onRetentionDays = service.settingsViewModel::setRetentionDays,
                         onAppearance = service.settingsViewModel::setAppearance,

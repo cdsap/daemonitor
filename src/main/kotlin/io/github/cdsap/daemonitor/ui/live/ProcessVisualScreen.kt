@@ -216,9 +216,13 @@ private fun VisualDashboard(
     val timelineChart = remember(fullChart, metricMode) {
         VisualChartModel.forMode(fullChart, metricMode)
     }
-    val selectedHeapUsed = remember(range, selected, selectedPid, filteredSamples) {
+    val store = io.github.cdsap.daemonitor.ui.settings.LocalJvmAccess.current != null
+    val selectedHeapUsed = remember(store, range, selected, selectedPid, filteredSamples) {
         if (range == VisualTimeRange.LIVE) {
-            selected?.let { LiveMetricLabels.liveHeapUsedDetail(it) }
+            selected?.let {
+                if (store) it.liveHeap?.takeIf { heap -> heap.available }?.usedMb?.let { mb -> "~$mb MB" }
+                else LiveMetricLabels.liveHeapUsedDetail(it)
+            }
         } else {
             selectedPid?.let { pid -> filteredSamples.lastNotNullOrNull { it.heapUsedByPid[pid] } }?.let { "$it MB" }
         } ?: LiveMetricLabels.HEAP_UNAVAILABLE_DETAIL
@@ -249,8 +253,8 @@ private fun VisualDashboard(
         append("PID ${resolvedPid ?: "—"}")
         append(" · RSS ${selectedRss?.let { "$it MB" } ?: "—"}")
         if (selected == null || selected.isJvm) {
-            append(" · Heap $selectedHeapUsed")
-            append(" · Limit $selectedHeapLimit")
+            if (!store || selectedHeapUsed != LiveMetricLabels.HEAP_UNAVAILABLE_DETAIL) append(" · Heap $selectedHeapUsed")
+            if (!store || selectedHeapLimit != LiveMetricLabels.HEAP_UNAVAILABLE_DETAIL) append(" · Limit $selectedHeapLimit")
         } else {
             val footprint = selected.physicalFootprintBytes?.let(::formatBytes) ?: "—"
             append(" · Footprint $footprint")
