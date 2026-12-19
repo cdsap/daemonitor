@@ -80,6 +80,8 @@ nav = [
         { "Platform compatibility" = "reference/platform-compatibility.md" },
         { "Interface capabilities" = "reference/interface-capabilities.md" },
         { "Core API" = "reference/core-api.md" },
+        { "Mac App Store privacy policy" = "reference/mac-app-store-privacy.md" },
+        { "Mac App Store support" = "reference/mac-app-store-support.md" },
         { "Storage, retention, and privacy" = "reference/storage-retention-privacy.md" },
     ] },
     { "Troubleshooting" = [
