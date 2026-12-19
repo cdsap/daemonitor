@@ -2,6 +2,9 @@ package io.github.cdsap.daemonitor.ui.settings
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.UriHandler
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -27,6 +30,35 @@ import kotlin.test.assertEquals
 
 @OptIn(ExperimentalTestApi::class)
 class SettingsScreenUiTest {
+    @Test
+    fun `Store links open only on request and allow copying on failure`() = runComposeUiTest {
+        val opened = mutableListOf<String>()
+        val handler = object : UriHandler {
+            override fun openUri(uri: String) {
+                opened.add(uri)
+                if (opened.size == 2) error("No browser")
+            }
+        }
+        var store by mutableStateOf(false)
+        setContent {
+            CompositionLocalProvider(LocalUriHandler provides handler) {
+                WatcherTheme {
+                    SettingsScreen(SettingsUiState(retentionDays = 15), onRetentionDays = {}, showStoreLinks = store)
+                }
+            }
+        }
+        onNodeWithText("Privacy Policy").assertDoesNotExist()
+        onNodeWithText("Support").assertDoesNotExist()
+        store = true
+        onNodeWithText("Privacy Policy").assertExists()
+        assertEquals(0, opened.size)
+        onNodeWithText("Privacy Policy").performClick()
+        onNodeWithText("Support").performClick()
+        val root = "https://cdsap.github.io/daemonitor/reference/mac-app-store-"
+        assertEquals(listOf("${root}privacy/", "${root}support/"), opened.toList())
+        onNodeWithText("${root}support/", substring = true).assertExists()
+    }
+
     @Test
     fun `setup offers only missing grants and never opens a picker automatically`() = runComposeUiTest {
         var jvm by mutableStateOf(GradleAccess("Off", false))
