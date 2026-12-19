@@ -2,6 +2,7 @@
 #include <jni.h>
 #include <sys/sysctl.h>
 #include <fcntl.h>
+#include <errno.h>
 #include "HotSpotCounters.h"
 
 // Panel and scope changes run on AppKit's queue. A worker may hold the lock
@@ -10,8 +11,24 @@ static NSURL *scope;
 static NSString *const bookmarkKey = @"DaemonitorHotSpotBookmark";
 static int directory = -1;
 
+// Only retain descriptors validated under the current folder grant. A full
+// cache falls back to one-shot reads so a large build cannot exhaust fds.
+typedef struct { pid_t pid; jlong start; int fd; } CounterFile;
+static CounterFile files[64];
+static bool sweepScheduled;
+
+static void releaseFile(CounterFile *file) {
+    if (file->pid) close(file->fd);
+    *file = (CounterFile){0};
+}
+
+static void clearFiles(void) {
+    for (size_t i = 0; i < sizeof files / sizeof *files; ++i) releaseFile(&files[i]);
+}
+
 static void disconnect(void) {
     @synchronized (bookmarkKey) {
+        clearFiles();
         if (directory >= 0) close(directory);
         directory = -1;
         [scope stopAccessingSecurityScopedResource];
@@ -71,6 +88,7 @@ static int update(int action) {
         return -1;
     }
     @synchronized (bookmarkKey) {
+        clearFiles();
         if (directory >= 0) close(directory);
         [scope stopAccessingSecurityScopedResource];
         directory = fd;
@@ -101,23 +119,78 @@ static bool matches(pid_t pid, jlong start) {
     return t.tv_sec * 1000LL + t.tv_usec / 1000 == start;
 }
 
+// Reap even when live polling is paused. All cache operations use the
+// same lock as disconnect and folder replacement.
+static void scheduleSweep(void) {
+    if (sweepScheduled) return;
+    sweepScheduled = true;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC),
+                   dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
+        @synchronized (bookmarkKey) {
+            sweepScheduled = false;
+            for (size_t i = 0; i < sizeof files / sizeof *files; ++i) {
+                CounterFile *file = &files[i];
+                if (!file->pid) continue;
+                if (!matches(file->pid, file->start)) releaseFile(file);
+                else scheduleSweep();
+            }
+        }
+    });
+}
+
+static bool sampleCounters(pid_t pid, jlong start, uint64_t *used, Counters *c) {
+    if (directory < 0 || pid <= 0 || start <= 0 || !matches(pid, start)) return false;
+    CounterFile *slot = NULL;
+    for (size_t i = 0; i < sizeof files / sizeof *files; ++i) {
+        if (files[i].pid == pid) {
+            slot = &files[i];
+            if (slot->start != start) releaseFile(slot);
+            break;
+        }
+        if (!slot && !files[i].pid) slot = &files[i];
+    }
+    char name[16];
+    snprintf(name, sizeof name, "%d", pid);
+    bool retained = slot && slot->pid;
+    int fd = retained ? slot->fd :
+        openat(directory, name, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
+    if (fd < 0) return false;
+    struct stat st, path;
+    bool valid = !fstat(fd, &st) && !(st.st_mode & 0022) &&
+        st.st_birthtimespec.tv_sec * 1000LL + st.st_birthtimespec.tv_nsec / 1000000 >= start;
+    if (valid && retained) {
+        // Only a previously validated fd can survive unlink. Fail closed
+        // on a replacement, permission error, rename or extra hard link.
+        if (fstatat(directory, name, &path, AT_SYMLINK_NOFOLLOW) == 0)
+            valid = st.st_nlink == 1 && path.st_dev == st.st_dev && path.st_ino == st.st_ino;
+        else
+            valid = errno == ENOENT && st.st_nlink == 0;
+    } else if (valid) {
+        valid = st.st_nlink == 1;
+    }
+    if (!valid || !matches(pid, start)) {
+        if (retained) releaseFile(slot);
+        else close(fd);
+        return false;
+    }
+    // Always read fresh bytes. A transient inconsistent snapshot is never
+    // served from memory and need not discard a previously verified fd.
+    bool ok = read_heap(fd, used, c) && matches(pid, start);
+    if (!retained) {
+        if (ok && slot) {
+            *slot = (CounterFile){pid, start, fd};
+            scheduleSweep();
+        } else close(fd);
+    }
+    return ok;
+}
+
 JNIEXPORT jlongArray JNICALL Java_io_github_cdsap_daemonitor_StoreJvm_sample(
     JNIEnv *env, jobject self, jint pid, jlong start) {
-    if (pid <= 0 || start <= 0) return NULL;
     @synchronized (bookmarkKey) {
-        if (directory < 0 || !matches(pid, start)) return NULL;
-        char name[16];
-        snprintf(name, sizeof name, "%d", pid);
-        int fd = openat(directory, name, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
-        if (fd < 0) return NULL;
-        struct stat st;
         uint64_t used;
         Counters c = {0};
-        bool valid = !fstat(fd, &st) && st.st_nlink == 1 && !(st.st_mode & 0022) &&
-            st.st_birthtimespec.tv_sec * 1000LL + st.st_birthtimespec.tv_nsec / 1000000 >= start &&
-            read_heap(fd, &used, &c);
-        close(fd);
-        if (!valid || !matches(pid, start)) return NULL;
+        if (!sampleCounters(pid, start, &used, &c)) return NULL;
         // Parallel GC used-space counters can remain frozen between collections.
         jlong values[9] = {c.parallel ? -1 : (jlong)used};
         for (int i = 0; i < 8; ++i) values[i+1] = (c.mask & (1u << i)) ? (jlong)c.values[i] : -1;
