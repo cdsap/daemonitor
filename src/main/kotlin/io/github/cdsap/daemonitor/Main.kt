@@ -240,6 +240,7 @@ internal fun DaemonitorContent(
                 },
                 settingsContent = {
                     SettingsScreen(
+                        showStoreLinks = store,
                         liveState = liveState,
                         jvmAccess = jvm.takeIf { store },
                         onJvmAccess = changeJvm,

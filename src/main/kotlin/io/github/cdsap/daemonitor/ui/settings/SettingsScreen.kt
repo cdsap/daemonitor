@@ -54,6 +54,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilterChipDefaults
 import io.github.cdsap.daemonitor.ui.common.Space
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.foundation.text.selection.SelectionContainer
 
 data class GradleAccess(val status: String, val connected: Boolean, val ready: Boolean = true)
 
@@ -72,6 +74,7 @@ fun SettingsScreen(
     onJvmAccess: () -> Unit = {},
     gradleAccess: GradleAccess? = null,
     onGradleAccess: () -> Unit = {},
+    showStoreLinks: Boolean = false,
 ) {
     val clipboard = LocalClipboardManager.current
     var copiedValue by remember { mutableStateOf<String?>(null) }
@@ -83,6 +86,7 @@ fun SettingsScreen(
             .background(MaterialTheme.colorScheme.background),
     ) {
         ScreenHeader("Settings")
+        if (showStoreLinks) StoreLinks()
         SectionCard(
             "Appearance",
             modifier = Modifier.fillMaxWidth().height(160.dp).padding(horizontal = Space.lg),
@@ -455,4 +459,28 @@ internal fun sourceStatus(live: LiveUiState, count: Int): String = when {
     count == 0 -> "No processes detected"
     count == 1 -> "1 process"
     else -> "$count processes"
+}
+
+@Composable
+private fun StoreLinks() {
+    val handler = LocalUriHandler.current
+    var failedUrl by remember { mutableStateOf<String?>(null) }
+    Column(Modifier.padding(horizontal = Space.lg, vertical = Space.sm)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(Space.sm)) {
+            fun open(page: String) {
+                val url = "https://cdsap.github.io/daemonitor/reference/mac-app-store-$page/"
+                failedUrl = try {
+                    handler.openUri(url)
+                    null
+                } catch (_: Exception) {
+                    url
+                }
+            }
+            OutlinedButton(onClick = { open("privacy") }) { Text("Privacy Policy") }
+            OutlinedButton(onClick = { open("support") }) { Text("Support") }
+        }
+        failedUrl?.let { url ->
+            SelectionContainer { Text("Couldn’t open the browser. Copy this address into your browser.\n$url") }
+        }
+    }
 }
